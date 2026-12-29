@@ -277,8 +277,9 @@ test('prices and titles are as large as in the design of the founder', async ({ 
   for (const priceCents of [42_000, 1_250_050, 128_999_950]) {
     await people.addItem(seller, { priceCents });
   }
-  const sizeOf = async (what: Locator) =>
-    Number.parseFloat(await what.evaluate((one) => getComputedStyle(one).fontSize));
+  // It waits: the app takes over the page of the web server, and what was measured before that is gone.
+  const hasSize = (what: Locator, px: number, name: string) =>
+    expect(what, name).toHaveCSS('font-size', `${px}px`);
   await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
   const amounts = ['$420', '$12,500.50', '$1,289,999.50'];
   await expect(page.getByText('$1,289,999.50')).toBeVisible();
@@ -288,9 +289,9 @@ test('prices and titles are as large as in the design of the founder', async ({ 
     [1_200, [26, 26, 17]],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
-    const seen = [];
-    for (const amount of amounts) seen.push(await sizeOf(page.getByText(amount)));
-    expect(seen, `at ${width} px`).toEqual(sizes);
+    for (const [index, amount] of amounts.entries()) {
+      await hasSize(page.getByText(amount), sizes[index] ?? 0, `${amount} at ${width} px`);
+    }
   }
   await page.getByRole('link').filter({ hasText: '$420' }).click();
   await expect(page.getByText('Number of the slab')).toBeVisible();
@@ -300,7 +301,7 @@ test('prices and titles are as large as in the design of the founder', async ({ 
     [1_200, 44],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
-    expect(await sizeOf(page.getByText('$420')), `at ${width} px`).toBe(price);
+    await hasSize(page.getByText('$420'), price, `at ${width} px`);
   }
   await page.goto('/shows');
   const title = page.locator('h1.title');
@@ -310,7 +311,7 @@ test('prices and titles are as large as in the design of the founder', async ({ 
     [1_200, 24],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
-    expect(await sizeOf(title), `at ${width} px`).toBe(size);
+    await hasSize(title, size, `at ${width} px`);
   }
 });
 
