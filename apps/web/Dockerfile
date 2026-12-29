@@ -22,8 +22,9 @@ COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static apps/web/.next/static
 COPY --from=build /app/apps/web/public apps/web/public
 ARG RELEASE=
-# As in the other image. The address that Next listens on is that of the container.
-ENV NODE_ENV=production RELEASE=$RELEASE NODE_OPTIONS=--disable-sigusr1 NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+# As in the other image. The address that Next listens on is that of the container. A connection waits for the next request
+# as long as one to the API: with the 5 seconds of Node a host often used one in the moment in which we closed it.
+ENV NODE_ENV=production RELEASE=$RELEASE NODE_OPTIONS=--disable-sigusr1 NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 KEEP_ALIVE_TIMEOUT=72000
 # All files belong to root, so the app cannot change its own code.
 USER node
 EXPOSE 3000

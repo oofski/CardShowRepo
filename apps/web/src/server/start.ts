@@ -1,4 +1,4 @@
-import { endSilentConnections } from './connections.ts';
+import { endSilentConnections, letGoAtTheEnd } from './connections.ts';
 import { readConfig } from './settings.ts';
 
 // A wrong setting or half a legal text has to stop the start, and not the first visitor. Next goes on when this throws, so
@@ -10,3 +10,4 @@ if ('problems' in read) {
   process.exit(1);
 }
 endSilentConnections();
+letGoAtTheEnd();

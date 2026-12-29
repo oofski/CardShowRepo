@@ -4,6 +4,7 @@ import { match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import {
   asOptions,
@@ -64,6 +65,8 @@ try {
   await waitFor('/health answers', async () => (await get('/health')).ok);
   const page = await get('/cards');
   strictEqual(page.status, 200);
+  // A host that uses a connection again in the moment in which we close it has no answer for somebody.
+  strictEqual(page.headers.get('keep-alive'), 'timeout=72');
   match(page.headers.get('content-security-policy') ?? '', /upgrade-insecure-requests/);
   match(await page.text(), /<title>Some Name<\/title>/);
   strictEqual(
@@ -88,15 +91,20 @@ try {
     strictEqual((await get(path)).status, 200, path);
   }
 
-  say('A signal does not open the debugger, and it stops at once');
+  say('A signal does not open the debugger, and nothing went wrong until now');
   const knock = `process.kill(1, 'SIGUSR1'); setTimeout(() => {}, 500)`;
   await run('docker', ['exec', NAME, 'node', '-e', knock]);
   await rejects(fetch('http://127.0.0.1:9229/json'));
   const logs = await run('docker', ['logs', NAME]);
   ok(!/error|EROFS|warn/i.test(logs), logs);
+
+  say('It stops at once, also while it answers somebody who keeps the connection');
+  const last = Promise.allSettled(Array.from({ length: 50 }, () => get('/')));
+  await setTimeout(20);
   const start = Date.now();
   await run('docker', ['stop', '--timeout=10', NAME]);
   ok(Date.now() - start < 5_000);
+  await last;
   // Next ends with the number of the signal and not with 0.
   match(await run('docker', ['inspect', '--format={{.State.ExitCode}}', NAME]), /^(0|143)\s*$/);
 

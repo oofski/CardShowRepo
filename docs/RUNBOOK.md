@@ -894,7 +894,7 @@ curl http://127.0.0.1:$webport/health
 ```
 
 - **The proxy has to pass on the `Host` header,** and `www.<domain>` and each former address have to lead to the web app too: it sends them on to `APP_URL`.
-- The API ends a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request.
+- The API and the web app end a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request. A proxy has to let go of a kept one sooner than that, or now and then it uses one that we are just closing, and somebody gets a 502.
 - **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
 - Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
 - **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.
