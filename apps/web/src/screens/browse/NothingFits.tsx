@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { go, useAddress } from '../../router.tsx';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { useAccountFirst, useWish } from './account-first.ts';
 import { NOTHING_FITS } from './filters.ts';
 import { WantSheet } from './WantSheet.tsx';
