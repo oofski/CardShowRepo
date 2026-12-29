@@ -85,6 +85,7 @@ function settingsWith({ limit, feesBps, prices, processing, age, times }: Number
       ...times,
     },
     pushKey: null,
+    graderChecks: [],
   };
 }
 /** As in packages/config/src/business.ts. */

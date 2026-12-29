@@ -11,6 +11,7 @@ import type { ErrorContext, Logger } from '@app/observability';
 import {
   createSupabaseAuth,
   createSupabaseStorage,
+  type GraderProvider,
   type PaymentProvider,
   publicPushKey,
 } from '@app/providers';
@@ -21,12 +22,13 @@ export interface Surroundings {
   logger: Logger;
   reportError: (error: unknown, context?: ErrorContext) => void;
   payments: PaymentProvider;
+  graders?: readonly GraderProvider[];
 }
 
 /** Runs the API until stop() is called. What belongs to the whole process, such as its signals, is in main.ts. */
 export async function startApi(
   config: AppConfig,
-  { logger, reportError, payments }: Surroundings,
+  { logger, reportError, payments, graders = [] }: Surroundings,
 ): Promise<{ stop: () => Promise<void> }> {
   const options: PoolOptions = {
     applicationName: 'api',
@@ -53,6 +55,7 @@ export async function startApi(
     healthPool,
     auth,
     payments,
+    graders,
     storage,
     jobs,
     pushKey: pushPrivateKey === undefined ? undefined : publicPushKey(pushPrivateKey),

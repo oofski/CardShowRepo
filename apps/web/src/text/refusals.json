@@ -200,6 +200,24 @@
     "cert_differs": {
       "text": "The photo shows another number than this card. One of the two is wrong."
     },
+    "check_off": {
+      "text": "You cannot check with {grader} at the moment. Look it up on the page of {grader}.",
+      "plain": "You cannot check this number at the moment. Look it up on the page of the grader."
+    },
+    "no_number": {
+      "text": "Save the number of the slab first."
+    },
+    "check_limit": {
+      "text": "All checks of today are used. Look it up on the page of {grader}.",
+      "plain": "All checks of today are used. Look it up on the page of the grader."
+    },
+    "grader_unavailable": {
+      "text": "{grader} does not answer. Try again later.",
+      "plain": "The grader does not answer. Try again later."
+    },
+    "POST /v1/items/{itemId}/cert-check unavailable": {
+      "text": "That does not work at the moment. Try again later."
+    },
     "not_uploaded": {
       "text": "The photo did not arrive."
     },

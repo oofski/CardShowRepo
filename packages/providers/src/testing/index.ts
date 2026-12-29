@@ -1,4 +1,5 @@
 export { type FakeAuth, type FakeAuthUser, startFakeAuth } from './auth.ts';
+export { createFakeGrader, type FakeCert, type FakeGrader } from './graders.ts';
 export { createFakeNotifier, type FakeNotifier } from './notifier.ts';
 export { type ContractCheck, type ContractHelpers, paymentContract } from './payment-contract.ts';
 export {

@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
-import { PLANS } from '@app/domain';
-import type { PaymentProvider } from '@app/providers';
+import { GRADERS, PLANS } from '@app/domain';
+import type { GraderProvider, PaymentProvider } from '@app/providers';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -70,14 +70,21 @@ const settingsSchema = z
         'applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while ' +
           'the app is closed',
       ),
+    graderChecks: z
+      .array(z.enum(GRADERS))
+      .describe(
+        'The graders that can be asked about the number of a slab now: POST /items/{itemId}/cert-check. Offer it for ' +
+          'no other one',
+      ),
   })
   .meta({ id: 'Settings' });
 
 /** What the app has to know before it shows anything. The same for everyone. */
 export const settingsRoutes: FastifyPluginAsyncZod<{
   payments: Pick<PaymentProvider, 'isOn'>;
+  graders: readonly Pick<GraderProvider, 'grader'>[];
   pushKey: string | undefined;
-}> = async (app, { payments, pushKey = null }) => {
+}> = async (app, { payments, graders, pushKey = null }) => {
   const { minimumAge, plans, processing, windows, waitlist } = businessConfig;
 
   app.get(
@@ -101,6 +108,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
       times: windows, // the answer has only what the schema names
       waitlistDays: waitlist.keepDays,
       pushKey,
+      graderChecks: graders.map(({ grader }) => grader),
     }),
   );
 };
