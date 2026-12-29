@@ -17,6 +17,7 @@ import { useMe, useShop, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
+import { VERSION } from '../version.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
@@ -147,6 +148,9 @@ function Tabs() {
           </li>
         ))}
       </ul>
+      <a className="version-app" href="/whats-new">
+        Version {VERSION}
+      </a>
     </nav>
   );
 }

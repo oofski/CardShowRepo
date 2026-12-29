@@ -1,6 +1,6 @@
 /** What a person notices of a version. */
 export interface Release {
-  /** As in package.json. The middle number goes up with something new, the last one with a correction. */
+  /** As in version.ts, which says how it is counted. */
   version: string;
   /** The day on which it went online. */
   date: string;
@@ -10,14 +10,22 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
-    version: '1.1.0',
+    version: '1.0.2',
     date: '2026-12-29',
     points: [
       'Sell any card, graded or not: take a picture, and it becomes a clean studio picture.',
-      'You see the finished picture before you save it, and can move its corners.',
+      'You see the finished picture before you save it. You can turn it and move its corners.',
       'A graded card needs its grade, but its number can be left out.',
       'On a computer the menu is on the left, and the page beside it.',
-      'This page: what is new in each version.',
+      'The version is on every page of the website, in the menu on a computer, and in your account.',
+    ],
+  },
+  {
+    version: '1.0.1',
+    date: '2026-12-29',
+    points: [
+      'The website and the app have an address of their own.',
+      'The first line of the website is now: The marketplace for card shows.',
     ],
   },
   {

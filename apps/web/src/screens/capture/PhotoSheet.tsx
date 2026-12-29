@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { otherText } from '../../api/refusals.ts';
 import { otherSlab } from '../../capture/accept.ts';
 import type { Camera } from '../../capture/camera.ts';
-import { startCorners } from '../../capture/corners.ts';
+import { startCorners, turn } from '../../capture/corners.ts';
 import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
 import { ANSWER_MS } from '../../capture/settings.ts';
@@ -277,6 +277,9 @@ function Look({
         <div className="fit-bar done">
           <Button kind="main" isBusy={isBusy} onTap={() => onSave(corners)}>
             Looks good
+          </Button>
+          <Button icon="turn" onTap={() => setCorners(turn(corners, photo, shape))}>
+            Turn
           </Button>
           <Button onTap={() => setSetting(true)}>Set the corners</Button>
           {again}

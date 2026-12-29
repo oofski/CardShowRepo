@@ -9,13 +9,14 @@ import type {
 } from '@app/domain';
 import {
   areUsable,
+  cardWidth,
+  SMALL_CARD,
   measure,
   plateSize,
   type Raster,
   scaleCorners,
   type Shape,
   shapeOf,
-  slabWidth,
   warningsFor,
   warp,
 } from '@app/slab';
@@ -62,8 +63,6 @@ const ORIGINAL_SIDE = 2_400;
 const THUMBNAIL = { width: 400, height: 550 };
 /** Below this the grain of a photo has cost detail. */
 const GOOD_QUALITY = 74;
-/** Pixels across a card in the photo. Below this its small print cannot be read. */
-const SMALL_CARD = 450;
 
 /** Makes the pictures that people see. It runs in a process of its own: see run.ts. */
 export async function makePictures(
@@ -92,12 +91,13 @@ export async function makePictures(
     const plate = warp(photo, corners, width, height);
     const { large, thumbnail, quality } = await studioPictures(plate, slab.settings, 'card');
     const warnings: PhotoWarning[] = [];
-    if (slabWidth(corners) < SMALL_CARD) warnings.push('too_small');
+    if (cardWidth(corners) < SMALL_CARD) warnings.push('too_small');
     if (quality < GOOD_QUALITY) warnings.push('grainy');
     const checks = { cornerState: state, foundCorners: corners, warnings, measured: null };
     const set = state === 'set' ? corners : null;
     give({ pictures: { large, thumbnail, original, corners: set, checks } });
-    give({ numbers: [] });
+    // On a slab that lies on its side there is still a number to compare.
+    give({ numbers: slab.shape === 'card' ? [] : await readPhoto(slab.number, photo) });
     return;
   }
 
@@ -138,7 +138,8 @@ async function locate(
 ): Promise<Located> {
   if (known !== null) {
     const corners = scaleCorners(known.corners, photo.uploaded, photo);
-    return areUsable(corners, photo, shape)
+    // The photo can come before anybody has said that the card is graded, and a slab can lie on its side.
+    return areUsable(corners, photo, shape) || areUsable(corners, photo, 'card')
       ? { state: known.state, corners }
       : { state: 'unsure', corners: null };
   }

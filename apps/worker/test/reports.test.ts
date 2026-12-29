@@ -166,6 +166,18 @@ describe('a photo with the number of another slab', () => {
     expect(await found()).toEqual([CASE]);
   });
 
+  it('is found too when the seller has left the number out', async () => {
+    const [victim, thief, honest] = [await addSeller(), await addSeller(), await addSeller()];
+    const other = await victim.list({ certNumber: '84512277' });
+    const stolen = await thief.list({ certNumber: null });
+    await addPhoto(stolen, [{}]);
+    await addPhoto(await honest.list({ certNumber: null }), []);
+    await find();
+    expect(await found()).toEqual([
+      { itemId: stolen, reason: 'photo_of_other', about: thief.ownerId, other },
+    ]);
+  });
+
   it('is found in every form in which a code can have it', async () => {
     const [victim, thief] = [await addSeller(), await addSeller()];
     const slabs = [

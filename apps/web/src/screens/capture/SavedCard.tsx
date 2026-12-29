@@ -19,13 +19,22 @@ interface SavedCardProps {
   entryId: string;
   /** We are asking the API to show it to others. */
   isAsked: boolean;
+  /** The phone had room for the card, and none for its pictures. */
+  isWithoutPictures: boolean;
   show: Send<'PATCH /v1/items/{itemId}'>;
   isOwner: boolean;
   onAlone: () => unknown;
 }
 
 /** What became of a card that was just typed in, and what somebody wants to do next with it. */
-export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCardProps) {
+export function SavedCard({
+  entryId,
+  isAsked,
+  isWithoutPictures,
+  show,
+  isOwner,
+  onAlone,
+}: SavedCardProps) {
   const waiting = useWaiting();
   const parts = useStockParts();
   const { items } = useCopy();
@@ -52,6 +61,12 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
                   ? 'Saved on this phone. It is sent when there is a connection. Buyers do not see it yet.'
                   : 'Saved. Buyers do not see it yet.'
           }
+        />
+      )}
+      {isWithoutPictures && photos.count < 2 && (
+        <Note
+          kind="warn"
+          text="This phone has no room for the pictures. The card is saved. Make some room, and take them again here."
         />
       )}
       {parts && <parts.Trouble entry={entry} />}

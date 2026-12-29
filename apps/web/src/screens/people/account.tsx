@@ -12,8 +12,8 @@ import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { useMe, usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { RELEASES } from '../../releases.ts';
 import { useServices } from '../../services.tsx';
+import { VERSION } from '../../version.ts';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal, NewTerms } from './Legal.tsx';
 import { PhoneNews } from './PhoneNews.tsx';
@@ -98,7 +98,7 @@ export default function Account() {
           <SignOutEverywhere />
         </section>
         <p className="muted">
-          {appName}, version {RELEASES[0].version} ({release.slice(0, 7)}).{' '}
+          {appName}, version {VERSION} ({release.slice(0, 7)}).{' '}
           <Link href="/whats-new">What's new</Link>
         </p>
       </div>

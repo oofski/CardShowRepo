@@ -98,12 +98,15 @@ interface Left {
   card: Begun | undefined;
   box: Begun | undefined;
   typed: Partial<Fields>;
+  pictures: Pictures;
 }
 
 /** It is on the phone, and the page says what comes next. */
 interface Saved {
   entryId: string;
   isAsked: boolean;
+  /** The phone had room for the card, and none for its pictures. */
+  isWithoutPictures: boolean;
 }
 
 function NewCard({
@@ -132,12 +135,13 @@ function NewCard({
   const [isBusy, setBusy] = useState(false);
   const [isNotKept, setNotKept] = useState(false);
   const [saved, setSaved] = useState<Saved>();
-  const [pictures, setPictures] = useState<Pictures>({});
-  const [isTaking, setTaking] = useState(hasPhotoFirst && left === undefined);
+  const [pictures, setPictures] = useState(left?.pictures ?? {});
+  const hasPictures = Object.keys(pictures).length > 0;
+  const [isTaking, setTaking] = useState(hasPhotoFirst && !hasPictures);
   useEffect(() => {
     const [begun, own] = [{ card: card.begun, box: box.begun }, readable(typed)];
-    const isBegun = begun.card !== undefined || begun.box !== undefined;
-    const unsaved: Left = { isBox, ...begun, typed: own };
+    const isBegun = begun.card !== undefined || begun.box !== undefined || hasPictures;
+    const unsaved: Left = { isBox, ...begun, typed: own, pictures };
     writeUnsaved(form, isBegun && saved === undefined ? unsaved : undefined);
   });
   useUnsavedChoice(saved?.isAsked === true); // or nobody would ever show it to others
@@ -170,15 +174,11 @@ function NewCard({
     setBusy(true);
     setNotKept(false);
     let entryId: string;
+    let isWithoutPictures = false;
     try {
       ({ id: entryId } = await keepItem({ sellerId, title, body }));
-      const of = { item: { addId: entryId }, sellerId, title };
-      if (!isBox) {
-        for (const side of SIDES) {
-          const taken = pictures[side];
-          if (taken) await keepPhoto(of, side, taken.photo.file, taken.corners);
-        }
-      }
+      // From here on it is there. An error that sent them back to the form would make a second card.
+      isWithoutPictures = !isBox && !(await keepPictures(entryId, title));
     } catch {
       setNotKept(true);
       return;
@@ -189,10 +189,23 @@ function NewCard({
     if (typed.visibility !== undefined) setLastSeenBy(typed.visibility);
     if (typed.ships !== undefined) setLastShips(typed.ships);
     const isAsked = visibility !== 'private';
-    setSaved({ entryId, isAsked });
+    setSaved({ entryId, isAsked, isWithoutPictures });
     if (!isAsked) return;
     await showIt(entryId);
-    setSaved({ entryId, isAsked: false });
+    setSaved({ entryId, isAsked: false, isWithoutPictures });
+  }
+  /** false: the phone has no room for them. */
+  async function keepPictures(entryId: string, title: string): Promise<boolean> {
+    const of = { item: { addId: entryId }, sellerId, title };
+    try {
+      for (const side of SIDES) {
+        const taken = pictures[side];
+        if (taken) await keepPhoto(of, side, taken.photo.file, taken.corners);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
   /** A request of its own. When the API refuses it, the card is saved all the same. */
   async function showIt(entryId: string, isAlone = false): Promise<void> {
@@ -200,7 +213,13 @@ function NewCard({
     const itemId = entry.kind === 'add' ? entry.itemId : undefined;
     if (itemId === undefined) return;
     const path = { itemId };
-    const { answer: item } = await look.send({ path });
+    let { answer: item } = await look.send({ path });
+    // Nobody can ship a card without a picture of its front, and that is only just on its way.
+    for (let tries = 0; ships && pictures.front && tries < 10; tries += 1) {
+      if (item?.photos.some(({ kind, status }) => kind === 'front' && status === 'ready')) break;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      ({ answer: item } = await look.send({ path }));
+    }
     if (item === undefined) return;
     const body = { version: item.version, visibility, ...(isAlone && { ships: false }) };
     const { answer } = await show.send({ path, body });
@@ -221,6 +240,7 @@ function NewCard({
         <SavedCard
           entryId={saved.entryId}
           isAsked={saved.isAsked}
+          isWithoutPictures={saved.isWithoutPictures}
           show={show}
           isOwner={role === 'owner'}
           onAlone={() => showIt(saved.entryId, true)}
@@ -276,7 +296,7 @@ function NewCard({
                         photo={url}
                         size={photo}
                         corners={corners}
-                        shape={shapeOf(corners, photo)}
+                        shape={value.grader === '' ? 'card' : shapeOf(corners, photo)}
                         width={132}
                       />
                       <figcaption>{side === 'front' ? 'Front' : 'Back'}</figcaption>

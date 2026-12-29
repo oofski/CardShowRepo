@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Icon, type IconName } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
+import { VERSION } from '../version.ts';
 
 /** As <Frame> shows them to a stranger. */
 const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
@@ -48,6 +49,9 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
             </li>
           ))}
         </ul>
+        <a className="version-app" href="/whats-new">
+          Version {VERSION}
+        </a>
       </nav>
       <header className="top">
         <div className="top-row">

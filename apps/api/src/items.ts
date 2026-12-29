@@ -390,8 +390,8 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
-  if (updated.certNumber !== item.certNumber) {
-    // The same card in another slab.
+  if (item.certNumber !== null && updated.certNumber !== item.certNumber) {
+    // The same card in another slab. Whoever only adds the number has the same one.
     await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
   }
   if (changesMore) {

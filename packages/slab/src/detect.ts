@@ -9,7 +9,7 @@ import { likelyShape, type Shape } from './shape.ts';
  */
 const ASPECTS = {
   slab: { lowest: 1.52, highest: 1.76, least: 1.35, most: 1.95 },
-  card: { lowest: 0.62, highest: 1.95, least: 0.5, most: 2.2 },
+  card: { lowest: 0.57, highest: 1.95, least: 0.46, most: 2.2 }, // from a slab on its side
 } satisfies Record<Shape, object>;
 const linesPerDirection = 45;
 const leastSupport = 0.6;
