@@ -64,7 +64,7 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
         const names = await page
           .getByRole('searchbox')
           .evaluateAll((all) =>
-            all.map((one) => (one as HTMLInputElement).labels?.[0]?.textContent),
+            all.map((one) => one.ariaLabel ?? (one as HTMLInputElement).labels?.[0]?.textContent),
           );
         expect(new Set(names).size, path).toBe(names.length);
         await resize(page, 899);
@@ -195,6 +195,127 @@ test('the search works on a page of the web server before the app is there', asy
   await cardSearch(page).press('Enter');
   await expect(page).toHaveURL(/\/cards\?q=Marcus\+Vale$/);
   await context.close();
+});
+
+/** Holds back what the page asks for, until open(). */
+async function hold(page: Page, isHeld: (url: URL) => boolean): Promise<{ open: () => void }> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(isHeld, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return { open: resolve };
+}
+
+test('what somebody types while a page still loads stays in the search', async ({ people }) => {
+  test.setTimeout(120_000);
+  const { addresses, people: known } = await addEverything(people);
+  // Each of these has another frame when its answer is there.
+  for (const [path, list] of [
+    ['/deals/messages/{id}', '/deals?tab=messages'],
+    ['/deals/offers/{id}', '/deals'],
+    ['/deals/sales/{id}', '/deals?tab=purchases'],
+    ['/collection/{id}', '/collection'],
+  ] as const) {
+    await test.step(path, async () => {
+      const { url = '', says = '' } = addresses.find((one) => one.path === path) ?? {};
+      const page = await known.buyer.open('/health');
+      await resize(page, 1_200);
+      const open = async () => {
+        await page.goto(list);
+        await isThere(page);
+        const { pathname } = new URL(url, page.url());
+        const { open: answer } = await hold(
+          page,
+          (one) => one.pathname.startsWith('/v1/') && !/^\/v1\/(?:me|settings)$/.test(one.pathname),
+        );
+        // What is typed on the page before is not for this one, which begins at its heading.
+        await cardSearch(page).fill('Theo');
+        await page.locator(`main a[href="${pathname}"]`).click();
+        await expect(page).toHaveURL(url);
+        await expect(page.locator('.shapes')).toBeVisible();
+        await expect(cardSearch(page)).toHaveValue('');
+        await expect(heading(page)).toBeFocused();
+        await cardSearch(page).click();
+        await page.keyboard.type('Marcus');
+        return answer;
+      };
+
+      let answer = await open();
+      answer();
+      await expect(page.locator('main').getByText(says).first()).toBeVisible();
+      await expect(cardSearch(page)).toBeFocused();
+      await page.keyboard.type(' Vale');
+      await expect(cardSearch(page)).toHaveValue('Marcus Vale');
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL('/cards?q=Marcus+Vale');
+      await expect(heading(page)).toHaveText('All cards');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.goBack();
+      await expect(page.locator('main').getByText(says).first()).toBeVisible();
+      await expect(cardSearch(page)).toHaveValue('');
+
+      // The words stay as well when the keys are somewhere else by then.
+      answer = await open();
+      await page.keyboard.press('Tab');
+      answer();
+      await expect(page.locator('main').getByText(says).first()).toBeVisible();
+      await expect(cardSearch(page)).toHaveValue('Marcus');
+      await expect(cardSearch(page)).not.toBeFocused();
+      await page.context().close();
+    });
+  }
+});
+
+test('what somebody types before the app is there stays in the search', async ({
+  people,
+  page,
+}) => {
+  const showId = await people.addShow();
+  await resize(page, 1_200);
+  const { open } = await hold(page, ({ pathname }) => /^\/_next\/.*\.js$/.test(pathname));
+  await page.goto(`/shows/${showId}`, { waitUntil: 'commit' });
+  await cardSearch(page).click();
+  await page.keyboard.type('Marcus');
+  open();
+  await expect(page.locator('.new-version')).toHaveCount(0); // the web server has words there
+  await expect(cardSearch(page)).toBeFocused();
+  await page.keyboard.type(' Vale');
+  await expect(cardSearch(page)).toHaveValue('Marcus Vale');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/cards?q=Marcus+Vale');
+});
+
+test('the bell above a page that still loads asks for the news once', async ({ people }) => {
+  test.setTimeout(120_000);
+  const { addresses, people: known } = await addEverything(people);
+  for (const [path, who] of [
+    ['/inventory/{id}', 'owner'],
+    ['/collection/{id}', 'buyer'],
+  ] as const) {
+    const { url = '', says = '' } = addresses.find((one) => one.path === path) ?? {};
+    const page = await known[who].open('/health');
+    await resize(page, 1_200);
+    let asked = 0;
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/v1/notifications/count') asked += 1;
+    });
+    // On a slow connection the page has another frame by then.
+    await page.route('**/v1/notifications/count', async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.fulfill({ response, json: { unread: 2, isMore: false } });
+    });
+    for (let load = 1; load <= 4; load += 1) {
+      asked = 0;
+      await page.goto(url);
+      await expect(page.getByText(says).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: 'News, 2 new' })).toBeVisible();
+      await isThere(page);
+      expect(asked, `${path}, load ${load}`).toBe(1);
+    }
+    await page.context().close();
+  }
 });
 
 const sizeOf = (what: Locator) => what.evaluate((one) => getComputedStyle(one).fontSize);

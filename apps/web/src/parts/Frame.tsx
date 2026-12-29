@@ -17,7 +17,7 @@ import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
 import { useCollection, useMe, useShop, useSide, useWho } from '../person.tsx';
-import { back as goBack, go, Link } from '../router.tsx';
+import { back as goBack, go, Link, useAddress } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
 import { menuOf } from '../side.ts';
@@ -49,10 +49,25 @@ interface FrameProps {
   children: ReactNode;
 }
 
+const readSearch = () => document.querySelector<HTMLInputElement>('#find-cards');
+
 function findCards(event: SubmitEvent<HTMLFormElement>): void {
   event.preventDefault();
-  const q = event.currentTarget.querySelector('input')?.value.trim() ?? '';
+  const q = readSearch()?.value.trim() ?? '';
   go(`/cards${q && `?${new URLSearchParams({ q })}`}`);
+}
+
+/** The page that had a frame last. */
+let lastPath: string | undefined;
+
+/**
+ * A page can have another frame when its answers are there, and so it is when the app takes over from the web server. The
+ * one from before is still on the page while the next is made, so the search in the next goes on with the same words.
+ */
+function begunOn(path: string) {
+  const field = readSearch();
+  if (field === null || (lastPath ?? path) !== path) return undefined;
+  return { defaultValue: field.value, autoFocus: field === document.activeElement };
 }
 
 /** What had the focus last, on this page or on the one before. */
@@ -77,7 +92,9 @@ export function Frame({
   const isHidden = isTitleHidden || (top !== undefined && !isBelowSearch);
   const [isSideOpen, setSideOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const { path } = useAddress();
   useLayoutEffect(() => {
+    lastPath = path;
     // It has gone: the title of the page that was still empty, or the button that has done its work.
     const isLost = document.activeElement === document.body && focused?.isConnected === false;
     // At the end of a list the browser knows the place, and the title is far away from it.
@@ -94,7 +111,7 @@ export function Frame({
       >
         {!isLocked && <Tabs />}
         {isBelowSearch && (
-          <FindCards onSubmit={findCards}>
+          <FindCards onSubmit={findCards} begun={begunOn(path)}>
             <PersonIcons />
           </FindCards>
         )}
@@ -211,8 +228,8 @@ function useDealsCount(): number {
 const NEWS_EVERY_MS = 30_000;
 export function useNewsCount(): { unread: number; isMore: boolean } | undefined {
   const isIn = useMe() !== undefined;
-  return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', { every: NEWS_EVERY_MS })
-    .data;
+  const looks = { every: NEWS_EVERY_MS, goesOn: true };
+  return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', looks).data;
 }
 
 /** On which side somebody is, the bell and the person, for the top of a page. On a computer the menu has the side. */
