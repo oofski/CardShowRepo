@@ -103,7 +103,7 @@ describe('a card without a case', () => {
     expect(blue[2]).toBeGreaterThan((blue[0] ?? 0) + 60);
     expect(Math.min(...stage)).toBeGreaterThan(225); // light, and not the brown table
     // Just inside its edge there is the white of the card, and just outside the stage.
-    expect(Math.min(...(await colourAt(large, 720, 320 + 25)))).toBeGreaterThan(190);
+    expect(Math.min(...(await colourAt(large, 720, 260 + 25)))).toBeGreaterThan(190);
   });
 
   it('is never stretched into a slab, whatever somebody says that it is', async () => {

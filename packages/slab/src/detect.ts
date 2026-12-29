@@ -222,7 +222,7 @@ const past = (line: Line, from: number, to: number) =>
 const slack = 0.12;
 
 /** All figures of four lines that could be a slab and score nearly as well as the best one. */
-function findFigures(proxy: Raster, kind: Shape): Detection[] {
+export function findFigures(proxy: Raster, kind: Shape): Detection[] {
   const aspects = ASPECTS[kind];
   const { width: w, height: h } = proxy;
   const [upright, level] = findEdges(proxy);
@@ -303,8 +303,8 @@ const area = (q: Corners) =>
   2;
 
 /** A slab holds many rectangles: its label, the card, ridges in the plastic. The largest one that is well seen is the case. */
-export function findOutline(proxy: Raster, shape: Shape = 'slab'): Detection | undefined {
-  const quads = findFigures(proxy, shape);
+export function findOutline(proxy: Raster): Detection | undefined {
+  const quads = findFigures(proxy, 'slab');
   const whole = quads.filter((q) => Math.min(...q.support) > 0.7);
   return (whole.length > 0 ? whole : quads).reduce<Detection | undefined>(
     (a, b) => (!a || area(b.corners) > area(a.corners) ? b : a),
