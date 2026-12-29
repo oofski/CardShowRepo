@@ -473,8 +473,8 @@ describe('what the website is about', () => {
     'is said at once on the home page: $website, with payments: $payments',
     async (state) => {
       const { html, metadata } = await open({ ...state, path: '/' });
-      expect(headingsIn(html, 1)).toEqual(['The marketplace for card shows.']);
-      expect(JSON.stringify(metadata.title)).toContain('The marketplace for card shows');
+      expect(headingsIn(html, 1)).toEqual(['The convenient marketplace for card shows.']);
+      expect(JSON.stringify(metadata.title)).toContain('The convenient marketplace for card shows');
       const [first] = leadsIn(html);
       // The words of the founder, 2026-12-29.
       expect(first).toMatch(/^Your booth stays open before, during and after the show, /);

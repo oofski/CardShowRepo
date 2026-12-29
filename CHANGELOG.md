@@ -2,6 +2,15 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.6 (2026-12-29)
+
+- The first line of the website is now: The convenient marketplace for card shows.
+- The sign in the tab is black, with nothing behind it. On the home screen it is black on white.
+
+## 1.0.5 (2026-12-29)
+
+- The new logo stands on the website and in the app, and its sign in the tab of the browser and on the home screen.
+
 ## 1.0.4 (2026-12-29)
 
 - The website says first what matters most: your booth stays open before, during and after the show.

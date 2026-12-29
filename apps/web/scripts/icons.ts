@@ -1,41 +1,45 @@
 /**
- * Draws the icons of the app. `npm run icons`. The files are in the repository.
- *
- * A slab without letters, so another name for the app needs no new picture.
+ * Draws the icons from the sign of the founder, apps/web/logo/mark-black.svg. `npm run icons`. The files are in the
+ * repository.
  */
-import { mkdir } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import sharp from 'sharp';
 
-const folder = fileURLToPath(new URL('../public/icons/', import.meta.url));
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-const draw = (scale: number) => `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <rect width="512" height="512" fill="#111"/>
-    <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
-      <rect x="136" y="66" width="240" height="380" rx="26" fill="#e9ebee"/>
-      <rect x="160" y="90" width="192" height="58" rx="6" fill="#fff"/>
-      <rect x="176" y="112" width="96" height="14" rx="4" fill="#111"/>
-      <rect x="306" y="106" width="30" height="26" rx="4" fill="#111"/>
-      <rect x="160" y="166" width="192" height="256" rx="8" fill="#1d4ed8"/>
-      <circle cx="256" cy="262" r="44" fill="#fff"/>
-      <path d="M172 422c0-60 38-92 84-92s84 32 84 92z" fill="#fff"/>
-    </g>
-  </svg>`;
+const source = await readFile(at('../logo/mark-black.svg'), 'utf8');
+/** The letter, and the card in it. */
+const shapes = Array.from(source.matchAll(/ d="([^"]+)"/g), ([, shape]) => shape);
+if (shapes.length !== 2) throw new Error('The sign has other parts than the letter and the card');
 
-const ICONS = [
-  { name: 'icon-192', size: 192, scale: 1 },
-  { name: 'icon-512', size: 512, scale: 1 },
+/** The sign goes from 12 to 92 and from 8 to 92. This is its middle. */
+const MIDDLE = { x: 52, y: 50 };
+
+/** A square with the sign in its middle. `side` is how long a side is, in the measure of the sign, which is 84 high. */
+const draw = (side: number, { ground = '', style = '' } = {}) => {
+  const [left, top] = [MIDDLE.x - side / 2, MIDDLE.y - side / 2];
+  const square = `<rect x="${left}" y="${top}" width="${side}" height="${side}" fill="${ground}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${side} ${side}">${style}${ground && square}<path fill="#111" fill-rule="evenodd" d="${shapes.join(' ')}"/></svg>\n`;
+};
+
+// In a tab there is nothing behind the sign. On a dark one it is white, because nobody would see black there.
+const style = '<style>@media (prefers-color-scheme: dark) { path { fill: #fff } }</style>';
+await writeFile(at('../public/icons/mark.svg'), draw(88, { style }));
+
+const PICTURES = [
+  { name: 'mark-32', size: 32, side: 88 },
+  // A phone puts black behind a picture that one can see through. So these have a white ground.
+  { name: 'icon-192', size: 192, side: 132, ground: '#fff' },
+  { name: 'icon-512', size: 512, side: 132, ground: '#fff' },
+  { name: 'apple-touch-icon', size: 180, side: 132, ground: '#fff' },
   // Android cuts a circle out of this one. Only the inner 80% is safe.
-  { name: 'icon-maskable-512', size: 512, scale: 0.78 },
-  { name: 'apple-touch-icon', size: 180, scale: 0.9 },
+  { name: 'icon-maskable-512', size: 512, side: 168, ground: '#fff' },
 ];
-
-await mkdir(folder, { recursive: true });
-for (const { name, size, scale } of ICONS) {
-  await sharp(Buffer.from(draw(scale)))
+for (const { name, size, side, ground } of PICTURES) {
+  await sharp(Buffer.from(draw(side, { ground })), { density: 600 })
     .resize(size, size)
-    .png({ palette: true })
-    .toFile(`${folder}${name}.png`);
+    .png()
+    .toFile(at(`../public/icons/${name}.png`));
 }

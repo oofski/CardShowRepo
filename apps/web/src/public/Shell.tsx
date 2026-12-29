@@ -1,6 +1,7 @@
 import '../screens/browse/browse.css';
 import type { ReactNode } from 'react';
 
+import { Brand } from '../look/Brand.tsx';
 import { Icon, type IconName } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
 import { VERSION } from '../version.ts';
@@ -37,7 +38,7 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
     <div className={bar ? 'frame has-bar' : 'frame'}>
       <nav className="tabs" aria-label="Main">
         <a className="brand-app" href="/">
-          {appName}
+          <Brand appName={appName} />
         </a>
         <ul>
           {TABS.map((one) => (

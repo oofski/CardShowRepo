@@ -10,6 +10,7 @@
 !apps/web/*.ts
 !apps/web/app
 !apps/web/legal
+!apps/web/logo
 !apps/web/public
 !apps/web/src
 !packages/domain/package.json
