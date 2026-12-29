@@ -188,14 +188,14 @@ const listing = (values: Partial<Listing> = {}): Listing => ({
   card: {
     id: 'a-card',
     sport: 'football',
-    brand: 'Larkfield',
+    brand: 'Some Brand',
     year: '2026',
-    setName: 'First Light',
+    setName: 'Some Set',
     insertName: '',
     cardNumber: '27',
     variation: '',
     parallel: 'Teal',
-    player: 'Jory Vantine',
+    player: 'Sam Sample',
     isAutograph: null,
     isRookie: true,
   },
@@ -268,7 +268,7 @@ function fillShow(): void {
 }
 
 const PICTURES_ARE =
-  'The photo of the Mickey Mantle card is our own. The pictures of the cards from 1888 come from The Metropolitan Museum of Art (public domain). The other cards, people, teams, shops and prices in our own pictures are made up. No player, team or company on a card is a partner of ours.';
+  'The cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
 
 it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (where) => {
   fillShow();
@@ -283,8 +283,8 @@ it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (
   expect(others.exec(words)?.[0]).toBeUndefined();
 });
 
-/** All that is written on the page, without the pictures and the year of the oldest cards in them. */
-const written = ({ blocks }: Opened) => blocks.join('\n').replace('from 1888', '');
+/** All that is written on the page, without what the pictures show. */
+const written = ({ blocks }: Opened) => blocks.join('\n');
 
 it.each(EVERYWHERE.filter(isKnown))(
   `has the numbers of the API, and none of its own: ${NAME}`,
@@ -506,7 +506,7 @@ describe('what the website is about', () => {
         id: 'a-product',
         upc: null,
         sport: 'football',
-        brand: 'Larkfield',
+        brand: 'Some Brand',
         year: '2026',
         name: 'Box Of Somebody',
         boxType: 'hobby_box',
@@ -720,7 +720,7 @@ describe('the home page', () => {
   it('says nothing of a seller, and keeps cards out of search engines', async () => {
     api.listings = [listing({ booths: atTable('2027-01-09T14:00:00Z') })];
     const { html, metadata } = await home();
-    expect(html).toContain('Jory Vantine');
+    expect(html).toContain('Sam Sample');
     expect(html).toMatch(/<ul class="grid" data-nosnippet="true">/);
     expect(html + JSON.stringify(metadata)).not.toMatch(/zq_handle|Zq Displayed/i);
   });
@@ -820,6 +820,35 @@ describe('what the home page takes', () => {
 
 describe('the pictures', () => {
   const FOLDER = new URL('../public/site/', import.meta.url);
+  const WAITLIST = { website: 'coming-soon', payments: undefined, path: '/waitlist' } as const;
+
+  it.each([...EVERYWHERE, WAITLIST])(
+    `show cards that are there, so no word speaks of an invented one or of one from 1888: ${NAME}`,
+    async (where) => {
+      const { html, words } = await open(where);
+      // Those that were in the pictures until 2026-12-29: players, sets, teams, and where the oldest came from.
+      const gone =
+        /vantine|castlebay|arkenberg|okondra|marren|tamarack|larkfield|first light|split second|golden hour|sunday paper|cold front|harbor city|pine lake|elder bay|mill river|copper falls|tidewater|1888|metropolitan|museum|public domain|morrell|james ryan|getzin|g(?:eo|\.).{0,4} miller|slocum|ewing|sears|t\. ?ray|paulsen|fogarty/i;
+      expect(gone.exec(words)?.[0]).toBeUndefined();
+      expect(gone.exec(html)?.[0]).toBeUndefined();
+    },
+  );
+
+  /** A photo says where and when it was made, and with which phone. */
+  it('keep nothing else in their file', async () => {
+    const root = fileURLToPath(new URL('../public/', import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) =>
+      /\.\w+$/.test(name),
+    );
+    expect(files.length).toBeGreaterThan(50);
+    const kept: string[] = [];
+    for (const name of files) {
+      const { exif, xmp, iptc, tifftagPhotoshop, comments } = await sharp(root + name).metadata();
+      if (exif ?? xmp ?? iptc ?? tifftagPhotoshop ?? comments) kept.push(name);
+    }
+    expect(kept).toEqual([]);
+  });
+
   /** Whoever exchanges a picture sees here what does not fit. */
   it('are all there, in the size that their name says and in the shape that the page expects', async () => {
     const pages = ['<picture><img src="/site/preview.jpg" width="1200" height="630"></picture>'];

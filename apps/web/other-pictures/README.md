@@ -1,3 +1,11 @@
 # Another first picture
 
-A baseball card from 1888 in a case of ours: Jas. H. Fogarty, right fielder, Philadelphia. The photo of the card is from The Metropolitan Museum of Art (public domain, object 410258). It can take the place of the first picture of the home page: copy the five files into `public/site`, write "A baseball card from 1888 in a clear case: Jas. H. Fogarty, right fielder, Philadelphia." into the line `slab` of `src/site/Picture.tsx`, and take the sentence about the Mickey Mantle card out of the foot (`src/site/Site.tsx`) and out of `test/site.test.ts`.
+A baseball card from 1888 in a case of ours: Jas. H. Fogarty, right fielder, Philadelphia. The photo of the card is from The Metropolitan Museum of Art (public domain, object 410258). No page uses it.
+
+It can take the place of the first picture of the home page:
+
+1. Copy the five files into `public/site`.
+2. Write "A baseball card from 1888 in a clear case: Jas. H. Fogarty, right fielder, Philadelphia." into the line `slab` of `src/site/Picture.tsx`.
+3. The foot (`src/site/Site.tsx`) says that all cards are our own. Add that this one comes from The Metropolitan Museum of Art (public domain), and change `test/site.test.ts`, which holds that sentence and refuses the names of cards that are gone.
+
+The Mickey Mantle card is then still in other pictures: `table`, `scan`, `tile-1` and `preview.jpg`.

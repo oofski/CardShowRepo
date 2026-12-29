@@ -815,13 +815,14 @@
 .foot p {
   color: var(--ink-2);
   max-width: 46rem;
+  text-wrap: pretty;
 }
 .foot a:hover,
 .head-links a:hover {
   text-decoration: underline;
 }
 
-/* Card after card, to the edges of the window */
+/* Card after card, to the edges of the window. A wide one shows all five at once */
 .strip {
   margin-top: 28px;
   overflow-x: auto;
@@ -834,12 +835,28 @@
   padding-inline: max(var(--side), (100vw - var(--wide)) / 2);
 }
 .strip li {
-  width: min(64vw, 300px);
+  width: min(56vw, 240px); /* so that a phone shows the edge of the next one */
 }
 .strip .pic {
   aspect-ratio: 7 / 10;
   border-radius: var(--r-card);
 }
+/* The pictures have more ground around the card than this row needs. */
+.strip .pic img {
+  transform: scale(1.2);
+}
 .strip:focus-visible {
   outline-offset: -4px;
+}
+@media (min-width: 900px) {
+  .strip ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(var(--s4), 2vw, var(--s5));
+    width: auto;
+    padding-inline: max(var(--side), (100% - var(--wide)) / 2);
+  }
+  .strip li {
+    width: auto;
+  }
 }

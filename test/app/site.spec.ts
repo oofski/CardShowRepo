@@ -262,6 +262,37 @@ test('the one card next to the words is never cut off, on any computer', async (
   }
 });
 
+test('a computer shows the whole row of cards, a phone one after the other, each in its middle', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  for (const width of [320, 390, 768, 900, 1_200, 1_920]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/for-buyers');
+    const row = page.getByRole('group', { name: 'Five graded cards' });
+    await row.scrollIntoViewIfNeeded();
+    const { tiles, ...seen } = await row.evaluate((strip) => ({
+      isWhole: strip.scrollWidth === strip.clientWidth,
+      tiles: Array.from(strip.querySelectorAll('li'), (tile) => {
+        const [place, picture] = [tile, tile.querySelector('img') ?? tile].map((one) =>
+          one.getBoundingClientRect(),
+        ) as [DOMRect, DOMRect];
+        return {
+          isInMiddle: Math.abs(place.left + place.right - picture.left - picture.right) < 2,
+          isFilled: picture.left <= place.left && picture.right >= place.right,
+          isSeen: place.left < innerWidth,
+        };
+      }),
+    }));
+    expect(seen, `at ${width}`).toEqual({ isWhole: width >= 900 });
+    const every = { isInMiddle: true, isFilled: true };
+    expect(tiles, `at ${width}`).toMatchObject([every, every, every, every, every]);
+    // The edge of the next one says that there is more.
+    if (width < 900) expect(tiles.filter(({ isSeen }) => isSeen).length).toBeGreaterThan(1);
+  }
+});
+
 test('the prices of the founder are those of the settings', async ({ host, page }) => {
   await host.deploy({});
   await openWith(page, '/pricing', page.getByText('Bulk scan'));
