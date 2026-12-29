@@ -1,10 +1,9 @@
 import { type Corners, DEFAULT_STUDIO_SETTINGS } from '@app/domain';
-import { project, type Raster, rectangleToCorners, warp } from '@app/slab';
+import { compose, project, type Raster, rectangleToCorners, warp } from '@app/slab';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { encode } from '../../src/photos/encode.ts';
-import { compose } from '../../src/photos/slab/studio.ts';
 
 const plateSize = { width: 1200, height: 1980 };
 import { draw, plain } from './draw.ts';
@@ -63,7 +62,7 @@ describe('the studio', () => {
     for (const radius of [30, 80]) {
       const plate = plain(plateSize.width, plateSize.height, 0x777777);
       draw(plate, [{ x: 0, y: 0, ...plateSize, radius, colour: 0x5a5a5a }]);
-      const picture = await compose(plate, { ...DEFAULT_STUDIO_SETTINGS, bevelHighlight: false });
+      const picture = compose(plate, { ...DEFAULT_STUDIO_SETTINGS, bevelHighlight: false });
       expect([picture.width, picture.height]).toEqual([1440, 2200]);
       const inside = (x: number, y: number) => at(picture, x, y).every((value) => value === 0x5a);
       expect([inside(121, 1100), inside(124, 1100)]).toEqual([false, true]);
@@ -79,7 +78,7 @@ describe('the studio', () => {
       [720, 2110],
       [5, 5],
     ] as const;
-    const white = await compose(plate, {
+    const white = compose(plate, {
       ...DEFAULT_STUDIO_SETTINGS,
       backdrop: 'white',
       shadowIntensity: 0,
@@ -88,9 +87,9 @@ describe('the studio', () => {
       [255, 255, 255],
       [255, 255, 255],
     ]);
-    const grey = await compose(plate, DEFAULT_STUDIO_SETTINGS);
-    expect(at(grey, ...corner)).toEqual([0xec, 0xee, 0xf2]);
-    expect(at(grey, ...under)[0]).toBeLessThan(230);
+    const grey = compose(plate, DEFAULT_STUDIO_SETTINGS);
+    expect(at(grey, ...corner)).toEqual([0xf5, 0xf6, 0xf8]);
+    expect(at(grey, ...under)[0]).toBeLessThan(225);
   });
 });
 

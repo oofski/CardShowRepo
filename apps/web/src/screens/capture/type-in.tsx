@@ -7,6 +7,7 @@ import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
 import { keepItem, keepPhoto } from '../../capture/keep.ts';
+import { useReader } from '../../capture/reader.ts';
 import type { Shrunk } from '../../capture/shrink.ts';
 import { useOwn } from '../../kept.ts';
 import { type Item, putItem } from '../../offline/copy.ts';
@@ -157,6 +158,7 @@ function NewCard({
   const [pictures, setPictures] = useState(left?.pictures ?? {});
   const hasPictures = Object.keys(pictures).length > 0;
   const [isTaking, setTaking] = useState(hasPhotoFirst && !hasPictures);
+  const reader = useReader();
   useEffect(() => {
     const [begun, own] = [{ card: card.begun, box: box.begun }, readable(typed)];
     const isBegun = begun.card !== undefined || begun.box !== undefined || hasPictures;
@@ -329,8 +331,9 @@ function NewCard({
                   return (
                     <figure key={side}>
                       <Studio
-                        photo={url}
-                        size={photo}
+                        photo={photo}
+                        url={url}
+                        reader={reader}
                         corners={corners}
                         shape={value.grader === '' ? 'card' : shapeOf(corners, photo)}
                         width={132}

@@ -1,6 +1,6 @@
 // Draws photos of made-up slabs with bare pixels: our decoder refuses SVG, and machines have other fonts.
-import type { Corners } from '@app/domain';
-import type { Raster } from '@app/slab';
+import type { Corners, Point } from '@app/domain';
+import { type Raster, warp } from '@app/slab';
 import bwipjs from 'bwip-js/node';
 import sharp from 'sharp';
 
@@ -131,6 +131,50 @@ export const rawCard = (x: number, y: number, isOnItsSide = false): Shape[] => {
     ...print(200, 300, 14, 0xf0d020).map((shape) => ({ ...shape, x: x + shape.x, y: y + shape.y })),
   ];
 };
+
+/**
+ * The same scene from a hand that does not hold the phone level: turned on the table, and tilted forwards and to the
+ * side, in degrees. Gives the photo, and where these corners are in it.
+ */
+export function tilt(
+  scene: Raster,
+  corners: Corners,
+  { turn = 0, forward = 0, side = 0 },
+): { photo: Raster; corners: Corners } {
+  const { width, height } = scene;
+  const focal = 1.05 * Math.max(width, height);
+  const [a, b, c] = [turn, forward, side].map((degrees) => (degrees * Math.PI) / 180) as [
+    number,
+    number,
+    number,
+  ];
+  // The table is seen by a camera that is as far away as its lens is long, so the middle keeps its size.
+  const right = [Math.cos(a) * Math.cos(c), Math.sin(a), Math.cos(a) * Math.sin(c)] as const;
+  const down = [-Math.sin(a), Math.cos(a) * Math.cos(b), Math.sin(b)] as const;
+  const project = ([x, y]: Point): Point => {
+    const [u, v] = [x - width / 2, y - height / 2];
+    const away = 1 + (right[2] * u + down[2] * v) / focal;
+    return [
+      width / 2 + (right[0] * u + down[0] * v) / away,
+      height / 2 + (right[1] * u + down[1] * v) / away,
+    ];
+  };
+  /** Which point of the table is at this point of the photo? */
+  const back = ([x, y]: Point): Point => {
+    const [p, q] = [(x - width / 2) / focal, (y - height / 2) / focal];
+    const [e, f] = [right[0] - p * right[2], down[0] - p * down[2]];
+    const [g, h] = [right[1] - q * right[2], down[1] - q * down[2]];
+    const det = e * h - f * g;
+    const [s, t] = [p * focal, q * focal];
+    return [width / 2 + (h * s - f * t) / det, height / 2 + (e * t - g * s) / det];
+  };
+  const [m, n, o, r] = corners;
+  const from: Corners = [back([0, 0]), back([width, 0]), back([width, height]), back([0, height])];
+  return {
+    photo: warp(scene, from, width, height),
+    corners: [project(m), project(n), project(o), project(r)],
+  };
+}
 
 /** The label of a PSA slab with this number in its QR code. */
 export const psaLabel = (certNumber: string): Shape[] => [

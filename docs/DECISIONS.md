@@ -344,8 +344,8 @@ Excel files are refused with advice, because the libraries that read them have k
 | Specification | What we do |
 | --- | --- |
 | Numbers and signatures stay "100% bit-faithful" | Only the kept original is unchanged, apart from its metadata. A picture that is straightened and compressed cannot be. No pixels are drawn or generated |
-| Contrast (CLAHE), softer highlights, front and back matched | Left out. Each made the colours measurably worse, also in neutral light |
-| White balance | Waits for Q25 |
+| Contrast (CLAHE), softer highlights, front and back matched | Left out. Each made the colours measurably worse, also in neutral light. D56 has one even correction in its place |
+| White balance | A small one since D56, only when the greys of the card show the colour of the lamp |
 | A soft reflection over the slab (optional) | Left out. It adds light to a surface that buyers judge |
 | Alpha matting with a neural model | A rounded edge that is measured in the photo. It was better and much faster |
 | A clear rim without the colour of the table | Only the outer few pixels. The table shows through clear plastic, and removing it would invent pixels. The app should suggest a plain sheet under the slab |
@@ -719,7 +719,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 **Photos**
 
 - Each photo is drawn anew on the phone before it is kept: upright, at most 2,400 pixels long and 1.2 MB large, and without the place where it was taken. The same goes for the photo of a problem.
-- The phone finds the slab with the same code as the worker (`packages/slab`). 508 drawn photos gave the same corners and doubts as before it was shared, and 170 of them the same pictures, byte for byte. Only the small copy to look at is made differently on the phone, so it is sure less often there, and asks. The straight picture itself is always made by the worker.
+- The phone finds the slab with the same code as the worker (`packages/slab`). 508 drawn photos gave the same corners and doubts as before it was shared, and 170 of them the same pictures, byte for byte. Only the small copy to look at is made differently on the phone, so it is sure less often there, and asks. The straight picture itself is always made by the worker. Since D56 the phone shows the same one before.
 - **The corners go to the server only when a person has seen them.** They can be set again at any time, by finger or with the keys, because "It fits" is tapped quickly.
 - **The photo of another slab never counts, and is never taken silently.** The phone uses the rule of the server for it. For a card of PSA that includes a barcode with another number.
 - **Of two fronts of a card the API keeps the one that it hears of last.** So a photo that was taken again waits on the phone until the one that it replaces has arrived. Otherwise a lost answer would bring the blurred one back.
@@ -851,14 +851,14 @@ What the prototype does not show:
 The founder: sellers can upload any card by taking a picture, graded or not, and no number has to be checked. The pictures should look good. Changes come as small updates.
 
 - **The picture comes first, then what the card is.** "Take a picture" is the first button of the page for selling. Scanning a slab, typing and a list stay.
-- **A card without a case gets the same studio picture as a slab:** straight, in the middle of the same stage, in its own shape (upright, on its side, old and narrow, in a sleeve). The photo of the card itself is never changed: no colour, no scratch, no edge. It has a small shadow and no light on its rim, and it says "Raw", so nobody takes it for a slab.
+- **A card without a case gets the same studio picture as a slab:** straight, in the middle of the same stage, in its own shape (upright, on its side, old and narrow, in a sleeve). Nothing that is on the card is ever changed: no scratch, no edge, no print. Since D56 the light of the whole photo is made even, by one rule for all of it. It has a small shadow and no light on its rim, and it says "Raw", so nobody takes it for a slab.
 - **The seller always sees the finished picture before it is saved,** and can move its corners. For a slab nobody has to look when the phone is sure, as before. The edge of a card is harder to find, because its print has lines too.
 - When nobody has shown the corners and we are not sure, the whole photo shows, as for a slab.
 - **A graded card needs its grade and no number any more.** Without a number we cannot see that two people sell the same slab, and the buyer cannot look it up. Its page then has no number and no link to the grader. Migration 0015 loosens the check in the database.
 - We keep the photo as it was uploaded for these cards too, with everything around the card on it, so that the corners can be changed later. Only the people of the shop see it. It takes about 1 MB each.
 - **Versions** (the founder, 2026-12-29): one number of three parts for the phone and the computer, 1.0.5 now. The last part goes up with each version that goes online, and the founder says when one of the other two changes. It is in `apps/web/src/version.ts`, at the foot of the website, in the menu on a computer and in “Your account”. “What's new” in the app and `CHANGELOG.md` say what each one brought, and a test keeps them together. The API has its own number, 1.5.0 now, because other rules hold for it (`contract.ts`).
 - On a computer the menu is a bar on the left. Below 900 pixels it stays at the bottom, where a thumb reaches it.
-- **Known limits:** the card has to be named by hand, nothing reads it from the picture. In a wide toploader the finder can take the card in place of its case, and either is right. A round corner is only seen on cards of games.
+- **Known limits:** the card has to be named by hand, nothing reads it from the picture. A round corner is only seen on cards of games.
 
 ### D53. The dashboard of the owner (2026-12-29)
 
@@ -903,6 +903,42 @@ The founder: a small color chip next to the logo says whether somebody is a buye
 - **At first** whoever has a shop is a seller, and everybody else a buyer. The app keeps only a choice that says something else, for this person on this phone, until the sign-out. So whoever opens a shop, or joins the team of one, is a seller from then on.
 - The page "Choose your name" asks what somebody wants to do first. Sellers then begin at "Sell", unless they were on the way to something else. The person at the top of a page only means signing in, so that does not count.
 - **Known limits:** a second phone does not know what was chosen on the first. Whoever is signed in and loads a public page sees the menu of a stranger for a moment, until the app is there. On a small phone the example in the search field ends with three dots, and so does a long search once somebody has left the field.
+
+### D56. Clearer pictures of cards (2026-12-29)
+
+The founder, after photographing a real card in a sleeve and a toploader, in the hand and with the light of the phone on: "I think the rendering of the card is not perfect." A lamp covered the number, a strip of plastic and desk was in the picture, and black was grey.
+
+- **The light is made even** (`light.ts`), for cards and slabs. Three things are taken back, each with a limit: the grey veil that plastic or a flash lays over all of it (the same amount for all colours, 6% at most), too little light (1.45 times at most, and nothing becomes burnt out that was not), and the colour of the lamp (8% at most, and only when the light and the dark greys of the card say the same).
+- **It is one rule for the value of a pixel, wherever it is on the card.** So no scratch, dent, print line, crooked border or worn corner can go. A test draws scratches on five grounds and measures that they are seen as well as before.
+- **The card itself is cut out, and not its sleeve or toploader** (`find-card.ts`). An outline further inside only counts when all four sides are well seen, it has the shape of a card, and the ground goes on behind the band around it, because plastic is clear. In doubt the outer one stays: the border of a card is never to be cut away. A card without a case is cut a hair (0.1 mm) inside of its edge.
+- **A light that covers a part of the card** is found on the phone. The app says where it is, and offers a second photo of the same side. Both are lined up by the print, and only the covered places with their halo are filled with what the second photo shows there (`fill.ts`). **No pixel is made up: each one comes from one of the two photos of this card.** When the second photo shows another card, does not fit, or has light on the same place, the app says so and keeps the first one. Nobody has to do it. All of it happens on the phone, and one photo goes out as before.
+- While a photo of a card is taken, the light of the phone is off.
+- **The phone shows the same picture as the server makes**, from the same code (`stage.ts`): light, edge, place and shadow. A browser test compares the two.
+- **The stage** is one light grey without steps, with a softer shadow, and a card is as wide on it as a slab. Pictures that are there already stay as they are. "Set the corners" makes one again with all of this.
+
+How often all four corners were within 0.6 mm, on 416 drawn photos (96 of them with real print), without anybody's help:
+
+| The card lies | Before | Now |
+| --- | --- | --- |
+| on a table or a full desk | 39 of 146 | 137 of 146 |
+| on a table that has nearly the colour of its border | 4 of 36 | 30 of 36 |
+| in a toploader | 0 of 74 | 71 of 74 |
+| in a sleeve | 0 of 80 | 56 of 80 |
+| in a sleeve and a toploader | 0 of 80 | 61 of 80 |
+
+Where it is not right, nearly always a little of the shadow or of the sleeve is left. A border was cut 19 times before and 7 times now. Of these 7 the engine was sure of none, and on the phone the seller sees every picture first. Both photos of the founder are right to 0.3 mm.
+
+The limits were set with these same photos. On 136 new drawn ones, which were only measured, it was 15 before and 118 now, and no border was cut (2 before).
+
+**Known limits:**
+
+- On a plain table a sleeve often stays in the picture, because its shape is nearly that of the card and nothing shows through it. In the hand and on a full desk it goes.
+- When the border of a card has exactly the colour of the table and no shadow, only the frame of the print can be seen. Then it can propose the frame, and somebody has to set the corners.
+- A light that only makes the card paler is not found, and its haze stays. A second photo helps with places that are burnt out.
+- On a foil card the filled place has the rainbow of the second photo.
+- The second photo takes the phone about 0.7 seconds to work in, and on a slow one it can be 3. It was only tried with lights that we put on photos ourselves, not yet with two real photos of one card.
+- A photo that is much too dark stays a little dark, and old yellow paper stays yellow: nothing tells it from a warm lamp for sure.
+- The numbers come from two photos of one real card. Look at the limits again when there are more.
 
 ### D58. Sold prices on an own card (2026-12-29)
 
