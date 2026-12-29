@@ -10,7 +10,12 @@ import {
   runMigrations,
 } from '@app/db';
 import { createLogger, exitOnFatalError } from '@app/observability';
-import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
+import {
+  createSupabaseAuth,
+  createSupabaseStorage,
+  makeTestAccounts,
+  readTestPhones,
+} from '@app/providers';
 
 const config = loadConfig(process.env);
 const { database, migrateDatabase: owner } = config;
@@ -19,6 +24,14 @@ const say = (text: string) => process.stdout.write(`${text}\n`);
 function stop(problem: string): never {
   say(`STOPPED. ${problem}`);
   process.exit(1);
+}
+/** Phone numbers with a fixed code at Supabase. Whoever has one gets an account that can do everything. */
+const testPhones = readTestPhones(process.env['TEST_ACCOUNTS'] ?? '');
+if (testPhones === undefined) {
+  stop('TEST_ACCOUNTS: phone numbers such as 12025550101, with commas between them');
+}
+if (testPhones.length > 0 && config.appEnv === 'production') {
+  stop('TEST_ACCOUNTS: remove it. Real people use this version');
 }
 if (owner === undefined) stop('MIGRATE_DATABASE_URL: required, with the owner of the tables');
 const problem = findAddressProblem(owner.url, database.url);
@@ -48,4 +61,11 @@ const problems = [
 ];
 await pool.end();
 if (problems.length > 0) stop(`Please correct this at Supabase:\n- ${problems.join('\n- ')}`);
+if (testPhones.length > 0) {
+  const { made } = await makeTestAccounts(testPhones, {
+    authUrl: config.auth.url,
+    secretKey: config.storage.secretKey,
+  });
+  say(`Test accounts: ${testPhones.length}, and ${made} of them are new.`);
+}
 say('READY. Now start the API, the worker and the website.');

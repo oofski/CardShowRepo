@@ -39,3 +39,4 @@ export {
 } from './push.ts';
 export { createSupabaseStorage, PHOTO_TYPES, type PhotoStorage } from './storage.ts';
 export { createStripePayments, type StripePaymentsOptions } from './stripe.ts';
+export { makeTestAccounts, readTestPhones, type TestAccountsOptions } from './test-accounts.ts';

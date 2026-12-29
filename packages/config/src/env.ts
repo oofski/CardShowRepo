@@ -242,8 +242,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   const values = parsed.data;
   const isLocal = values.APP_ENV === 'local' || values.APP_ENV === 'test';
   const problems: string[] = [];
-  if (!isLocal && values.SENTRY_DSN === undefined) {
-    problems.push(`SENTRY_DSN: required when APP_ENV is ${values.APP_ENV}`);
+  if (values.APP_ENV === 'production' && values.SENTRY_DSN === undefined) {
+    problems.push('SENTRY_DSN: required in production');
   }
   for (const name of ['DATABASE_URL', 'MIGRATE_DATABASE_URL'] as const) {
     const url = values[name] === undefined ? undefined : new URL(values[name]);

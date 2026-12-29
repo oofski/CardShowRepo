@@ -48,9 +48,6 @@ services:
         fromService: { type: web, name: dealt-cards-api, envVarKey: STORAGE_URL }
       - key: SUPPORT_EMAIL
         sync: false
-      # Everybody can read this one. So it is another project at Sentry than that of the API.
-      - key: SENTRY_DSN
-        sync: false
 
   - type: web
     name: dealt-cards-api
@@ -78,8 +75,6 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
-      - key: SENTRY_DSN
-        sync: false
       - key: PUSH_PRIVATE_KEY
         generateValue: true
 
@@ -104,8 +99,6 @@ services:
         fromService: { type: web, name: dealt-cards-api, envVarKey: STORAGE_URL }
       - key: SUPABASE_SECRET_KEY
         fromService: { type: web, name: dealt-cards-api, envVarKey: SUPABASE_SECRET_KEY }
-      - key: SENTRY_DSN
-        fromService: { type: web, name: dealt-cards-api, envVarKey: SENTRY_DSN }
       - key: PUSH_PRIVATE_KEY
         fromService: { type: web, name: dealt-cards-api, envVarKey: PUSH_PRIVATE_KEY }
 
@@ -125,6 +118,9 @@ services:
         fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
       - key: MIGRATE_DATABASE_URL
         sync: false
+      # The test numbers from Supabase, without their codes. Each gets an account that can do everything.
+      - key: TEST_ACCOUNTS
+        sync: false
       - key: DATABASE_URL
         fromService: { type: web, name: dealt-cards-api, envVarKey: DATABASE_URL }
       - key: AUTH_URL
@@ -135,5 +131,3 @@ services:
         fromService: { type: web, name: dealt-cards-api, envVarKey: STORAGE_URL }
       - key: SUPABASE_SECRET_KEY
         fromService: { type: web, name: dealt-cards-api, envVarKey: SUPABASE_SECRET_KEY }
-      - key: SENTRY_DSN
-        fromService: { type: web, name: dealt-cards-api, envVarKey: SENTRY_DSN }

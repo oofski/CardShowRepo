@@ -15,8 +15,8 @@ const TYPED: Asked = {
   AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
   STORAGE_URL: 'https://abcd.supabase.co/storage/v1',
   SUPABASE_SECRET_KEY: 'sb_secret_1',
-  SENTRY_DSN: 'https://key@sentry.example.com/1',
   SUPPORT_EMAIL: 'help@example.com',
+  TEST_ACCOUNTS: '12025550101, 12025550102',
 };
 const services = readServices(TYPED, () => randomBytes(32).toString('base64'));
 const settingsOf = (name: string) => services.find((service) => service.name === name)?.settings;

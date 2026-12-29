@@ -90,7 +90,6 @@ const NEEDED_WHEN_DEPLOYED = [
   'AUTH_URL',
   'AUTH_PUBLISHABLE_KEY',
   'STORAGE_URL',
-  'SENTRY_DSN',
   'SUPPORT_EMAIL',
   'APP_URL',
 ] as const;
@@ -133,6 +132,9 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       if (values[name] === undefined) {
         problems.push(`${name}: required when APP_ENV is ${values.APP_ENV}`);
       }
+    }
+    if (values.APP_ENV === 'production' && values.SENTRY_DSN === undefined) {
+      problems.push('SENTRY_DSN: required in production');
     }
     for (const name of ['API_URL', 'AUTH_URL', 'STORAGE_URL', 'SENTRY_DSN', 'APP_URL'] as const) {
       const value = values[name];

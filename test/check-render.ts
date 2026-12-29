@@ -39,8 +39,8 @@ const services = readServices(
     AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
     STORAGE_URL: servers.settings.STORAGE_URL,
     SUPABASE_SECRET_KEY: '', // that of the local server
-    SENTRY_DSN: '',
     SUPPORT_EMAIL: 'help@example.com',
+    TEST_ACCOUNTS: '12025550101, 12025550102',
   },
   () => randomBytes(32).toString('base64'),
 );
@@ -80,6 +80,7 @@ try {
 
   say('A person has typed something wrong');
   const wrong: [Settings, RegExp][] = [
+    [{ TEST_ACCOUNTS: '202 555 0101' }, /STOPPED\. TEST_ACCOUNTS: phone numbers such as/],
     [{ MIGRATE_DATABASE_URL: '' }, /STOPPED\. MIGRATE_DATABASE_URL: required/],
     [{ DATABASE_URL: servers.owner }, /STOPPED\. DATABASE_URL: the user has to be app_service/],
     [
@@ -105,8 +106,8 @@ try {
 
   say('The button, twice');
   const first = await setUp();
-  match(first, /It has a new one\.[^]*READY\. /);
-  match(await setUp(), /It has it\.[^]*READY\. /);
+  match(first, /It has a new one\.[^]*Test accounts: 2, and 2 of them are new\.\nREADY\. /);
+  match(await setUp(), /It has it\.[^]*Test accounts: 2, and 0 of them are new\.\nREADY\. /);
   ok(!first.includes(password));
   // The API runs since before, and nobody has started it again.
   await waitFor('/ready', async () => (await statusOf(`${api}/ready`)) === 200);

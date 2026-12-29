@@ -649,7 +649,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `DATABASE_CA_CERT` | All four | The certificate of Supabase (Database, SSL configuration), in one line with `\n` between its lines. The connection always uses TLS and checks it. Without this only certificates that every browser knows count, and Supabase's is none of them |
 | `DATABASE_POOL_MAX` | API, worker | 10. The worker never takes more than 5 |
 | `MIGRATE_DATABASE_URL` * | Only the migration and `app-password.sh` | The same address with the owner of the tables, `postgres`, and its password. **It never goes into `production.env`:** with it the app could change its own history |
-| `SENTRY_DSN` * | API, worker, migration | Where error reports go |
+| `SENTRY_DSN` | API, worker, migration | Where error reports go. Production needs it. Without it nobody hears of an error |
 | `AUTH_URL` * | API, worker, migration | `https://<project>.supabase.co/auth/v1` |
 | `AUTH_PUBLISHABLE_KEY` * | API, worker, migration | `sb_publishable_...`. Not a secret |
 | `STORAGE_URL` * | API, worker, migration | `https://<project>.supabase.co/storage/v1` |

@@ -47,6 +47,10 @@ describe('settings of the web app', () => {
     expect(read(PRODUCTION).settings.storageOrigin).toBe('https://project.supabase.co');
   });
 
+  it('needs no error reporting where a few people try it', () => {
+    expect(problemsIn({ ...PRODUCTION, APP_ENV: 'staging', SENTRY_DSN: undefined })).toEqual([]);
+  });
+
   it.each(Object.keys(PRODUCTION))('production does not start without %s', (name) => {
     for (const missing of [undefined, '']) {
       expect(problemsIn({ ...PRODUCTION, [name]: missing })).toEqual([

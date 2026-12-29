@@ -257,9 +257,9 @@ describe('loadConfig', () => {
     for (const value of right) expect(problemsIn({ ...LOCAL, [name]: value })).toBe('');
   });
 
-  it('requires error reporting when deployed', () => {
+  it('requires error reporting in production, and not where a few people try it', () => {
     expect(problemsIn({ ...PRODUCTION, SENTRY_DSN: '' })).toContain('SENTRY_DSN: required');
-    expect(problemsIn({ ...STAGING, SENTRY_DSN: undefined })).toContain('SENTRY_DSN: required');
+    expect(loadConfig({ ...STAGING, SENTRY_DSN: undefined }).sentryDsn).toBeUndefined();
   });
 
   it.each(['sslmode=disable', 'sslmode=require', 'host=elsewhere.example.com'])(
