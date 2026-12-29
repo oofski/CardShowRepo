@@ -38,6 +38,8 @@ Nobody needs a service for mails or text messages to try it. At Supabase switch 
 
 In step 4 the same numbers, without the codes, go into `TEST_ACCOUNTS`. Then each one has an account with a confirmed number and a confirmed address (`tester-...@example.com`, which belongs to nobody), and can sell, make offers and write.
 
+Without payments an offer needs a table at a show that is on, and only an admin can add a show. So the button also adds one, **Test Show**, open day and night for two weeks. A seller adds a table there, with any number. When it is over, press the button again.
+
 So the page for signing in asks for a test number at once, and has no field for an email address (`MAIL_CODES` is `off` in `render.yaml`). Any other number gets the answer that it is not a test number.
 
 ## 3. The settings of the sign-in
@@ -79,7 +81,7 @@ Until it says `READY`, the worker only writes `the database does not let the wor
 
 1. `dealt-cards` shows its address at the top, such as `https://dealt-cards.onrender.com`. That is the website. **"Cards" and "Sign in" at its top lead into the app.** When the name was taken, Render has added some letters, and everything works all the same.
 2. The address of `dealt-cards-api` with `/status` behind it says `ok` three times, four minutes after `READY`.
-3. Sign in on your phone with a test number and its code, and open a shop. Then make yourself an admin: [Accounts](RUNBOOK.md#accounts), in the SQL editor of Supabase. As an admin add a show that is open today.
+3. Sign in on your phone with a test number and its code, and open a shop. Then make yourself an admin: [Accounts](RUNBOOK.md#accounts), in the SQL editor of Supabase. As an admin you can add more shows. The Test Show is open already.
 4. Go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show) with a second person and twenty real slabs. Where it says email, take a test number, and leave out the line with "Confirm it".
 5. Look for `PhotoProcessNotLocked` in the logs of `dealt-cards-worker`. It means that photos of strangers are read with less protection there. For a test with people you know that is fine. Tell the builder.
 

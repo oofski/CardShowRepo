@@ -7,6 +7,7 @@ import {
   findDatabaseProblems,
   findOwnerProblem,
   giveAppPassword,
+  giveTestShow,
   type Refusal,
   refusalOf,
   runMigrations,
@@ -128,12 +129,16 @@ await part(
 );
 if (problems.length > 0) stop(`Please correct this at Supabase:\n- ${problems.join('\n- ')}`);
 if (testPhones.length > 0) {
-  await part('5 of 5: the test accounts', async () => {
+  await part('5 of 5: the test accounts and a show', async () => {
     const { made, repaired } = await makeTestAccounts(testPhones, {
       authUrl: config.auth.url,
       secretKey: config.storage.secretKey,
     });
     say(`There are ${testPhones.length}, and ${made} of them are new. Repaired: ${repaired}.`);
+    const pool = createPool(database, { applicationName: 'set-up', onConnectionError: () => {} });
+    const show = await giveTestShow(pool);
+    await pool.end();
+    say(show === 'given' ? 'There is a new test show, open now.' : 'The test show is there.');
   });
 }
 say('READY. Now start the API, the worker and the website.');

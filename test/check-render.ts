@@ -114,11 +114,11 @@ try {
   const first = await setUp();
   match(
     first,
-    /lets nobody in yet\.[^]*It has a new one\.[^]*There are 2, and 2 of them are new\. Repaired: 0\.\nREADY\. /,
+    /lets nobody in yet\.[^]*It has a new one\.[^]*There are 2, and 2 of them are new\. Repaired: 0\.\nThere is a new test show, open now\.\nREADY\. /,
   );
   match(
     await setUp(),
-    /It has it\.[^]*There are 2, and 0 of them are new\. Repaired: 0\.\nREADY\. /,
+    /It has it\.[^]*There are 2, and 0 of them are new\. Repaired: 0\.\nThe test show is there\.\nREADY\. /,
   );
   ok(!first.includes(password));
 

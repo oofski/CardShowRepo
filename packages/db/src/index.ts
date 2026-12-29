@@ -98,3 +98,4 @@ export {
   startQueueWorker,
 } from './queue.ts';
 export { mayHearOf, offeredItems, rememberMatches } from './wants.ts';
+export { giveTestShow } from './test-show.ts';
