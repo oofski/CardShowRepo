@@ -11,7 +11,7 @@
 
 **Planned work**
 
-- **A new version:** [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
+- **A new version:** [Changes that the owner asks for](#changes-that-the-owner-asks-for) · [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
 - **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
 - **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
 - **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Call the API as an admin](#call-the-api-as-an-admin) · [Measures of the pilot](#measures-of-the-pilot)
@@ -1062,7 +1062,7 @@ Whoever tries it all the same gets a 409 with the code `payments_off`, and nobod
 
 **Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
 
-**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Reports, people and shows", Find a person, "Give them a plan".
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Owner dashboard", Find a person, "Give them a plan".
 
 **Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
 
@@ -1172,7 +1172,7 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money).
 
-In the app: Your account, "Reports, people and shows", **Problems with sales**. The oldest case is the first one. Its page has the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
+In the app: Your account, "Owner dashboard", **Problems with sales**. The oldest case is the first one. Its page has the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
 
 At the end stands "What do we do?". Each button asks for a note, and both sides read exactly that.
 
@@ -1250,7 +1250,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Correct the catalog
 
-- **Where:** in the app under Your account, "Reports, people and shows", **Cards that nobody has checked**. "Not checked yet" has what sellers typed in, and "All" the whole catalog, with a search.
+- **Where:** in the app under Your account, "Owner dashboard", **Cards that nobody has checked**. "Not checked yet" has what sellers typed in, and "All" the whole catalog, with a search.
 - **A card with a mistake:** open it, correct it and save, or tap "It is right as it is". All open offers and bids for it are closed, for good, unless only capitals or accents change. When it gets another name, the app asks "Is there also a real card with the old name?" Often there is: a seller has the gold parallel and typed the name of the base card. With "Yes, there is one", everyone who looks for the old name still does. With "No, it was a mistake", their wants go along, and nobody can bring them back. "I am not sure" counts as yes.
 - **Two cards that are the same:** the page of a card shows similar ones under "Could it be one of these?", and when a correction gives a name that exists already, it offers "Join the two". The card whose page is open goes away. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name. The app asks about the old name here too: with "Yes, there is one", only the items, the bids and the old link go over. The old name is free again for the card that really has it, and wants stay. When both cards have the same number and differ in the player at most, it is one card, and the answer does not matter.
 - **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too. If it stops with `cards_one_for_everyone`, somebody has listed a card with the old name since. Then the join stays. When a list had taken the number of this card, whoever looked for it has to add it again from its page.
@@ -1369,7 +1369,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Shows
 
-- **Add a show:** in the app under Your account, "Reports, people and shows", **Add a show**. The days and hours are those on the door of the hall. Everyone sees it at once.
+- **Add a show:** in the app under Your account, "Owner dashboard", **Add a show**. The days and hours are those on the door of the hall. Everyone sees it at once.
 - **Let somebody else run it:** write their short name into "Who runs it?". They can run this show and no other. The app has no list of these shows, so send them the address `https://<the app>/shows/<id>/manage`. To find it, open the show under Admin in a browser on a computer, and copy it from there.
 - **A show moves or is cancelled:** "Change it" and "Cancel it" on the same page. With another day all sellers are asked again, and nobody sees their tables until they say yes. A cancelled show stays cancelled.
 - **A country changes its rules for the clock:** the stored moments of all future shows come from the old rules. The app only saves what somebody has changed, so this needs [a call](#call-the-api-as-an-admin) for each of them, with the same days again. The first one shows the version and the days, for the second:
@@ -1393,7 +1393,7 @@ People report items, messages, persons and ratings, and our own check adds two k
 
 An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. The page Admin says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
 
-In the app: Your account, "Reports, people and shows", **Reports**.
+In the app: Your account, "Owner dashboard", **Reports**.
 
 1. The list has one line for each reported thing, the oldest first. "You are part of this case" means that another admin has to do it.
 2. The page of a case has what each person wrote and saw, how often they were right before, and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw stands after "They saw".
@@ -1447,7 +1447,7 @@ The result names anonymous buyers. Do not copy it anywhere.
 
 **A few things have no page in the app:** a checklist for the catalog, a rating that has to go without a report, and a show after a new rule for the clock. They need a call with the sign-in of an admin, which works for up to an hour.
 
-1. On a computer, sign in to the app as an admin. Open Your account, "Reports, people and shows", and type the code.
+1. On a computer, sign in to the app as an admin. Open Your account, "Owner dashboard", and type the code.
 2. Open the console of the browser (F12 in most of them) and type this. It copies the sign-in. Chrome refuses text that is pasted there until you have typed `allow pasting`:
 
    ```js
@@ -1563,7 +1563,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   select 'user.admin_revoked', 'user', id, '{"isAdmin": true}', '{"isAdmin": false}' from changed;
   ```
 
-- **Lock someone out:** an admin opens Your account, "Reports, people and shows", writes the short name into "Find a person", and taps "Lock the account". The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Lock someone out:** an admin opens Your account, "Owner dashboard", writes the short name into "Find a person", and taps "Lock the account". The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
 - **The same page** has "Give them a plan", and "Trust this seller" for somebody who has passed the check of Stripe.
 - **Somebody wants another email address.** The app sends them to us, because nobody can change it there. Make sure that it is really them: they write from the old address, or you call the phone number of the account. Then a person changes it with the secret key. `<user id>` is `app.users.id`:
 
@@ -1584,6 +1584,43 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ```
 
 - **Nobody can sign in, and admins get "try again":** Supabase Auth is away. See the table in [The site is down at a show](#the-site-is-down-at-a-show).
+
+## Changes that the owner asks for
+
+The owner writes on the dashboard what should be different, and where. **Read the list each time before you work on the app.** `phone` is a window below 900 pixels, `computer` one from there on, and `both` is the usual case.
+
+```sql
+select c.id, c.created_at::date as asked, c.state, c.place, c.text, c.answer
+from app.change_requests c where c.state in ('new', 'doing') order by c.created_at;
+```
+
+It is in the words of the owner. When something is not clear, ask them, and do not guess. Say on the list how far it is, because nobody else tells them:
+
+1. When you begin. From now on the owner cannot change the text any more:
+
+   ```sql
+   with changed as (
+     update app.change_requests set state = 'doing', updated_at = now()
+     where id = '<id>' and state = 'new' returning id
+   )
+   insert into app.audit_log (action, entity, entity_id, before, after)
+   select 'change.updated', 'change', id, '{"state": "new"}', '{"state": "doing"}' from changed;
+   ```
+
+2. When the version with it is online, and not before. The answer is for the owner, in a sentence or two:
+
+   ```sql
+   with changed as (
+     update app.change_requests set state = 'live', version = '<1.2.0>', answer = '<what is different now>',
+       updated_at = now()
+     where id = '<id>' and state = 'doing' returning id, version
+   )
+   insert into app.audit_log (action, entity, entity_id, before, after)
+   select 'change.updated', 'change', id, '{"state": "doing"}',
+     jsonb_build_object('state', 'live', 'version', version) from changed;
+   ```
+
+Each has to say `INSERT 0 1`. For something that we do not do now, `state = 'later'` with an answer that says why. An admin can do the same over the API: `PATCH /admin/changes/<id>` ([Call the API as an admin](#call-the-api-as-an-admin)). Never copy the texts into a log or into `audit_log`.
 
 ## Change the app
 

@@ -853,6 +853,19 @@ The founder: sellers can upload any card by taking a picture, graded or not, and
 - When nobody has shown the corners and we are not sure, the whole photo shows, as for a slab.
 - **A graded card needs its grade and no number any more.** Without a number we cannot see that two people sell the same slab, and the buyer cannot look it up. Its page then has no number and no link to the grader. Migration 0015 loosens the check in the database.
 - We keep the photo as it was uploaded for these cards too, with everything around the card on it, so that the corners can be changed later. Only the people of the shop see it. It takes about 1 MB each.
-- **Versions** (the founder, 2026-12-29): one number of three parts for the phone and the computer, 1.0.2 now. The last part goes up with each version that goes online, and the founder says when one of the other two changes. It is in `apps/web/src/version.ts`, at the foot of the website, in the menu on a computer and in “Your account”. “What's new” in the app and `CHANGELOG.md` say what each one brought, and a test keeps them together. The API has its own number, 1.3.0 now, because other rules hold for it (`contract.ts`).
+- **Versions** (the founder, 2026-12-29): one number of three parts for the phone and the computer, 1.0.3 now. The last part goes up with each version that goes online, and the founder says when one of the other two changes. It is in `apps/web/src/version.ts`, at the foot of the website, in the menu on a computer and in “Your account”. “What's new” in the app and `CHANGELOG.md` say what each one brought, and a test keeps them together. The API has its own number, 1.3.0 now, because other rules hold for it (`contract.ts`).
 - On a computer the menu is a bar on the left. Below 900 pixels it stays at the bottom, where a thumb reaches it.
 - **Known limits:** the card has to be named by hand, nothing reads it from the picture. In a wide toploader the finder can take the card in place of its case, and either is right. A round corner is only seen on cards of games.
+
+### D53. The dashboard of the owner (2026-12-29)
+
+The founder: a dashboard with all important reporting of the business and of operations, behind a sign-in on the website, and a way to say what should change on phones, on computers, or on both.
+
+- **It is the page for admins, and no second website.** The same sign-in, the same second step, the same rights. A person opens it under "Your account", and on a computer from the menu. All that the page had before is still on it.
+- **The business** has the last 7, 30 or 90 days, with today, on the clock of whoever looks, and as many days before them to compare. A sale counts on the day when it was sold, for the price of the card without shipping, and not any more when the money went back. A counteroffer belongs to its offer. What a seller has paid for a card or earned with it is on no page of ours (Q17).
+- The numbers are added up when somebody asks. With 100,000 items and 20,000 sales that takes about 0.2 seconds, so there is no new index and no table of sums that could be wrong.
+- **Operations** says the same as `GET /status`, from the same query, and how far the photos are.
+- **The list of changes** (`app.change_requests`, migration 0016) is in our own database, so whoever works on the app can read it: [RUNBOOK](RUNBOOK.md#changes-that-the-owner-asks-for). Phone and computer are one website. "Phone" means windows below 900 pixels, "Computer" from there on, where the menu is on the left.
+- The owner can correct or delete what is new. After that it can only be answered, so that nobody works on something that has changed. The texts are in no log and not in `audit_log`.
+- API 1.4.0 has the new routes, all of them only for admins.
+- **Known limits:** today is not over, so the present period is a little short next to the one before. Nobody gets news when a change is live: the owner sees it in the list. The charts are for one look at the whole. Whoever wants the exact numbers opens the table below each of them.

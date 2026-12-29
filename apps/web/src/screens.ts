@@ -18,7 +18,15 @@ export type Audience =
   | 'owner'
   | 'admin';
 
-export type Tab = 'cards' | 'booths' | 'sell' | 'inventory' | 'watching' | 'deals';
+export type Tab =
+  | 'cards'
+  | 'booths'
+  | 'sell'
+  | 'inventory'
+  | 'watching'
+  | 'deals'
+  /** Only for admins, and only in the menu of a computer. */
+  | 'dashboard';
 
 export interface ScreenEntry {
   path: string;
@@ -85,7 +93,13 @@ export const SCREENS: readonly ScreenEntry[] = [
   ),
   at('/whats-new', 'anyone', 'What is new', () => import('./screens/people/whats-new.tsx')),
   at('/account/terms', 'account', 'Terms', () => import('./screens/people/terms.tsx')),
-  at('/admin/code', 'admin', 'Second step', () => import('./screens/people/admin-code.tsx')),
+  at(
+    '/admin/code',
+    'admin',
+    'Second step',
+    () => import('./screens/people/admin-code.tsx'),
+    'dashboard',
+  ),
 
   // Selling
   at('/sell', 'account', 'Sell', () => import('./screens/capture/sell.tsx'), 'sell'),
@@ -146,28 +160,84 @@ export const SCREENS: readonly ScreenEntry[] = [
     'Run a show',
     () => import('./screens/admin/manage-show.tsx'),
   ),
-  at('/admin', 'admin', 'Admin', () => import('./screens/admin/admin.tsx')),
-  at('/admin/reports', 'admin', 'Reports', () => import('./screens/admin/reports.tsx')),
-  at('/admin/reports/{id}', 'admin', 'Report', () => import('./screens/admin/report.tsx')),
-  at('/admin/answers', 'admin', 'Answers', () => import('./screens/admin/answers.tsx')),
+  at('/admin', 'admin', 'Dashboard', () => import('./screens/admin/admin.tsx'), 'dashboard'),
+  at(
+    '/admin/reports',
+    'admin',
+    'Reports',
+    () => import('./screens/admin/reports.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/reports/{id}',
+    'admin',
+    'Report',
+    () => import('./screens/admin/report.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/answers',
+    'admin',
+    'Answers',
+    () => import('./screens/admin/answers.tsx'),
+    'dashboard',
+  ),
   at(
     '/admin/disputes',
     'admin',
     'Problems with sales',
     () => import('./screens/admin/disputes.tsx'),
+    'dashboard',
   ),
   at(
     '/admin/disputes/{id}',
     'admin',
     'Problem with a sale',
     () => import('./screens/admin/dispute.tsx'),
+    'dashboard',
   ),
-  at('/admin/people/{id}', 'admin', 'Person', () => import('./screens/admin/person.tsx')),
-  at('/admin/items/{id}', 'admin', 'Card of a seller', () => import('./screens/admin/item.tsx')),
-  at('/admin/cards', 'admin', 'Cards of the catalog', () => import('./screens/admin/cards.tsx')),
-  at('/admin/cards/{id}', 'admin', 'Card of the catalog', () => import('./screens/admin/card.tsx')),
-  at('/admin/waitlist', 'admin', 'Waitlist', () => import('./screens/admin/waitlist.tsx')),
-  at('/admin/shows/new', 'admin', 'New show', () => import('./screens/admin/new-show.tsx')),
+  at(
+    '/admin/people/{id}',
+    'admin',
+    'Person',
+    () => import('./screens/admin/person.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/items/{id}',
+    'admin',
+    'Card of a seller',
+    () => import('./screens/admin/item.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/cards',
+    'admin',
+    'Cards of the catalog',
+    () => import('./screens/admin/cards.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/cards/{id}',
+    'admin',
+    'Card of the catalog',
+    () => import('./screens/admin/card.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/waitlist',
+    'admin',
+    'Waitlist',
+    () => import('./screens/admin/waitlist.tsx'),
+    'dashboard',
+  ),
+  at(
+    '/admin/shows/new',
+    'admin',
+    'New show',
+    () => import('./screens/admin/new-show.tsx'),
+    'dashboard',
+  ),
 ];
 
 const PATTERNS = SCREENS.map(({ path }) => new RegExp(`^${path.replaceAll('{id}', '([\\w-]+)')}$`));

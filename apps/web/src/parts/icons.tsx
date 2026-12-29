@@ -25,6 +25,7 @@ const DRAWINGS = {
       <circle cx="12" cy="13" r="3.5" />
     </>
   ),
+  chart: <path d="M6 20v-6M12 20V4M18 20V10" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   clock: (
     <>

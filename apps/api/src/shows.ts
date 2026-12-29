@@ -12,7 +12,7 @@ import {
   writeAudit,
 } from '@app/db';
 import { boothAfter, cleanTimeZone, localDay, readShowDays, type ShowDay } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import { type LoadedAccount, findByHandle } from './accounts.ts';
 import { badField, HttpError } from './errors.ts';
@@ -96,6 +96,17 @@ function readCursor(cursor: string): { startsAt: string; id: string } {
     ]);
   }
   return { startsAt: new Date(Number(milliseconds)).toISOString(), id };
+}
+
+/** The one that is on, or the next one. */
+export async function loadNextShow(db: Reader) {
+  const [show] = await db
+    .select(publicShow)
+    .from(shows)
+    .where(and(gt(shows.endsAt, sql`now()`), isNull(shows.cancelledAt)))
+    .orderBy(asc(shows.startsAt), asc(shows.id))
+    .limit(1);
+  return show === undefined ? null : withLocalDays(show);
 }
 
 /** Also a show that is over or cancelled, so that an old link explains itself. */

@@ -11,6 +11,7 @@ export { disputeEvidence, disputes, ratings, shipments } from './aftercare.ts';
 export { appSchema } from './app-schema.ts';
 export { bids } from './bids.ts';
 export { cards, sealedProducts } from './catalog.ts';
+export { changeRequests } from './changes.ts';
 export { expenses, offers, publicSales, reservations, sales } from './deals.ts';
 export { certLookups, graderCalls, itemImports, itemPhotos, items } from './inventory.ts';
 export { listings } from './listings.ts';

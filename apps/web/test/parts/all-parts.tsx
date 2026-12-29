@@ -32,7 +32,18 @@ import { listings } from './examples.ts';
 const LONG =
   'Alexandros Papadopoulos-Montgomery of the Northern Lakes Sports Card and Memorabilia Company';
 const ICONS: IconName[] = [
-  ...(['back', 'bell', 'booth', 'box', 'camera', 'check', 'clock', 'close', 'copy'] as const),
+  ...([
+    'back',
+    'bell',
+    'booth',
+    'box',
+    'camera',
+    'chart',
+    'check',
+    'clock',
+    'close',
+    'copy',
+  ] as const),
   ...(['deals', 'flag', 'grid', 'heart', 'info', 'light', 'lock', 'message', 'more'] as const),
   ...(['next', 'out', 'person', 'pin', 'plus', 'print', 'scan', 'search', 'share'] as const),
   ...(['sliders', 'star', 'trash', 'turn', 'warning'] as const),
