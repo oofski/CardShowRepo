@@ -1,7 +1,7 @@
 'use client';
 import './card.css';
 
-import { lazy, type ReactNode, Suspense } from 'react';
+import { type CSSProperties, lazy, type ReactNode, Suspense } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
@@ -16,7 +16,7 @@ import { Price } from '../../parts/Price.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { cardName, gradeText, SPORT_NAMES } from '../../text/card-name.ts';
-import { money } from '../../text/money.ts';
+import { money, priceText } from '../../text/money.ts';
 import { placeText } from '../../text/place.ts';
 import { collectionHref } from '../collection/words.ts';
 import { useBidding } from './bidding.ts';
@@ -61,6 +61,8 @@ export function AboutCard({
   const { isOn: isFollowed } = useFollow({ itemId: listing.id });
   const grade = gradeOf(slab);
   const { about, highestCents } = useBidding(listing, payments);
+  // The highest bid comes a moment later. The size of the amounts leaves room for it from the start, see card.css.
+  const letters = about && ({ '--letters': priceText(listing.price).length } as CSSProperties);
   const note = isOwn || hasOffer ? undefined : offerNote(listing, payments, isFollowed);
   return (
     <div className="about-card stack">
@@ -71,9 +73,8 @@ export function AboutCard({
             <CardBadges of={listing} />
             <h2 className="page-name">{line1}</h2>
             <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
-            <div className="line price-line">
+            <div className="line price-line" style={letters}>
               <div>
-                {/* It is there before the highest bid, so that nothing moves when that comes. */}
                 {about && <span className="price-label">Price</span>}
                 <Price price={listing.price} isLarge />
               </div>
@@ -138,7 +139,7 @@ function gradeOf(slab: Listing['slab']): OneGrade | undefined {
 function Details({ listing: { card, slab, serial } }: { listing: Listing }) {
   const facts = [
     ['Grade', gradeText(slab) ?? 'Not graded'],
-    ['Sport', card && SPORT_NAMES[card.sport]],
+    ['Sport', card && card.sport !== 'other' ? SPORT_NAMES[card.sport] : null],
     ['Certificate number', slab?.certNumber],
     ['Serial number', serial],
     ['Rookie card', card?.isRookie ? 'Yes' : null],

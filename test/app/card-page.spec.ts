@@ -57,9 +57,13 @@ const slabOf = (grade: string) => ({
 });
 
 /** The same card once for each price, for sale to everybody. */
-async function addCopies(seller: Person, prices: readonly number[]): Promise<string[]> {
+async function addCopies(
+  seller: Person,
+  prices: readonly number[],
+  sport: NonNullable<NewItem['card']>['sport'] = 'golf',
+): Promise<string[]> {
   const card: NonNullable<NewItem['card']> = {
-    sport: 'golf',
+    sport,
     brand: 'Upper Deck',
     year: '2001',
     setName: 'Golf',
@@ -126,6 +130,43 @@ test('the button stands right below the price on a computer, and in the bar on a
   await check(page);
   await page.keyboard.press('Escape');
   await expect(button(page, 'Make offer')).toBeFocused();
+});
+
+test('only the words of the button change when the own offer comes, and nothing moves', async ({
+  people,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
+  const { id } = await people.addItem(seller);
+  const buyer = await people.addPerson();
+  await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: id },
+    body: { channel: 'booth', amountCents: 38_000 },
+  });
+  const page = await buyer.open('/shows');
+  let letThrough = () => {};
+  await page.route('**/v1/deals?*', async (route) => {
+    await isLate;
+    await route.continue();
+  });
+  let isLate: Promise<void>;
+  const table = page.locator('section.panel').filter({ hasText: 'Table 214' });
+  const alert = button(page, 'Add price alert');
+  for (const width of [1_100, 1_200, 1_440]) {
+    const at = `${width} px`;
+    isLate = new Promise((done) => {
+      letThrough = done;
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/items/${id}`);
+    await expect(button(page, 'Make offer')).toBeVisible();
+    const before = [await placeOf(table), await placeOf(alert)];
+    letThrough();
+    await expect(page.getByRole('link', { name: /^Your offer: \$380, until / })).toBeVisible();
+    await expect(button(page, 'Make offer')).toHaveCount(0);
+    expect([await placeOf(table), await placeOf(alert)], at).toEqual(before);
+    await check(page);
+    await takePicture(page, 'card-page-own-offer');
+  }
 });
 
 test('who cannot make an offer has no such button, and only the own shop cannot write', async ({
@@ -342,6 +383,11 @@ test('the details name the sport and the certificate number, with black words on
   for (const term of await details.getByRole('term').all()) {
     await expect(term).toHaveCSS('color', 'rgb(17, 17, 17)');
   }
+
+  // "Another sport" names none, so that line would tell a buyer nothing.
+  const [other = ''] = await addCopies(seller, [42_000], 'other');
+  await page.goto(`/items/${other}`);
+  await expect(details.getByRole('term')).toHaveText(['Grade', 'Certificate number']);
 });
 
 test('while nobody can pay online there is one price and no word about bids', async ({
@@ -428,7 +474,11 @@ test.describe('with payments', () => {
         await placeOf(button(page, 'Place bid')),
       ];
       expect(place.top, at).toBeGreaterThan(two.bottom);
-      if (width >= 1_100 && text === 100) expect(place.top, at).toBeCloseTo(offer.top, 0);
+      // The main button has a line of its own there, and the other two stand beside each other below it.
+      if (width >= 1_100) expect(place.top, at).toBeGreaterThan(offer.bottom);
+      if (width >= 1_100 && text === 100) {
+        expect((await placeOf(button(page, 'Add price alert'))).top, at).toBeCloseTo(place.top, 0);
+      }
       await check(page);
       await page.evaluate(() => scrollTo(0, 0));
       await takePicture(page, `card-page-bid-${text}`);
@@ -462,5 +512,94 @@ test.describe('with payments', () => {
       await check(page);
     }
     await takePicture(page, 'card-page-bid-long');
+  });
+
+  test('nothing moves when the highest bid comes, also beside a long price', async ({
+    people,
+    page,
+  }) => {
+    const seller = await people.addSeller();
+    let letThrough = () => {};
+    let isLate: Promise<void>;
+    let amountCents = 0;
+    await page.route('**/v1/cards/*/market', async (route) => {
+      const response = await route.fetch();
+      const market = (await response.json()) as Answer<'GET /v1/cards/{cardId}/market'>;
+      const [group] = market.grades;
+      if (group) group.bids = { count: 1, highest: [{ amountCents, bidder: null }] };
+      await isLate;
+      await route.fulfill({ response, json: market });
+    });
+    const sizes = [SIZES[0], SIZES[1], SIZES[3], SIZES[4], SIZES[6]] as const;
+    // The price, and the highest bid for it. Nobody may bid more than $10,000 today, and that can grow.
+    for (const [priceCents, bidCents, words] of [
+      [42_000, 38_550, 'High bid $385.50'],
+      [42_050, 38_550, 'High bid $385.50'],
+      [125_000, 115_050, 'High bid $1,150.50'],
+      [1_250_000, 1_150_000, 'High bid $11,500'],
+      [1_250_050, 450_050, 'High bid $4,500.50'],
+      [128_999_950, 999_999, 'High bid $9,999.99'],
+      [null, 999_999, 'High bid $9,999.99'],
+    ] as const) {
+      const { id } = await people.addItem(seller, { priceCents });
+      amountCents = bidCents;
+      isLate = new Promise((done) => {
+        letThrough = done;
+      });
+      await page.goto(`/items/${id}`);
+      const highest = page.getByText(words, { exact: true });
+      const [price, bid] = [page.locator('.price-page').first(), page.locator('.price-page.bid')];
+      const look = async (size: (typeof sizes)[number]) => {
+        const [width, height, text] = size;
+        await page.setViewportSize({ width, height });
+        await setText(page, text);
+        await expect(bar(page)).toHaveCount(width >= 1_100 ? 0 : 1); // "Make offer" is where it belongs
+        return [await placeOf(price), await placeOf(button(page, 'Place bid'))];
+      };
+      await expect(button(page, 'Place bid')).toBeVisible();
+      const before = [];
+      for (const size of sizes) before.push(await look(size));
+      await expect(highest).toHaveCount(0);
+      letThrough();
+      await expect(highest).toBeVisible();
+      for (const [index, size] of sizes.entries()) {
+        const at = `${size[0]} px, ${size[2]}%, ${words}`;
+        expect(await look(size), at).toEqual(before[index]);
+        const [one, two] = [await placeOf(price), await placeOf(bid)];
+        expect(two.bottom, at).toBeCloseTo(one.bottom, 0);
+        expect(two.left, at).toBeGreaterThan(one.right);
+        const letters = await price.evaluate((found) => getComputedStyle(found).fontSize);
+        await expect(bid, at).toHaveCSS('font-size', letters);
+      }
+      await look(SIZES[0]);
+      await check(page);
+      await look(SIZES[1]);
+      await takePicture(page, `card-page-bid-${priceCents ?? 'ask'}`);
+    }
+  });
+
+  test('the form for a bid looks the same from the page of one card and from that of all copies', async ({
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const { id } = await people.addItem(seller);
+    const { card } = await seller.ask('GET /v1/listings/{itemId}', { path: { itemId: id } });
+    const buyer = await people.addBuyer();
+    const page = await buyer.open('/shows');
+    for (const width of [390, 1_200]) {
+      await page.setViewportSize({ width, height: 844 });
+      const widths = [];
+      for (const path of [`/cards/${card?.id}`, `/items/${id}`]) {
+        await page.goto(path);
+        await button(page, 'Place bid').click();
+        const change = page
+          .getByRole('dialog', { name: 'Place bid' })
+          .getByRole('button', { name: 'Change', exact: true });
+        await expect(change).toBeVisible();
+        await check(page); // and then the sheet stands still
+        widths.push(Math.round((await placeOf(change)).width));
+      }
+      expect(widths[1], `${width} px`).toBe(widths[0]);
+    }
   });
 });
