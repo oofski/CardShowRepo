@@ -16,8 +16,8 @@ const SLAB: Size = { width: 1200, height: 1980 };
 /** 63.5 x 88.9 mm. */
 const CARD = 1.4;
 /** So large is a card on the stage at most, upright and on its side. */
-const UPRIGHT: Size = { width: 1120, height: 1840 };
-const ON_ITS_SIDE: Size = { width: 1260, height: 1100 };
+const UPRIGHT: Size = { width: 1200, height: 1900 };
+const ON_ITS_SIDE: Size = { width: 1300, height: 1200 };
 
 /** Height divided by width of the thing in the photo. The focal length is not known, so the best right angles win. */
 export function likelyShape(
@@ -28,6 +28,37 @@ export function likelyShape(
   return [0.75, 1.05, 1.5]
     .map((f) => trueShape(corners, photo, f * long))
     .reduce((a, b) => (Math.abs(b.skew) < Math.abs(a.skew) ? b : a));
+}
+
+/** How far a shape is from a card of today, upright or on its side. 0.05 = five hundredths too long or too short. */
+export const farFromCard = (aspect: number): number =>
+  Math.abs(Math.abs(Math.log(aspect)) - Math.log(CARD));
+/** Lenses of phones as a share of the long side of the photo, and how often each of them is used for a card. */
+const LENSES = [
+  [0.75, 1],
+  [0.95, 1],
+  [1.2, 0.6],
+  [1.5, 0.3],
+] as const;
+
+/** Height divided by width as all usual lenses see it together, and how far they are apart. */
+export function cardShape(
+  corners: Corners,
+  photo: Size,
+): { aspect: number; skew: number; unsure: number } {
+  const long = Math.max(photo.width, photo.height);
+  const all = LENSES.map(([lens, often]) => {
+    const shape = trueShape(corners, photo, lens * long);
+    return { ...shape, share: often * Math.exp(-((shape.skew / 0.012) ** 2) / 2) + 1e-9 };
+  });
+  const sum = all.reduce((total, { share }) => total + share, 0);
+  const mean = all.reduce((total, one) => total + Math.log(one.aspect) * one.share, 0) / sum;
+  const spread = all.reduce((t, one) => t + (Math.log(one.aspect) - mean) ** 2 * one.share, 0);
+  return {
+    aspect: Math.exp(mean),
+    skew: Math.min(...all.map(({ skew }) => Math.abs(skew))),
+    unsure: Math.sqrt(spread / sum),
+  };
 }
 
 const USUAL = [CARD, 1 / CARD, SLAB.height / SLAB.width];
@@ -68,3 +99,29 @@ export const placeOnStage = ({ width, height }: Size): { left: number; top: numb
   left: Math.round((STAGE.width - width) / 2),
   top: Math.round((STAGE.height - height) / 2),
 });
+
+type Corner = 0 | 1 | 2 | 3;
+/**
+ * Checks corners that come from outside: in order, inside the photo, and roughly the shape of a slab or a card. It stands
+ * here and not beside findSlab(), because the page needs it too, and would load all of the finder with it.
+ */
+export function areUsable(quad: Corners, photo: Size, shape: Shape = 'slab'): boolean {
+  const slack = 2; // what lies outside the photo would have to be invented
+  const inPhoto = quad.every(
+    ([x, y]) => x >= -slack && y >= -slack && x <= photo.width + slack && y <= photo.height + slack,
+  ); // false for NaN too
+  // Clockwise and without a dent: every corner turns the same way.
+  const turns = quad.every((p, i) => {
+    const [q, r] = [quad[((i + 1) % 4) as Corner], quad[((i + 2) % 4) as Corner]];
+    return (
+      (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) >
+      0.01 * photo.width * photo.height
+    );
+  });
+  if (!inPhoto || !turns) return false;
+  const side = (i: Corner, j: Corner) =>
+    Math.hypot(quad[i][0] - quad[j][0], quad[i][1] - quad[j][1]);
+  const ratio = (side(0, 3) + side(1, 2)) / (side(0, 1) + side(3, 2));
+  // Seen at an angle, so wider than the range of real ones.
+  return shape === 'slab' ? ratio > 1.3 && ratio < 2 : ratio > 0.45 && ratio < 2.3;
+}

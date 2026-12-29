@@ -2,6 +2,12 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.13 (2026-12-29)
+
+- The pictures of cards are clearer: even light, and the card itself without its sleeve, its toploader or the table.
+- A lamp covers a part of the card? The app says so, and a second photo of the same side takes the light away.
+- While you photograph a card, the light of the phone stays off.
+
 ## 1.0.12 (2026-12-29)
 
 - Look up any slab with the camera: its number, and the record of its grader. You need no account for it.

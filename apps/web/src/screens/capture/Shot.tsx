@@ -19,6 +19,8 @@ interface ShotProps {
   reader: Reader;
   hasHints: boolean;
   isBusy: boolean;
+  /** What to do, when it is not the first photo of this side. */
+  advice?: string;
   onTake: (make: () => Promise<Shrunk>) => void;
 }
 
@@ -40,7 +42,7 @@ function shownArea(video: HTMLVideoElement | null, frame: HTMLElement | null): A
 }
 
 /** The camera with a frame, a word about what to do, and the ways to a photo without it. */
-export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotProps) {
+export function Shot({ kind, camera, reader, hasHints, isBusy, advice, onTake }: ShotProps) {
   const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const areaNow = useCallback(() => shownArea(video.current, frame.current), []);
@@ -48,12 +50,18 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
 
   function shoot(): void {
     const [{ current }, area] = [video, areaNow()];
-    if (current !== null && area !== undefined) onTake(() => toJpeg(current, area));
+    if (current === null || area === undefined) return;
+    onTake(async () => {
+      if (kind !== 'box') await camera.darken();
+      return toJpeg(current, area);
+    });
   }
   const fromFile = (file: File) => onTake(() => shrink(file, LONG_SIDE));
+  const isLit = kind !== 'box' && camera.light?.isOn === true;
   return (
     <>
       <PhoneFull />
+      {advice !== undefined && <p>{advice}</p>}
       <div className="finder-photo">
         <Viewfinder camera={camera} video={video} hasTools={false}>
           {kind !== 'box' && (
@@ -64,8 +72,8 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
       {camera.state === 'on' && (
         <>
           <div className="hint-line">
-            <Light camera={camera} />
-            <p role="status">{isBusy ? LOOKING : (hint?.text ?? FIRST[kind])}</p>
+            <Light camera={camera} {...(kind !== 'box' && { about: WHITE_SPOTS })} />
+            <p role="status">{isBusy ? LOOKING : isLit ? LIT : (hint?.text ?? FIRST[kind])}</p>
             <Zoom camera={camera} />
           </div>
           <Button kind="main" icon="camera" isBusy={isBusy} onTap={shoot}>
@@ -92,6 +100,8 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
   );
 }
 const LOOKING = 'Looking at the photo.';
+const WHITE_SPOTS = 'It makes white spots on cards.';
+const LIT = `${WHITE_SPOTS} It goes off for the photo.`;
 const FIRST = {
   slab: 'Lay the slab on a plain, dark sheet.',
   card: 'Fit the card into the frame.',

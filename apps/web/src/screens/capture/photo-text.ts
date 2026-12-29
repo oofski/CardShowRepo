@@ -2,6 +2,7 @@ import type { PhotoWarning } from '@app/domain';
 
 import type { Answer } from '../../api/call.ts';
 import { otherText } from '../../api/refusals.ts';
+import type { CoveredPlace, Mended } from '../../capture/worker.ts';
 import type { AddEntry, Entry } from '../../offline/entries.ts';
 
 type Item = Answer<'GET /v1/items/{itemId}'>;
@@ -15,6 +16,34 @@ export const WARNINGS: Record<PhotoWarning, string> = {
   glare: 'Light covers a part of it. Tilt the slab a little.',
   grainy: 'The photo is grainy. More light helps.',
 };
+
+/** The app says it about a card without a case, before the photo goes out. The server has no such warning. */
+export const DARK = 'The photo is dark. More light helps.';
+
+/** Where a light covers the card, in words. */
+export function whereIsLight(covered: readonly CoveredPlace[]): string {
+  const places = covered.map(({ x, y }) => {
+    const across = x < 0.34 ? 'left' : x > 0.66 ? 'right' : undefined;
+    const down = y < 0.34 ? 'top' : y > 0.66 ? 'bottom' : undefined;
+    const both = [down, across].filter((one) => one !== undefined);
+    return both.length === 0 ? 'in the middle' : `at the ${both.join(' ')}`;
+  });
+  return [...new Set(places)].slice(0, 2).join(' and ');
+}
+
+/** What the app says when a second photo could not help. */
+export const NOT_MENDED: Record<Extract<Mended, { problem: string }>['problem'], string> = {
+  no_card: 'We cannot find the card on the second photo. Show all of it, with some room around it.',
+  other_card: 'The second photo does not show the same side of this card. The first one stays.',
+  other_colours:
+    'The second photo shows other colours. It has to be the same card, in the same light. The first one stays.',
+  blurred: 'The second photo is blurred. Hold the phone still until it is sharp.',
+  not_aligned:
+    'The second photo does not fit on the first one. Hold the phone still, and as straight as before.',
+  same_place:
+    'Light or a finger is over the same place again. Tilt the card a little more, and hold it at its edges.',
+};
+export const TILT_IT = 'Turn off the light of the phone, and tilt the card a little.';
 
 export const SIDE_NAMES: Record<Side, string> = {
   front: 'Front',

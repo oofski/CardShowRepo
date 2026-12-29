@@ -1,0 +1,90 @@
+'use client';
+import type { Corners } from '@app/domain';
+import { useState } from 'react';
+
+import { otherText } from '../../api/refusals.ts';
+import type { Camera } from '../../capture/camera.ts';
+import type { Reader } from '../../capture/reader.ts';
+import { ANSWER_MS } from '../../capture/settings.ts';
+import { NoPhoto, type Shrunk } from '../../capture/shrink.ts';
+import { useIsHere } from '../../here.ts';
+import { Button } from '../../parts/Button.tsx';
+import { Note } from '../../parts/Note.tsx';
+import { report } from '../../report.ts';
+import { run } from '../../run.ts';
+import { within } from '../../within.ts';
+import './capture.css';
+import { NOT_MENDED, TILT_IT } from './photo-text.ts';
+import { Shot } from './Shot.tsx';
+
+/** What came of the second photo. */
+export interface News {
+  kind: 'good' | 'warn';
+  text: string;
+}
+
+interface SecondPhotoProps {
+  /** The first one, and where the card is on it. */
+  photo: Shrunk;
+  corners: Corners;
+  camera: Camera;
+  reader: Reader;
+  /** `mended`: the first photo without the light. Undefined when the second one could not help. */
+  onDone: (news: News, mended?: Shrunk) => void;
+  /** Back to the finished picture of the first photo. */
+  onLeave: () => void;
+}
+
+/**
+ * Takes the same side of a card once more. The second photo only gives what lies under the light, and what goes out is
+ * still the first one. Whoever leaves has lost nothing.
+ */
+export function SecondPhoto({ photo, corners, camera, reader, onDone, onLeave }: SecondPhotoProps) {
+  const [isBusy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const isHere = useIsHere();
+
+  async function mend(make: () => Promise<Shrunk>): Promise<void> {
+    if (isBusy) return;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const { file } = await make();
+      const [picture, second] = [
+        await createImageBitmap(photo.file),
+        await createImageBitmap(file),
+      ];
+      const mended = await within(ANSWER_MS, reader.ask('mend', { picture, corners, second }));
+      if (!isHere.current) return;
+      if ('problem' in mended) onDone({ kind: 'warn', text: NOT_MENDED[mended.problem] });
+      else if (mended.covered.length > 0) {
+        const text = 'The picture is better, and some of the light is still there.';
+        onDone({ kind: 'warn', text }, mended.photo);
+      } else onDone({ kind: 'good', text: 'The light is gone.' }, mended.photo);
+    } catch (error) {
+      if (error instanceof NoPhoto) setProblem(otherText('photo', error.problem));
+      else {
+        report(error);
+        setProblem('That did not work. Try it once more.');
+      }
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="second-photo stack">
+      {problem !== undefined && <Note kind="bad" text={problem} />}
+      <Shot
+        kind="card"
+        camera={camera}
+        reader={reader}
+        hasHints={false}
+        isBusy={isBusy}
+        advice={`Take the same side once more. ${TILT_IT}`}
+        onTake={(make) => run(() => mend(make))}
+      />
+      <Button isDisabled={isBusy} onTap={onLeave}>
+        Go on without it
+      </Button>
+    </div>
+  );
+}
