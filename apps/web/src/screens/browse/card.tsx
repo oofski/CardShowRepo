@@ -91,7 +91,12 @@ export default function Card({ id }: { id: string }) {
           />
           <ReportSheet about={{ itemId: id }} isOpen={open?.what === 'report'} onClose={close} />
           {data.card && (
-            <WantSheet card={data.card} isOpen={open?.what === 'want'} onClose={close} />
+            <WantSheet
+              card={data.card}
+              like={data.slab ?? 'raw'}
+              isOpen={open?.what === 'want'}
+              onClose={close}
+            />
           )}
         </>
       )}
