@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
+import type { Answer } from '../../apps/web/src/api/call.ts';
 import {
   barcodeInView,
   filmSlabs,
@@ -513,6 +514,130 @@ test('a seller signs in on the way, and hears that the slab is there already', a
   // This phone gets the cards of the shop only now.
   await expect(page.getByText('You have this one.')).toBeVisible();
   expect(await itemsOf(seller)).toHaveLength(1);
+});
+
+const PLACE = 'Look up sold prices';
+const placesOf = (page: Page) => page.getByRole('link', { name: PLACE, exact: true });
+const wordsOf = (page: Page) => page.getByText(/^Type this there:/);
+const gradeOf = (page: Page) => page.getByLabel('Grade', { exact: true });
+const search = async (page: Page, words: string) => {
+  await page.getByLabel('Search the list of cards').fill(words);
+  await page.keyboard.press('Enter');
+};
+
+/** Only sales over the app count, and they need payments, so they come from us here. Gives what was asked for. */
+async function makeUpSales(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route(/\/v1\/cards\/[^/]+\/comps\b/, async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const [grader, grade] = [searchParams.get('grader'), searchParams.get('grade') ?? ''];
+    asked.push(`${grader} ${grade}`);
+    const answer = await route.fetch();
+    const comps = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/comps'>;
+    const sales = [410, 395].map((dollars, index) => ({
+      source: 'own' as const,
+      slab: { grader: 'PSA' as const, grade },
+      totalCents: dollars * 100,
+      soldOn: `2026-12-0${8 - index}`,
+    }));
+    await route.fulfill({ response: answer, json: { ...comps, sales, count: 2 } });
+  });
+  return asked;
+}
+
+test('what it sold for: a card of the list, always for one grade', async ({ page, people }) => {
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const asked = await makeUpSales(page);
+  await page.goto('/look-up');
+  await typeNumber(page, 'PSA', '41852963');
+  await expect(numberOf(page, 'What it sold for')).toBeVisible();
+  await search(page, player);
+  await page.getByRole('button', { name: player }).click();
+  await expect(gradeOf(page)).toHaveValue('');
+  await expect(gradeOf(page).getByRole('option').first()).toHaveText('Choose the grade');
+  await expect(placesOf(page)).toHaveCount(0);
+  await check(page);
+  expect(asked).toEqual([]);
+
+  await gradeOf(page).selectOption('9');
+  await expect(page.getByText(/^2 sales on Dealt Cards in the last 365 days\./)).toBeVisible();
+  await expect(page.getByRole('term')).toHaveText([/^PSA 9, /, /^PSA 9, /]);
+  await expect(page.getByRole('definition')).toHaveText(['$410', '$395']);
+  await expect(placesOf(page)).toHaveCount(2);
+  await expect(wordsOf(page)).toHaveText(new RegExp(`${player}.* PSA 9$`));
+  await check(page);
+  await takePicture(page, 'look-up-sold');
+  await gradeOf(page).selectOption('10');
+  await expect(page.getByRole('term')).toHaveText([/^PSA 10, /, /^PSA 10, /]);
+  await expect(wordsOf(page)).toHaveText(/ PSA 10$/);
+  expect(asked).toEqual(['PSA 9', 'PSA 10']);
+
+  // It was the wrong one.
+  await button(page, 'It is another one').click();
+  await expect(page.getByLabel('Search the list of cards')).toBeVisible();
+  await expect(placesOf(page)).toHaveCount(0);
+  await expect(page.getByRole('term')).toHaveCount(0);
+});
+
+test('what it sold for: a card that is not in the list, and nobody hears what was typed', async ({
+  page,
+}) => {
+  const sent = watchSent(page);
+  await page.goto('/look-up');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await typeNumber(page, 'BGS', '0012345678');
+  await search(page, 'Quartermain');
+  await expect(page.getByText('No card fits.')).toBeVisible();
+  const since = sent.length;
+  await button(page, 'It is not in the list').click();
+  const field = page.getByLabel('Player, year, set and number');
+  await field.fill('Topps "Okonjo" -1986 (topps) & #57');
+  await expect(gradeOf(page).getByRole('option').first()).toHaveText('Choose the grade');
+  await expect(placesOf(page)).toHaveCount(0);
+  await expect(wordsOf(page)).toHaveCount(0);
+
+  await gradeOf(page).selectOption('10 Black Label');
+  await expect(placesOf(page)).toHaveCount(2);
+  const [ebay, fanatics] = [placesOf(page).first(), placesOf(page).last()];
+  await expect(ebay).toHaveAccessibleDescription('eBay');
+  await expect(ebay).toHaveAttribute(
+    'href',
+    'https://www.ebay.com/sch/i.html?_nkw=Topps+Okonjo+1986+%26+%2357+BGS+10+Black+Label&LH_Sold=1&LH_Complete=1',
+  );
+  await expect(fanatics).toHaveAccessibleDescription('Fanatics Collect');
+  await expect(fanatics).toHaveAttribute('href', 'https://sales-history.fanaticscollect.com/');
+  for (const place of [ebay, fanatics]) {
+    await expect(place).toHaveAttribute('target', '_blank');
+    await expect(place).toHaveAttribute('rel', 'noopener noreferrer');
+  }
+  const words = 'Topps Okonjo 1986 & #57 BGS 10 Black Label';
+  await expect(wordsOf(page)).toHaveText(`Type this there: ${words}`);
+  await button(page, 'Copy the words').click();
+  await expect(page.getByText('The words are copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(words);
+  await check(page);
+  await takePicture(page, 'look-up-sold-typed');
+
+  // Only signs are no words. The grade alone would find every card.
+  await field.fill('"" -');
+  await expect(placesOf(page)).toHaveCount(0);
+  await field.fill('Okonjo');
+  await expect(placesOf(page)).toHaveCount(2);
+
+  // What they have searched for in our list is all that was sent, and nothing is kept.
+  expect(sent.slice(since).join('\n')).not.toMatch(/Okonjo|1986|comps|ebay|fanatics/i);
+  expect(sent.join('\n')).not.toMatch(/Okonjo|12345678/);
+  expect(sent.filter((one) => !/^(?:GET|HEAD|OPTIONS) /.test(one))).toEqual([]);
+  const kept = await page.evaluate(() =>
+    JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]),
+  );
+  expect(kept).not.toContain('Okonjo');
+  expect(await readEntries(page)).toEqual([]);
+  expect(page.context().pages()).toHaveLength(1);
+  await page.reload();
+  await expect(numberOf(page, 'BGS 0012345678')).toBeVisible();
+  await expect(page.getByLabel('Search the list of cards')).toBeVisible();
 });
 
 for (const [width, height, text] of [

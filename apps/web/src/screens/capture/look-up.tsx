@@ -1,7 +1,15 @@
 'use client';
-import { cleanCertNumber, type Grader, GRADERS } from '@app/domain';
+import {
+  cleanCertNumber,
+  type Grader,
+  GRADERS,
+  GRADES,
+  SOLD_SITES,
+  typedCompsWords,
+} from '@app/domain';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import type { Answer } from '../../api/call.ts';
 import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts';
 import { useCamera } from '../../capture/camera.ts';
 import { passOn } from '../../capture/passed-on.ts';
@@ -9,6 +17,9 @@ import { readPhoto } from '../../capture/read-photo.ts';
 import { type Reader, useReader } from '../../capture/reader.ts';
 import { keepReader } from '../../offline/start.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { CardRow } from '../../parts/CardRow.tsx';
+import { CardSearch } from '../../parts/CardSearch.tsx';
+import { Field, Select } from '../../parts/Field.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
 import { Note } from '../../parts/Note.tsx';
@@ -16,6 +27,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { go } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useUnsavedChoice } from '../../unsaved.ts';
+import { InSoldPrices, SoldLinks } from '../browse/SoldPrices.tsx';
 import './capture.css';
 import { Looking } from './Looking.tsx';
 import { Graders, TypeNumber } from './TypeNumber.tsx';
@@ -235,7 +247,68 @@ function Found({ slab, onSlab, onAnother }: FoundProps) {
             </>
           )}
         </section>
+        {grader && <WhatItSoldFor grader={grader} />}
       </div>
     </Frame>
+  );
+}
+
+/**
+ * The code of a slab has only a number, so the person says which card it is. Most slabs of others are not in our list,
+ * because that has only what sellers have shown. What is typed then stays on this page, and we do not hear of it.
+ */
+function WhatItSoldFor({ grader }: { grader: Grader }) {
+  const [card, setCard] = useState<Answer<'GET /v1/cards'>['cards'][number]>();
+  const [isMissing, setMissing] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [grade, setGrade] = useState('');
+  useUnsavedChoice(card !== undefined);
+  const words = grade === '' ? '' : typedCompsWords(typed, { grader, grade });
+  return (
+    <section className="panel stack" aria-label="What it sold for">
+      <h2>What it sold for</h2>
+      {card === undefined && !isMissing ? (
+        <>
+          <p>Which card is it?</p>
+          <CardSearch onPick={setCard} onMissing={() => setMissing(true)} />
+        </>
+      ) : (
+        <>
+          {card ? (
+            <ul>
+              <CardRow item={{ card }} />
+            </ul>
+          ) : (
+            <Field
+              label="Player, year, set and number"
+              maxLength={200}
+              value={typed}
+              onValue={setTyped}
+            />
+          )}
+          <Select
+            label="Grade"
+            empty="Choose the grade"
+            value={grade}
+            onValue={setGrade}
+            options={GRADES[grader].map((one) => ({ value: one, label: one }))}
+          />
+          {card && grade !== '' && (
+            <InSoldPrices cardId={card.id} copy={{ grader, grade }} isOpen />
+          )}
+          {!card && words !== '' && (
+            <SoldLinks
+              words={words}
+              sites={SOLD_SITES.map(({ name, linkFor }) => ({ site: name, ...linkFor(words) }))}
+            />
+          )}
+          {card ? (
+            <Button onTap={() => setCard(undefined)}>It is another one</Button>
+          ) : (
+            <Button onTap={() => setMissing(false)}>Search the list</Button>
+          )}
+        </>
+      )}
+    </section>
   );
 }

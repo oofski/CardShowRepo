@@ -128,6 +128,10 @@ main:has(> .scan-page) {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* The cards that a search has found, in a white box. */
+.scan-page .panel .rows .row-main {
+  padding: var(--s3) var(--s4);
+}
 .grades {
   display: flex;
   flex-wrap: wrap;
