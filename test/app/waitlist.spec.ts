@@ -377,7 +377,7 @@ test.describe('without scripts', () => {
     );
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       'content',
-      'Dealt Cards is coming soon. It is the online market for card shows. Leave your email, and we write to you when it opens.',
+      'Dealt Cards is coming soon. It is the marketplace for card shows. Leave your email, and we write to you when it opens.',
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/waitlist$/);
     await emailField(page).fill(email);

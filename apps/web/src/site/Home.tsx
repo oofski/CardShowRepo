@@ -37,7 +37,7 @@ export function Home({
     <Site known={known} here="/">
       {isOpen ? (
         <Hero picture={slab}>
-          <h1 className="tagline">The online market for card shows.</h1>
+          <h1 className="tagline">The marketplace for card shows.</h1>
           <p className="lead">
             Sellers and buyers have one place for inventory, deals, want lists and{' '}
             {payments === true ? 'payments' : 'sales'}.
@@ -63,7 +63,7 @@ export function Home({
         </Hero>
       ) : (
         <Hero picture={slab}>
-          <h1 className="tagline">The online market for card shows.</h1>
+          <h1 className="tagline">The marketplace for card shows.</h1>
           <p className="lead">
             Sellers and buyers get one place for inventory, deals, want lists and payments.{' '}
             <b>Coming soon.</b>
