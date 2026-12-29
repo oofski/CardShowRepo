@@ -114,7 +114,8 @@ export async function migrateQueues(client: Client): Promise<void> {
   const errors: unknown[] = [];
   boss.on('error', (error) => errors.push(error));
   await boss.start();
-  for (const [name, { policy, ...options }] of Object.entries(queues)) {
+  for (const [name, { policy, ...others }] of Object.entries(queues)) {
+    const options = { ...others, notify: true }; // a new job wakes the workers, see startQueueWorker()
     await boss.createQueue(name, { ...options, ...(policy === undefined ? {} : { policy }) });
     await boss.updateQueue(name, options); // createQueue ignores the options of a queue that exists
     if ((await boss.getQueue(name))?.policy !== (policy ?? 'standard')) {
@@ -197,8 +198,10 @@ export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
 ): Promise<QueueWorker> {
-  // More make nothing faster, and a small database has few connections to give.
-  const boss = new PgBoss({ ...connectionOptions(database), max: 3 });
+  // More make nothing faster, and a small database has few connections to give. A third one waits for news of new jobs.
+  // So each queue is only asked every 30 seconds in case one was missed, and not every two: that alone would be 13 GB a
+  // month from a database that nobody uses, and the free plan of Supabase has 5.
+  const boss = new PgBoss({ ...connectionOptions(database), max: 2, useListenNotify: true });
   boss.on('error', (event) => hooks.onQueueError(codeOf(event)));
   // The data of a warning can hold the values of a query.
   boss.on('warning', ({ data }) => {
