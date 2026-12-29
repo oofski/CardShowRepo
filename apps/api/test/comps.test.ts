@@ -143,6 +143,18 @@ describe('the sales of a card', () => {
     }
   });
 
+  it('leave the year at midnight in UTC, and not at the second of the payment', async () => {
+    const [cardId, sellerId] = [await api.addCard(), await addSeller()];
+    const add = (cents: number, soldAt: string) =>
+      sell(sellerId, { cardId }, cents, 0, { soldAt: new Date(soldAt) });
+    // Less than a year ago to the second, for most of the day. But its day is over.
+    await add(9_000, `${dayOf(daysAgo(days))}T23:59:59Z`);
+    await add(1_000, `${dayOf(daysAgo(days - 1))}T00:00:01Z`);
+    const { sales: found, count } = await compsOf(cardId);
+    expect([found.map((sale) => sale.totalCents), count]).toEqual([[1_000], 1]);
+    expect(await salesOf(cardId)).toMatchObject({ count: 1, lastCents: 1_000 });
+  });
+
   it('are asked for with a whole grade or none', async () => {
     const cardId = await api.addCard();
     const issueOf = async (query: string) => {
@@ -539,7 +551,7 @@ it('counts the sales of each grade as a plain count over them does', async () =>
       const cents = 1_000 + random(9_000);
       const ago = random(days * 100) / 90 + index / 1_000_000; // never two at the same moment
       await sell(sellerId, { ...copy, cardId }, cents, ago);
-      if (ago < days) made.push({ key, sellerId, cents, ago });
+      if (dayOf(daysAgo(ago)) > dayOf(daysAgo(days))) made.push({ key, sellerId, cents, ago });
     }
     const expected = Object.fromEntries(
       [...Map.groupBy(made, (sale) => sale.key)].map(([key, group]) => {

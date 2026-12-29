@@ -330,6 +330,16 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
     },
     'GET /v1/feed query after': { foreign: [hiddenSale], own: lastSale },
     'GET /v1/boxes/{boxId}/market path boxId': { foreign: [hiddenBox], own: box },
+    'GET /v1/cards/{cardId}/sales-history path cardId': {
+      foreign: [hiddenCard],
+      own: card,
+      query: 'range=1y&raw=true',
+    },
+    'GET /v1/boxes/{boxId}/sales-history path boxId': {
+      foreign: [hiddenBox],
+      own: box,
+      query: 'range=1y',
+    },
     'GET /v1/listings query cardId': { foreign: [hiddenCard], own: card },
     'GET /v1/listings query sealedProductId': { foreign: [hiddenBox], own: box },
     'GET /v1/listings query boothId': { foreign: [notShown], own: booth },

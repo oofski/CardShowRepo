@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   booths,
   cards,
@@ -6,6 +8,7 @@ import {
   type Database,
   publicBooths,
   publicSales,
+  sealedProducts,
   sellerAccounts,
 } from '@app/db';
 import { addMarketData, WEEKEND_MARKET } from '@app/db/testing';
@@ -232,6 +235,7 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
       .from(publicSales)
       .where(ne(publicSales.cardId, popularCard))
       .limit(1);
+    const boxId = await sellBoxes(5_000);
     const [empty, late] = [await api.addCard(), await markAt(150_000)];
     const times: Record<string, number> = {};
     for (const cardId of [popularCard, sold?.cardId, empty]) {
@@ -239,6 +243,8 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
         `/v1/cards/${cardId}/market`,
         `/v1/cards/${cardId}/comps?limit=100`,
         `/v1/cards/${cardId}/comps?grader=PSA&grade=9`,
+        `/v1/cards/${cardId}/sales-history?range=1y&grader=PSA&grade=9`,
+        `/v1/cards/${cardId}/sales-history?range=1y&raw=true`,
         `/v1/listings?cardId=${cardId}`,
         `/v1/listings?cardId=${cardId}&grader=PSA&grade=10&sort=price_low`,
         `/v1/listings?cardId=${cardId}&raw=true&sort=newest`,
@@ -246,7 +252,12 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
         times[url] = (await timeOf(url)).slowest;
       }
     }
-    for (const url of ['/v1/feed', '/v1/feed?limit=100', `/v1/feed?limit=100&after=${late}`]) {
+    for (const url of [
+      `/v1/boxes/${boxId}/sales-history?range=1y`,
+      '/v1/feed',
+      '/v1/feed?limit=100',
+      `/v1/feed?limit=100&after=${late}`,
+    ]) {
       times[url] = (await timeOf(url)).slowest;
     }
     expect(Math.max(...Object.values(times))).toBeLessThan(LIMIT_MS);
@@ -260,6 +271,22 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
     expect(Math.min(sum('asks'), sum('bids'), sum('sales'))).toBeGreaterThan(1_500);
   });
 });
+
+/** A box with so many sales. The market has none of a box, so it takes them from other cards. */
+async function sellBoxes(count: number): Promise<string> {
+  const id = randomUUID();
+  const name = { sport: 'baseball', brand: 'Topps', year: '2024', name: 'Chrome' } as const;
+  await api.db
+    .insert(sealedProducts)
+    .values({ ...name, id, boxType: 'blaster', searchWords: [], source: 'test list' });
+  await api.database.query(
+    `update app.items set card_id = null, sealed_product_id = $1 where id in (
+       select i.id from app.items i join app.sales s on s.item_id = i.id
+       where i.card_id <> $2 and i.grader is null limit $3)`,
+    [id, popularCard, count],
+  );
+  return id;
+}
 
 /** The mark of a page of the feed after so many sales. */
 async function markAt(offset: number): Promise<string> {

@@ -56,6 +56,12 @@ const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
       `/cards/${id}/comps?raw=true`,
       `/cards/${id}/comps?grader=PSA&grade=10&limit=2`,
     ]),
+  'GET /v1/cards/{cardId}/sales-history': ({ cardIds }) =>
+    cardIds.flatMap((id) => [
+      `/cards/${id}/sales-history?range=1y&raw=true`,
+      `/cards/${id}/sales-history?range=30d&grader=PSA&grade=10`,
+    ]),
+  'GET /v1/boxes/{boxId}/sales-history': ({ boxId }) => [`/boxes/${boxId}/sales-history?range=30d`],
   'GET /v1/feed': () => ['/feed', '/feed?limit=2'],
   'GET /v1/listings': ({ cardIds, boxId, showId, boothId }) => [
     '/listings',
@@ -246,6 +252,11 @@ describe('what everyone reads', () => {
   };
   /** What these routes ask for in the query, all of it. */
   const QUERIES: Record<string, string[]> = {
+    'GET /v1/cards/{cardId}/sales-history': [
+      '?range=1y&raw=true',
+      '?range=30d&grader=PSA&grade=10',
+    ],
+    'GET /v1/boxes/{boxId}/sales-history': ['?range=90d'],
     'GET /v1/bids': ['?tab=open', '?tab=closed'],
     'GET /v1/deals': ['?tab=pending', '?tab=closed'],
     'GET /v1/sales': ['?as=buyer', '?as=seller'],

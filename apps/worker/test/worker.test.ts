@@ -8,7 +8,7 @@ import {
 } from '@app/db/testing';
 import { startQueueWorker } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createSupabaseStorage, type GraderProvider } from '@app/providers';
 import { createFakePayments } from '@app/providers/testing';
 import { Client } from 'pg';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
@@ -31,7 +31,11 @@ async function jobById(id: string) {
   return job;
 }
 
-const start = ({ config }: TestDatabase, writeLog: (line: string) => void = ignore) =>
+const start = (
+  { config }: TestDatabase,
+  writeLog: (line: string) => void = ignore,
+  graders: GraderProvider[] = [],
+) =>
   startWorker({
     database: { ...config, poolMax: 20 },
     logger: createLogger(
@@ -39,7 +43,7 @@ const start = ({ config }: TestDatabase, writeLog: (line: string) => void = igno
       { write: writeLog },
     ),
     reportError: ignore,
-    graders: [],
+    graders,
     notifiers: [],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
@@ -56,6 +60,17 @@ it('does not start on a database that is older than its code, says so, and lets 
     where datname = current_database() and pid <> pg_backend_pid()`;
   await expect.poll(() => old.query(connected)).toEqual([]);
   await old.drop();
+});
+
+it('does not start with a grader whose answers may not be saved, and says so', async () => {
+  const lookUp = vi.fn<GraderProvider['lookUp']>();
+  const log: string[] = [];
+  await expect(
+    start(database, (line) => log.push(line), [{ grader: 'PSA', lookUp }]),
+  ).rejects.toMatchObject({ name: 'GraderNotAllowed' });
+  expect(log).toEqual([expect.stringMatching(/No written permission .* PSA/)]);
+  expect(await database.query('select name from pgboss.schedule')).toEqual([]);
+  expect(lookUp).not.toHaveBeenCalled();
 });
 
 it('runs the heartbeat job and puts it on a schedule', async () => {

@@ -177,7 +177,8 @@ export const itemPhotos = appSchema.table(
 );
 
 /**
- * What graders say about certificates. Kept for good, because lookups are scarce (AGENTS.md section 10).
+ * What graders say about certificates. Only of a grader that has allowed in writing that we save it
+ * (graderAnswersKept in @app/config). PSA has not, so the table refuses its answers (question Q3).
  * A certificate without a row has not been checked.
  */
 export const certLookups = appSchema.table(
@@ -194,6 +195,7 @@ export const certLookups = appSchema.table(
   (table) => [
     unique('cert_lookups_grader_cert_number_unique').on(table.grader, table.certNumber),
     oneOf('cert_lookups_grader_check', table.grader, GRADERS),
+    check('cert_lookups_no_psa', sql`${table.grader} <> 'PSA'`),
     oneOf('cert_lookups_status_check', table.status, ['found', 'not_found', 'inactive']),
   ],
 );

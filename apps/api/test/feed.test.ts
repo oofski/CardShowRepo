@@ -8,6 +8,7 @@ import {
   moneyMoves,
   moveSale,
   sales,
+  sealedProducts,
   users,
   withTransaction,
 } from '@app/db';
@@ -36,7 +37,12 @@ afterAll(async () => {
 });
 
 interface Feed {
-  sales: { card: { id: string } | null; totalCents: number; buyer: { handle: string } | null }[];
+  sales: {
+    card: { id: string } | null;
+    sealedProduct: { id: string } | null;
+    totalCents: number;
+    buyer: { handle: string } | null;
+  }[];
   next: string | null;
 }
 async function readFeed(query = ''): Promise<Feed> {
@@ -51,22 +57,46 @@ async function addItem(cardId?: string) {
   const slab = { grader: 'PSA', grade: '9', certNumber: '84512277' } as const;
   const card = cardId ?? (await api.addCard());
   const itemId = await api.addItem(sellerId, { ...slab, cardId: card, visibility: 'live' });
-  return { owner, sellerId, itemId, cardId: card };
+  return { owner, sellerId, itemId, cardId: card, id: card };
 }
 
-/** Where everyone sees a sale of this card. */
-async function placesOf(cardId: string): Promise<string[]> {
+async function addBox() {
+  const owner = await api.addPerson();
+  const id = randomUUID();
+  const name = { sport: 'baseball', brand: 'Topps', year: '2024', name: 'Chrome' } as const;
+  await api.db
+    .insert(sealedProducts)
+    .values({ ...name, id, boxType: 'blaster', searchWords: [], source: 'test list' });
+  const copy = { cardId: null, sealedProductId: id, visibility: 'live' } as const;
+  return { owner, itemId: await api.addItem(await api.addSeller(owner), copy), id };
+}
+
+/** Where everyone sees a sale of this card in this grade, or of this box. */
+async function placesOf(id: string, grade: string | null = '9'): Promise<string[]> {
   const get = async <T>(path: string) => (await api.call(undefined, 'GET', `/v1${path}`)).json<T>();
-  const market = await get<{ grades: { sales: { count: number } }[] }>(`/cards/${cardId}/market`);
-  const comps = await get<{ sales: unknown[] }>(`/cards/${cardId}/comps`);
+  const [page, slab] =
+    grade === null ? [`/boxes/${id}`, ''] : [`/cards/${id}`, `&grader=PSA&grade=${grade}`];
+  const market = await get<{ grades: { sales: { count: number } }[] }>(`${page}/market`);
+  // A box has no such list.
+  const comps = grade === null ? null : await get<{ sales: unknown[] }>(`${page}/comps`);
+  const history = await get<{ count: number; points: unknown[] }>(
+    `${page}/sales-history?range=30d${slab}`,
+  );
+  expect(history.points).toHaveLength(history.count);
   const feed = await readFeed();
   return [
-    ...(market.grades.some((grade) => grade.sales.count > 0) ? ['market'] : []),
-    ...(comps.sales.length > 0 ? ['comps'] : []),
-    ...(feed.sales.some((sale) => sale.card?.id === cardId) ? ['feed'] : []),
+    ...(market.grades.some((one) => one.sales.count > 0) ? ['market'] : []),
+    ...(comps !== null && comps.sales.length > 0 ? ['comps'] : []),
+    ...(history.count > 0 ? ['history'] : []),
+    ...(feed.sales.some((sale) => (sale.card ?? sale.sealedProduct)?.id === id) ? ['feed'] : []),
   ];
 }
-const EVERYWHERE = ['market', 'comps', 'feed'];
+const EVERYWHERE = ['market', 'comps', 'history', 'feed'];
+/** A card and a box, and where a sale of each one is. */
+const KINDS = [
+  { kind: 'card', add: addItem, grade: '9', everywhere: EVERYWHERE },
+  { kind: 'box', add: addBox, grade: null, everywhere: ['market', 'history', 'feed'] },
+];
 
 async function move(saleId: string, ...changes: SaleChange[]) {
   for (const change of changes) {
@@ -82,37 +112,43 @@ async function move(saleId: string, ...changes: SaleChange[]) {
 const addPayment = (saleId: string) =>
   api.db.update(moneyMoves).set({ providerRef: 'pi_1' }).where(eq(moneyMoves.saleId, saleId));
 
-it('has a sale from its completion on, and not after its money went back', async () => {
-  const { itemId, cardId } = await addItem();
-  const { saleId } = await api.addOnlineSale(itemId, { state: 'reserved' });
-  await addPayment(saleId);
-  for (const change of ['paid', 'shipped', 'delivered'] as const) {
-    await move(saleId, change);
-    expect(await placesOf(cardId)).toEqual([]);
-  }
-  await move(saleId, 'inspection_over');
-  expect(await placesOf(cardId)).toEqual(EVERYWHERE);
-  await move(saleId, 'money_went_back');
-  expect(await placesOf(cardId)).toEqual([]);
-});
+it.each(KINDS)(
+  'has a sale of a $kind from its completion on, and not after its money went back',
+  async ({ add, grade, everywhere }) => {
+    const { itemId, id } = await add();
+    const { saleId } = await api.addOnlineSale(itemId, { state: 'reserved' });
+    await addPayment(saleId);
+    for (const change of ['paid', 'shipped', 'delivered'] as const) {
+      await move(saleId, change);
+      expect(await placesOf(id, grade)).toEqual([]);
+    }
+    await move(saleId, 'inspection_over');
+    expect(await placesOf(id, grade)).toEqual(everywhere);
+    await move(saleId, 'money_went_back');
+    expect(await placesOf(id, grade)).toEqual([]);
+  },
+);
 
-it('has no sale of an item that was taken down, or of a seller who is suspended', async () => {
-  const { itemId, cardId, owner } = await addItem();
-  await api.addPublicSale(itemId);
-  const setItem = (values: Partial<typeof items.$inferInsert>) =>
-    api.db.update(items).set(values).where(eq(items.id, itemId));
-  await setItem({ removedAt: new Date(), visibility: 'private' });
-  expect(await placesOf(cardId)).toEqual([]);
-  await setItem({ removedAt: null });
-  expect(await placesOf(cardId)).toEqual(EVERYWHERE);
+it.each(KINDS)(
+  'has no sale of a $kind that was taken down, or of a seller who is suspended',
+  async ({ add, grade, everywhere }) => {
+    const { itemId, id, owner } = await add();
+    await api.addPublicSale(itemId);
+    const setItem = (values: Partial<typeof items.$inferInsert>) =>
+      api.db.update(items).set(values).where(eq(items.id, itemId));
+    await setItem({ removedAt: new Date(), visibility: 'private' });
+    expect(await placesOf(id, grade)).toEqual([]);
+    await setItem({ removedAt: null });
+    expect(await placesOf(id, grade)).toEqual(everywhere);
 
-  const setSeller = (status: 'active' | 'suspended') =>
-    api.db.update(users).set({ status }).where(eq(users.id, owner.id));
-  await setSeller('suspended');
-  expect(await placesOf(cardId)).toEqual([]);
-  await setSeller('active');
-  expect(await placesOf(cardId)).toEqual(EVERYWHERE);
-});
+    const setSeller = (status: 'active' | 'suspended') =>
+      api.db.update(users).set({ status }).where(eq(users.id, owner.id));
+    await setSeller('suspended');
+    expect(await placesOf(id, grade)).toEqual([]);
+    await setSeller('active');
+    expect(await placesOf(id, grade)).toEqual(everywhere);
+  },
+);
 
 type Product = { id: string } | null;
 const TYPED = { sport: 'golf', brand: 'Upper Deck', year: '2001' };
@@ -120,18 +156,25 @@ it.each([
   {
     kind: 'card',
     product: { card: { ...TYPED, setName: 'Retro', player: 'Zebedee One' } },
-    pages: ['/feed', '/cards/ID/market', '/cards/ID/comps', '/cards/ID', '/cards?q=zebedee'],
-    missing: [0, 404, 404, 404, 0],
-    unsold: [0, 0, 0, 200, 1],
-    sold: [1, 1, 1, 200, 1],
+    pages: [
+      '/feed',
+      '/cards/ID/market',
+      '/cards/ID/comps',
+      '/cards/ID/sales-history?range=30d&raw=true',
+      '/cards/ID',
+      '/cards?q=zebedee',
+    ],
+    missing: [0, 404, 404, 404, 404, 0],
+    unsold: [0, 0, 0, 0, 200, 1],
+    sold: [1, 1, 1, 1, 200, 1],
   },
   {
     kind: 'box',
     product: { sealedProduct: { ...TYPED, name: 'Retro', boxType: 'blaster' } },
-    pages: ['/feed', '/boxes/ID/market'],
-    missing: [0, 404],
-    unsold: [0, 0],
-    sold: [1, 1],
+    pages: ['/feed', '/boxes/ID/market', '/boxes/ID/sales-history?range=30d'],
+    missing: [0, 404, 404],
+    unsold: [0, 0, 0],
+    sold: [1, 1, 1],
   },
 ])(
   'agrees with every page about a typed-in $kind that an admin takes down and puts back',
@@ -149,10 +192,12 @@ it.each([
           const answer = response.json<{
             grades?: { sales: { count: number } }[];
             sales?: unknown[];
+            points?: unknown[];
             cards?: unknown[];
           }>();
           const count = answer.grades?.reduce((sum, grade) => sum + grade.sales.count, 0);
-          return count ?? (answer.sales ?? answer.cards)?.length ?? response.statusCode;
+          const list = answer.sales ?? answer.points ?? answer.cards;
+          return count ?? list?.length ?? response.statusCode;
         }),
       );
 
@@ -297,7 +342,7 @@ it.each([true, false])(
     expect((await readFeed()).sales).toMatchObject([
       { card: { id: cardId }, totalCents: 10_000, buyer: isAnonymous ? null : buyer },
     ]);
-    expect(await placesOf(cardId)).toEqual(EVERYWHERE);
+    expect(await placesOf(cardId, '10')).toEqual(EVERYWHERE);
   },
 );
 

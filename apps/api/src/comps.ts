@@ -20,8 +20,18 @@ const SITES: Record<CompsProvider['id'], CompsProvider> = {
 
 const { days, newestSellers, typicalFromSellers, sites } = businessConfig.comps;
 
+/** Midnight in UTC, without a time zone, so that a day has 24 hours wherever the database is. */
+export const today = sql`date_trunc('day', now() at time zone 'UTC')`;
+/** The first of so many days. Today is the last one. */
+export const firstDayOf = (count: number) => sql`${today} - make_interval(days => ${count - 1})`;
+/**
+ * The sales of so many days. A sale leaves at midnight: whoever sees it leave at the second of its payment knows
+ * that time (D32).
+ */
+export const isWithin = (count: number) =>
+  sql`${publicSales.soldAt} >= (${firstDayOf(count)}) at time zone 'UTC'`;
 /** What counts on the page of a card. */
-export const isRecent = sql`${publicSales.soldAt} > now() - make_interval(days => ${days})`;
+export const isRecent = isWithin(days);
 /** The day of the payment. The time would lead to one listing. */
 export const soldOn = sql<string>`to_char(${publicSales.soldAt} at time zone 'UTC', 'YYYY-MM-DD')`;
 

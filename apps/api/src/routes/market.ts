@@ -6,11 +6,12 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { loadComps } from '../comps.ts';
-import { errorBodySchema, HttpError } from '../errors.ts';
+import { badQuery, errorBodySchema, HttpError } from '../errors.ts';
 import { loadFeed } from '../feed.ts';
 import { centsSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { loadMarket } from '../market.ts';
 import { findPublicBox, findPublicCard } from '../public-cards.ts';
+import { loadSalesHistory, RANGES } from '../sales-history.ts';
 import { readSlabQuery, slabQuerySchema } from '../slabs.ts';
 import { publicBoxSchema, publicCardSchema } from './listings.ts';
 
@@ -111,6 +112,45 @@ export const itemCompsSchema = compsFields
   .extend({ card: publicCardSchema.nullable().describe('null = it has no name yet, or is a box') })
   .meta({ id: 'ItemComps' });
 
+const rangeSchema = z
+  .enum(RANGES)
+  .describe('Whole days in UTC: 30d is today and the 29 days before. 1y is 365 days');
+const day = z.iso.date();
+const historySchema = z
+  .object({
+    card: publicCardSchema.nullable(),
+    sealedProduct: publicBoxSchema.nullable(),
+    currency: z.literal('USD'),
+    range: rangeSchema,
+    from: day.describe('The first day that counts, in UTC'),
+    to: day.describe('Today, in UTC'),
+    count: z.int().describe('All sales of these days, also those that are not in points'),
+    highCents: centsSchema.nullable().describe('Of all of them. null = there is no sale'),
+    lowCents: centsSchema.nullable(),
+    last: z
+      .object({ totalCents, soldOn })
+      .nullable()
+      .describe(
+        'The highest price of the newest day with a sale, the same as the first of points. lastCents of the ' +
+          'market page is the last sale by time, so it can be another price of that day: show only one of them',
+      ),
+    points: z
+      .array(
+        z.object({
+          soldOn,
+          totalCents,
+          source: z.literal('own').describe('own = made in this app'),
+        }),
+      )
+      .describe('The newest day first, and within a day the highest price first'),
+    leftOut: z
+      .int()
+      .describe(
+        'How many sales are not in points: the older ones, and of the oldest day in points the lowest prices',
+      ),
+  })
+  .meta({ id: 'SalesHistory' });
+
 const OLD_LINK =
   'The id of an old link can be that of a card that was joined to another one. The answer is then about the ' +
   'other card: use the id in "card" from there on, also in the address of your page.';
@@ -130,6 +170,11 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
     const card = await findPublicCard(db, cardId);
     if (card === undefined) throw new HttpError(404, 'not_found', 'There is no such card');
     return card;
+  };
+  const findBox = async (boxId: string) => {
+    const box = await findPublicBox(db, boxId);
+    if (box === undefined) throw new HttpError(404, 'not_found', 'There is no such box');
+    return box;
   };
 
   app.get(
@@ -168,8 +213,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       },
     },
     async (req) => {
-      const box = await findPublicBox(db, req.params.boxId);
-      if (box === undefined) throw new HttpError(404, 'not_found', 'There is no such box');
+      const box = await findBox(req.params.boxId);
       return {
         card: null,
         sealedProduct: box,
@@ -200,6 +244,51 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
     async (req) => {
       const slab = readSlabQuery(req.query);
       return loadComps(db, await findCard(req.params.cardId), slab, req.query);
+    },
+  );
+
+  app.get(
+    '/cards/:cardId/sales-history',
+    {
+      config: anyone,
+      schema: {
+        summary: 'Show what a card was sold for over time',
+        description:
+          'For a chart. Only our own online sales of one grade: send grader and grade, or raw. One of the two ' +
+          `is required. At most ${comps.historyPoints} points. There is no average, and no sale has an id or ` +
+          `a time. ${OLD_LINK}`,
+        tags,
+        params: z.object({ cardId: idSchema }),
+        querystring: z.strictObject({ range: rangeSchema, ...slabQuerySchema }),
+        response: { 200: historySchema, 404: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const slab = readSlabQuery(req.query);
+      if (slab === undefined) throw badQuery('/grader', 'required');
+      const card = await findCard(req.params.cardId);
+      const history = await loadSalesHistory(db, { cardId: card.id, slab }, req.query.range);
+      return { card, sealedProduct: null, ...history };
+    },
+  );
+
+  app.get(
+    '/boxes/:boxId/sales-history',
+    {
+      config: anyone,
+      schema: {
+        summary: 'Show what a sealed box was sold for over time',
+        description: 'The same as for a card, without a grade.',
+        tags,
+        params: z.object({ boxId: idSchema }),
+        querystring: z.strictObject({ range: rangeSchema }),
+        response: { 200: historySchema, 404: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const box = await findBox(req.params.boxId);
+      const history = await loadSalesHistory(db, { sealedProductId: box.id }, req.query.range);
+      return { card: null, sealedProduct: box, ...history };
     },
   );
 

@@ -304,6 +304,7 @@ This does not go back:
 - A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`.
 - Collections of people without a shop. For a version from before migration 0017 each of them is a small shop: they see an inventory, and could publish a card. Nothing gets public by itself, and the pages of collections are not there. After the next deploy it is as before. A card that somebody has published meanwhile stays for sale without a shop. `select a.id from app.seller_accounts a where not a.is_shop and exists (select from app.items i where i.seller_id = a.id and i.visibility <> 'private');` finds them. Set `is_shop = true` there, because they wanted one.
 - Offers for cards of a collection (migration 0018). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before takes such an offer for one at the table: an owner without a shop does not see theirs, a yes holds for 30 minutes, and any change of the card ends the open ones. The clock ends all the others. No money can move.
+- The rule about answers of PSA (migration 0019). It has the line `-- contract:`, but no version has a grader connected, so none writes there and a way back works.
 
 Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
 
