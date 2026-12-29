@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import { keepOn, readEntries, slabOf } from '../../apps/web/test/stock-waiting.ts';
-import { test } from './front.ts';
+import { letGo, test } from './front.ts';
 import { cutConnection, expect, refuse, talkNonsense } from './person.ts';
 
 // How a phone gets the app, keeps it and gets the next version. Each step is one that went wrong in a trial, or that
@@ -21,35 +21,6 @@ async function openFirst(page: Page): Promise<void> {
 async function install(page: Page): Promise<void> {
   await letGo(page);
   await openFirst(page);
-}
-
-/**
- * A phone stops a service worker that has nothing to do, and then the next one takes over. The tests have a debugger on
- * it, and with one Chromium sometimes lets it go on for ever.
- */
-async function letGo(page: Page): Promise<() => void> {
-  const devtools = await page.context().newCDPSession(page);
-  const versions = new Map<string, { status: string; waitsSince?: number }>();
-  devtools.on('ServiceWorker.workerVersionUpdated', (event) => {
-    for (const { versionId, status } of event.versions) {
-      const waitsSince = versions.get(versionId)?.waitsSince ?? Date.now();
-      versions.set(versionId, status === 'installed' ? { status, waitsSince } : { status });
-    }
-  });
-  await devtools.send('ServiceWorker.enable');
-  const timer = setInterval(() => {
-    const isWaiting = [...versions.values()].some(
-      ({ waitsSince }) => waitsSince !== undefined && Date.now() - waitsSince > 1_000,
-    );
-    if (!isWaiting) return;
-    for (const [versionId, { status }] of versions) {
-      if (status !== 'activated') continue;
-      devtools.send('ServiceWorker.stopWorker', { versionId }).catch(() => {}); // it is gone already
-    }
-  }, 250);
-  const end = () => clearInterval(timer);
-  page.on('close', end);
-  return end;
 }
 
 /** Which version the phone opens next, as the app itself asks it. */
