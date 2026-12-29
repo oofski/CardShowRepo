@@ -390,7 +390,9 @@ main {
   }
   .tabs .brand-app {
     display: block;
+    flex: none;
     height: auto;
+    min-height: var(--tap);
     padding: var(--s2) var(--s3) var(--s4);
     color: var(--ink);
     font-size: 1.25rem;
@@ -407,9 +409,11 @@ main {
   .tabs .version-app {
     display: flex;
     align-items: flex-start;
+    flex: none;
     height: auto;
+    min-height: var(--tap);
     margin-top: auto;
-    padding: var(--s3);
+    padding: 0 var(--s3);
     font-size: var(--text-s);
     font-weight: 500;
   }

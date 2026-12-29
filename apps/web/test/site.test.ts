@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import type { Settings } from '../src/server/public-api.ts';
 import { cardsForHome, showsForHome } from '../src/site/pick.ts';
+import { VERSION } from '../src/version.ts';
 
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
 type Show = Answer<'GET /v1/shows'>['shows'][number];
@@ -299,7 +300,8 @@ it.each(EVERYWHERE.filter(isKnown))(
 it.each(EVERYWHERE.filter((one) => !isKnown(one)))(
   `says no number, and not that nobody can pay: ${NAME}`,
   async (where) => {
-    expect(written(await open(where))).not.toMatch(/\d|nobody can pay/i);
+    const words = written(await open(where)).replace(`Version ${VERSION}`, '');
+    expect(words).not.toMatch(/\d|nobody can pay/i);
   },
 );
 

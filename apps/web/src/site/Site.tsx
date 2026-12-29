@@ -122,9 +122,7 @@ export function Site({
             numbers around them are made up. No player, team or company on a card or its label is a
             partner of ours.
           </p>
-          <p>
-            <a href="/whats-new">Version {VERSION}</a>
-          </p>
+          <p>{`Version ${VERSION}`}</p>
           {!isOpen && (
             <p>
               Do you test the app for us? <a href="/cards">Open it here</a>.
