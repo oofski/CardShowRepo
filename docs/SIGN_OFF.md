@@ -2,7 +2,7 @@
 
 **Signed off by the founder on 2026-12-28,** as a whole: "can you also mark M7 as done I am good on it". So M7 is passed.
 
-The points below are not ticked one by one, because the founder has not named them one by one. **What is still left before the first show:** the blanks in part 2, such as the place of the backups and who has the password, and parts 3 and 4, which need a real server. It does not exist yet.
+The points below are not ticked one by one, because the founder has not named them one by one. **What is still left before the first show:** the blanks in part 2, such as the place of the backups and who has the password, and parts 3 and 4, which need a real server. A version for trying things out runs at Render since 2026-12-29. The server for the pilot is still to come.
 
 ## 1. Look at it (about 20 minutes)
 
@@ -70,9 +70,9 @@ Go from top to bottom. Each line needs what was done before.
 | | Do this | This has to happen |
 | --- | --- | --- |
 | | **Begin** | |
-| [ ] | iPhone: open the address in Safari and tap the person at the top. Do what the app says: put it on the home screen, and open it from there | The icon is on the home screen, with the name of the app |
+| [ ] | iPhone: open the address with `/cards` behind it in Safari and tap the person at the top. Without it you see the website. Do what the app says: put it on the home screen, and open it from there | The icon is on the home screen, with the name of the app |
 | [ ] | iPhone: sign in with your email. Go to your mail for the code, and come back | The mail has 8 numbers and no link. The app still waits for the code. Write down whether the iPhone offers to fill it in |
-| [ ] | Android: open the address in Chrome and sign in. Then Your account, "Put the app on your home screen" | Chrome asks, and then the icon is there |
+| [ ] | Android: open the address with `/cards` behind it in Chrome and sign in. Then Your account, "Put the app on your home screen" | Chrome asks, and then the icon is there |
 | [ ] | Both: Your account, "Confirm it", and type your phone number. Best where the reception is bad | A text message with 6 numbers comes, and the app takes them |
 | [ ] | Both: Your account, switch on "News on this phone", and lock the phone | Within a minute "This phone gets your news now" is on the locked screen |
 | | **The seller gets ready** | |

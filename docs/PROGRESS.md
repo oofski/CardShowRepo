@@ -374,7 +374,7 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 **The pages** (D47 to D50), each part built by one agent and reviewed by another who had not built it. The reviewers found 25 points, and all are corrected with a test:
 
 - Home, for sellers, for buyers, pricing and sign-up in both states, compared word for word and picture by picture with the design that the founder chose.
-- The founder then changed the message: the online market for card shows, with one place for inventory, deals, want lists and payments (D47). Words, titles and one picture changed, the look did not, and a test holds the new message.
+- The founder then changed the message, and its first words once more on 2026-12-29: the marketplace for card shows, with one place for inventory, deals, want lists and payments (D47). Words, titles and one picture changed, the look did not, and a test holds the new message.
 - On 2026-12-29 the founder's own graded cards took the place of the drawn cards and those of 1888 in every picture (D47). The row on the page for buyers has five cards now, and a computer shows all of them at once. Three new tests look for data that a photo keeps in its file, for the names of the cards that are gone, and whether each card of the row stands in its middle. Two others then looked at the result. After that the last drawn cards went, backs that lay face down. On the table no slab lies flat any more, none is blurred, and the page fades none at its edge. A fourth test looks for the edges. On the same day the founder confirmed that all six cards and all photos are theirs, and the sixth one came in: a wide card of Kobe Bryant and Michael Jordan with two signatures. It is the last picture of the page for buyers and the one of the waitlist, and stands on the table and in the preview of a link. What a lawyer has to say is Q113.
 - The waitlist: a form, limits, a clean-up after a year, and a page where an admin sees four numbers, downloads the list and takes somebody off. Migration 0014 adds its table.
 - Public pages of cards, boxes and shows with their text for search engines, which stay out until somebody lets them in, and a sitemap.
@@ -386,5 +386,7 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 **Two more things came up on GitHub's machines:** a line of text could break somewhere else when our letters came late, and a test threw away the words of an error of Safari. Both are corrected (D47).
 
 **Tried on real servers** (2026-12-29, branch `render-setup`, D51 there): the website and the app run at Render with a hosted Supabase project. Two test accounts went from the sign-in to a sale with a photo, an offer and another price.
+
+**The last full run** (2026-12-29, GitHub, commit ab38c19): 9,031 tests in 224 files and 583 in a browser, all green and none skipped.
 
 **Next:** the gate.
