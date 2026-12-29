@@ -27,7 +27,13 @@ export async function generateMetadata(): Promise<Metadata> {
     other: { version: (await version()).id },
     applicationName: appName,
     appleWebApp: { title: appName, capable: true, statusBarStyle: 'default' },
-    icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+    icons: {
+      icon: [
+        { url: '/icons/favicon.svg', type: 'image/svg+xml' },
+        { url: '/icons/favicon-32.png', type: 'image/png', sizes: '32x32' }, // for browsers that take no SVG
+      ],
+      apple: '/icons/apple-touch-icon.png',
+    },
     // iPhones would make the number of a slab one to call.
     formatDetection: { telephone: false, date: false, address: false, email: false },
   };

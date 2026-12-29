@@ -263,6 +263,37 @@ test('the one card next to the words is never cut off, on any computer', async (
   }
 });
 
+test('the logo is there on the website and in the app, and its sign in the tab', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'Dealt Cards' } });
+  /** A drawing with a mistake in it arrives like every other one, and shows nothing. */
+  const isDrawn = (address: string) =>
+    page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return image.naturalWidth > 0;
+    }, address);
+  for (const path of ['/', '/cards']) {
+    await page.goto(path);
+    const name = page.getByRole('link', { name: 'Dealt Cards', exact: true }).first();
+    const styles = await page
+      .locator('.logo')
+      .first()
+      .evaluate((logo) => getComputedStyle(logo).backgroundImage);
+    expect(await isDrawn(/url\("(.+)"\)/.exec(styles)?.[1] ?? '')).toBe(true);
+    if (path === '/') await expect(name).toHaveAttribute('href', '/');
+    const signs = page.locator('link[rel="icon"], link[rel="apple-touch-icon"]');
+    const places = await signs.evaluateAll((all) =>
+      all.map((one) => (one as HTMLLinkElement).href),
+    );
+    expect(places).toHaveLength(3);
+    for (const place of places) expect(await isDrawn(place), place).toBe(true);
+  }
+});
+
 test('the first line of the home page never goes under the picture next to it', async ({
   host,
   page,

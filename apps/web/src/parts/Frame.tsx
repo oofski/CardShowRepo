@@ -11,6 +11,7 @@ import {
 
 import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
+import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
 import { useMe, useShop, useWho } from '../person.tsx';
@@ -135,7 +136,7 @@ function Tabs() {
   return (
     <nav className="tabs" aria-label="Main">
       <a className="brand-app" href="/">
-        {app.appName}
+        <Brand appName={app.appName} />
       </a>
       <ul>
         {tabs.map(({ tab, label, icon, href }) => (

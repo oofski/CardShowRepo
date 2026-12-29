@@ -1,6 +1,6 @@
 {
   "name": "card-show-marketplace",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -37,7 +37,6 @@
     "client": "node apps/web/scripts/client.ts",
     "client:check": "node apps/web/scripts/client.ts --check",
     "legal:check": "node apps/web/scripts/legal.ts",
-    "icons": "node apps/web/scripts/icons.ts",
     "app:build": "npm run build --workspace @app/web",
     "app:check": "playwright test",
     "app:size": "node apps/web/scripts/size.ts"

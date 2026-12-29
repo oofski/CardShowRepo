@@ -35,7 +35,6 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run app:check` | Uses the app in a browser, on the real API, worker, sign-in and photo servers. Needs `npm run app:build` first, and the containers of `npm run dev`. For one file: `npx playwright test browse.spec.ts` |
 | `npx vite apps/web/test/parts` | All buttons, fields and cards of the app on one page |
 | `npm run client` | Updates what the app knows of the API, after `npm run openapi` |
-| `npm run icons` | Draws the icons of the app again, after a change in `apps/web/scripts/icons.ts` |
 | `npm run push:key` | Makes the key with which we send news to phones, see [the RUNBOOK](docs/RUNBOOK.md#settings) |
 | `npm run image:check` | Runs the API, the worker and the app from their images, with the settings of production. Needs `docker build -t card-show .` and `docker build -f apps/web/Dockerfile -t card-show-web .` first |
 | `npm run restore:check` | Makes a backup, brings it back into an empty project and signs in there. Needs `docker build -t card-show-backup backup` too |
