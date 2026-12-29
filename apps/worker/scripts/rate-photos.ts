@@ -4,14 +4,16 @@
  * repository. How to call it and what list.csv is: docs/RUNBOOK.md, "Try real photos of slabs".
  */
 import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import {
+  checkSide,
   cleanCertNumber,
   DEFAULT_STUDIO_SETTINGS,
+  type FoundNumber,
   type Grader,
   GRADERS,
-  isSameNumber,
   type PhotoChecks,
   type SlabNumber,
 } from '@app/domain';
@@ -45,7 +47,7 @@ interface Rated {
   doubts: readonly string[];
   numbersRead: string[];
   /** null = there is nothing to compare. */
-  isRight: boolean | null;
+  numberIs: 'right' | 'wrong' | 'another number' | null;
   ms: number;
   photo: { file: Buffer; width: number; height: number } | null;
   /** Only with an outline that is sure. */
@@ -57,38 +59,53 @@ function stop(message: string): never {
   process.exit(1);
 }
 
+const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 /** Where a folder really is, also behind a link, and also when it is not there yet. */
 async function realFolder(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    const isMissing = error instanceof Error && 'code' in error && error.code === 'ENOENT';
+    const code = error instanceof Error && 'code' in error ? error.code : undefined;
+    const isMissing = code === 'ENOENT' || code === 'ENOTDIR'; // the second is a file in the way
     if (!isMissing || dirname(path) === path) throw error;
     return join(await realFolder(dirname(path)), basename(path));
   }
 }
 
-const cellsOf = (line: string): string[] =>
-  Array.from(line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g), ([, quoted, bare = '']) =>
-    (quoted?.replaceAll('""', '"') ?? bare).trim(),
+const cellsOf = (line: string, separator: string): string[] =>
+  Array.from(
+    `${separator}${line}`.matchAll(
+      new RegExp(`${separator}(?:"((?:[^"]|"")*)"|([^${separator}]*))`, 'g'),
+    ),
+    ([, quoted, bare = '']) => (quoted?.replaceAll('""', '"') ?? bare).trim(),
   );
+
+/** Computers write one name in several ways: IMG_1.JPG or img_1.jpg, and an accent as one sign or as two. */
+const plainName = (name: string) => name.normalize('NFC').toLowerCase();
 
 /** A mistake in the list would count as one of the finder, so nothing begins before the list is right. */
 function readList(text: string, photos: readonly string[]): Map<string, Known> {
   const list = new Map<string, Known>();
   const mistakes: string[] = [];
-  for (const [index, line] of text
-    .replace(/^\uFEFF/, '')
-    .split(/\r\n?|\n/)
-    .entries()) {
-    const cells = cellsOf(line);
-    const [file = '', graderText = '', number = '', side = ''] = cells;
-    const isHeader = index === 0 && file.toLowerCase() === 'file';
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  // In the countries that write 1,50 Excel puts semicolons between the columns.
+  const inFirst = (sign: string) => (lines[0] ?? '').split(sign).length;
+  const separator = inFirst(';') > inFirst(',') ? ';' : ',';
+  for (const [index, line] of lines.entries()) {
+    const cells = cellsOf(line, separator);
+    const [name = '', graderText = '', number = '', sideText = ''] = cells;
+    const isHeader = index === 0 && name.toLowerCase() === 'file';
     if (isHeader || cells.every((cell) => cell === '')) continue;
+    const alike = photos.filter((photo) => plainName(photo) === plainName(name));
+    const file = photos.includes(name) ? name : alike[0];
     const grader = readGrader(graderText);
     const numbers = numbersOf(grader, number);
-    if (!photos.includes(file)) mistakes.push(`line ${index + 1}: there is no photo "${file}"`);
-    else if (list.has(file)) mistakes.push(`line ${index + 1}: "${file}" is there twice`);
+    const side = sideText.toLowerCase();
+    if (file === undefined) mistakes.push(`line ${index + 1}: there is no photo "${name}"`);
+    else if (file !== name && alike.length > 1) {
+      mistakes.push(`line ${index + 1}: "${name}" can be ${alike.join(' or ')}`);
+    } else if (list.has(file)) mistakes.push(`line ${index + 1}: "${file}" is there twice`);
     else if (grader === undefined) {
       const all = [...GRADERS, 'raw'].join(', ');
       mistakes.push(`line ${index + 1}: "${graderText}" is not one of ${all}`);
@@ -96,7 +113,7 @@ function readList(text: string, photos: readonly string[]): Map<string, Known> {
       const of = grader ?? 'any grader';
       mistakes.push(`line ${index + 1}: "${number}" cannot be a number of ${of}`);
     } else if (!['front', 'back', ''].includes(side)) {
-      mistakes.push(`line ${index + 1}: "${side}" is not front or back`);
+      mistakes.push(`line ${index + 1}: "${sideText}" is not front or back`);
     } else list.set(file, { file, grader, numbers, side });
   }
   if (mistakes.length > 0) stop(['Please correct list.csv first.', ...mistakes].join('\n'));
@@ -116,6 +133,17 @@ function numbersOf(grader: Known['grader'] | undefined, text: string): SlabNumbe
     const certNumber = cleanCertNumber(one, text);
     return certNumber === undefined ? [] : [{ grader: one, certNumber }];
   });
+}
+
+/**
+ * As the app compares them. What it would not call wrong is not counted as wrong here either: in the whole photo it can
+ * be the slab next to it, and on a label more than the number of the slab.
+ */
+function compare(known: readonly SlabNumber[], read: readonly FoundNumber[]): Rated['numberIs'] {
+  if (known.length === 0 || read.length === 0) return null;
+  const checks = known.map((one) => checkSide(one, read));
+  if (checks.includes('match')) return 'right';
+  return checks.every((check) => check === 'differs') ? 'wrong' : 'another number';
 }
 
 async function rate(folder: string, known: Known): Promise<Rated> {
@@ -139,27 +167,25 @@ async function rate(folder: string, known: Known): Promise<Rated> {
     const found = isUnsure ? await findSlab(photo, shape) : undefined;
     const size = { width: SHEET_SIDE, height: SHEET_SIDE };
     const small = await encode(photo, { quality: 80, mostBytes: MOST_BYTES.large, size });
-    const isSame = known.numbers.some((one) => numbers.some((read) => isSameNumber(one, read)));
     return {
       known,
       problem: null,
       checks: pictures.checks,
       doubts: found?.doubts ?? [],
       numbersRead: [...new Set(numbers.map((read) => read.number))],
-      isRight: known.numbers.length === 0 || numbers.length === 0 ? null : isSame,
+      numberIs: compare(known.numbers, numbers),
       ms,
       photo: { file: small.file, width: photo.width, height: photo.height },
       finished: pictures.checks?.cornerState === 'found' ? pictures.large : null,
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'unknown';
     return {
       known,
-      problem: error instanceof BadPhotoError ? error.problem : message,
+      problem: error instanceof BadPhotoError ? error.problem : wordsOf(error),
       checks: null,
       doubts: [],
       numbersRead: [],
-      isRight: null,
+      numberIs: null,
       ms: Math.round(performance.now() - start),
       photo: null,
       finished: null,
@@ -183,7 +209,7 @@ function csvOf(all: readonly Rated[]): string {
   const rounded = (value: number | null | undefined) =>
     value === null || value === undefined ? '' : String(Number(value.toFixed(3)));
   const rows = all.map((one) => {
-    const { known, problem, checks, doubts, numbersRead, isRight, ms } = one;
+    const { known, problem, checks, doubts, numbersRead, numberIs, ms } = one;
     const measured = checks?.measured;
     return {
       file: known.file,
@@ -197,7 +223,7 @@ function csvOf(all: readonly Rated[]): string {
       card_glare: rounded(measured?.cardGlare),
       width: rounded(measured?.width),
       number_read: numbersRead.join('; '),
-      right: isRight === null ? '' : isRight ? 'yes' : 'no',
+      number_is: numberIs ?? '',
       ms: String(ms),
       problem: problem ?? '',
     };
@@ -215,8 +241,9 @@ function tableOf(all: readonly Rated[]): string {
     if (own.length === 0) return [];
     const count = (is: (one: Rated) => boolean) => String(own.filter(is).length);
     const numbers = [
-      count((one) => one.isRight === true),
-      count((one) => one.isRight === false),
+      count((one) => one.numberIs === 'right'),
+      count((one) => one.numberIs === 'wrong'),
+      count((one) => one.numberIs === 'another number'),
       count((one) => one.checks !== null && one.numbersRead.length === 0),
     ];
     return [
@@ -226,7 +253,7 @@ function tableOf(all: readonly Rated[]): string {
         count((one) => stateOf(one) === 'found'),
         count((one) => stateOf(one) === 'unsure'),
         count((one) => stateOf(one) === 'not_found'),
-        ...(grader === 'raw' ? ['-', '-', '-'] : numbers), // a card without a case has none
+        ...(grader === 'raw' ? numbers.map(() => '-') : numbers), // a card without a case has none
       ],
     ];
   });
@@ -238,6 +265,7 @@ function tableOf(all: readonly Rated[]): string {
     'not found',
     'number right',
     'number wrong',
+    'another number',
     'no number read',
   ];
   return [head, ...rows]
@@ -262,7 +290,7 @@ const dataOf = (file: Buffer) => `data:image/webp;base64,${file.toString('base64
 
 /** Wrong and doubtful ones come first. */
 function rankOf(one: Rated): number {
-  if (one.isRight === false) return 0;
+  if (one.numberIs === 'wrong') return 0;
   return { unsure: 1, not_found: 2, none: 3, found: 4, set: 4 }[stateOf(one) ?? 'none'];
 }
 
@@ -304,14 +332,13 @@ function* sheetOf(all: readonly Rated[]): Generator<string> {
 }
 
 function articleOf(one: Rated): string {
-  const { known, checks, doubts, numbersRead, isRight, photo, finished } = one;
+  const { known, checks, doubts, numbersRead, numberIs, photo, finished } = one;
   const warnings = checks?.warnings.map((warning) => warning.replaceAll('_', ' ')) ?? [];
-  const verdict = isRight === null ? '' : isRight ? ', the right one' : ', not the one in list.csv';
   const lines = [
     [known.grader, known.side, inWords(one)].filter(Boolean).join(', '),
     doubts.length > 0 && `Why: ${doubts.join(', ')}`,
     warnings.length > 0 && `Warnings: ${warnings.join(', ')}`,
-    numbersRead.length > 0 && `Number: ${numbersRead.join(', ')}${verdict}`,
+    numbersRead.length > 0 && `Number: ${[...numbersRead, numberIs].filter(Boolean).join(', ')}`,
   ];
   const outline = checks?.foundCorners?.map((corner) => corner.join()).join(' ');
   const pair = photo && [
@@ -332,12 +359,34 @@ function articleOf(one: Rated): string {
     .join('');
 }
 
+function cannotWrite(...problems: string[]): never {
+  const advice = 'Close the file if it is open in another program, or take another folder.';
+  stop([`The result cannot be written. ${advice}`, ...problems].join('\n'));
+}
+
+/** One file that cannot be written, such as one that is open in Excel, does not cost the other one. */
+async function save(files: Record<string, string | Iterable<string>>, flag: 'a' | 'w') {
+  const problems: string[] = [];
+  for (const [path, content] of Object.entries(files)) {
+    await writeFile(path, content, { flag }).catch((error: unknown) =>
+      problems.push(wordsOf(error)),
+    );
+  }
+  if (problems.length > 0) cannotWrite(...problems);
+}
+
 const [photosAt, resultAt, ...others] = process.argv.slice(2);
 if (photosAt === undefined || resultAt === undefined || others.length > 0) {
-  stop('Call it with two folders: node apps/worker/scripts/rate-photos.ts <photos> <result>');
+  const why = others.length > 0 ? ' A folder with a space in its name needs quotes around it.' : '';
+  stop(
+    `Call it with two folders: node apps/worker/scripts/rate-photos.ts <photos> <result>.${why}`,
+  );
 }
 const [folder, result] = (await Promise.all(
-  [photosAt, resultAt].map((at) => realFolder(resolve(at))),
+  // In quotes, which a name with a space needs, the shell does not know ~.
+  [photosAt, resultAt].map((at) =>
+    realFolder(resolve(at.replace(/^~(?=[/\\]|$)/, () => homedir()))),
+  ),
 )) as [string, string];
 const repository = await realpath(new URL('../../..', import.meta.url));
 for (const one of [folder, result]) {
@@ -348,21 +397,36 @@ for (const one of [folder, result]) {
   }
 }
 const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) =>
-  stop(`This folder does not open: ${error instanceof Error ? error.message : folder}`),
+  stop(`This folder does not open: ${wordsOf(error)}`),
 );
-const names = entries
-  .filter(
-    (entry) => !entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'list.csv',
-  )
-  .map((entry) => entry.name)
-  .toSorted((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-const photos = names.filter((name) => /\.(?:jpe?g|png|webp|hei[cf])$/i.test(name));
-if (photos.length === 0) stop(`There is no photo in ${folder}`);
-const hasList = entries.some((entry) => entry.name === 'list.csv');
-const list = readList(hasList ? await readFile(join(folder, 'list.csv'), 'utf8') : '', photos);
-await mkdir(result, { recursive: true });
+const namesOf = (areFolders: boolean) =>
+  entries
+    .filter((entry) => entry.isDirectory() === areFolders && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+    .toSorted((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+const files = namesOf(false);
+const photos = files.filter((name) => /\.(?:jpe?g|png|webp|hei[cf])$/i.test(name));
+const listName = files.find((name) => name.toLowerCase() === 'list.csv');
+const leftOut = files.filter((name) => !photos.includes(name) && name !== listName);
+const folders = namesOf(true);
+const notLookedInto = folders.length > 0 && `Not looked into these folders: ${folders.join(', ')}`;
+if (photos.length === 0) {
+  stop([`There is no photo in ${folder}`, notLookedInto].filter(Boolean).join('\n'));
+}
+const almost = leftOut.find((name) => /^list\b/i.test(name));
+if (listName === undefined && almost !== undefined) {
+  stop(`The list has to be called list.csv, and this one is "${almost}". Please save it as that.`);
+}
+const list = readList(listName ? await readFile(join(folder, listName), 'utf8') : '', photos);
+// Before minutes of work: can it be written? Until the end this changes nothing in a result that is there already.
+const [table, sheet] = [join(result, 'results.csv'), join(result, 'sheet.html')];
+await mkdir(result, { recursive: true }).catch((error: unknown) => cannotWrite(wordsOf(error)));
+await save({ [table]: '', [sheet]: '' }, 'a');
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
+if (listName === undefined) {
+  say('There is no list.csv in this folder, so no number can be compared.');
+}
 const all: Rated[] = [];
 for (const file of photos) {
   const known = list.get(file) ?? { file, grader: null, numbers: [], side: '' };
@@ -370,14 +434,16 @@ for (const file of photos) {
   all.push(one);
   say(`${all.length} of ${photos.length}: ${file}, ${inWords(one)}`);
 }
-await writeFile(join(result, 'results.csv'), csvOf(all));
-await writeFile(join(result, 'sheet.html'), sheetOf(all));
 
 say(`\n${tableOf(all)}\n`);
 const broken = all.filter((one) => one.problem !== null).length;
 if (broken > 0) say(`Photos that could not be read, with the reason in results.csv: ${broken}`);
-const unknown = all.filter((one) => one.numbersRead.length > 0 && one.isRight === null).length;
-if (unknown > 0) say(`Numbers that were read, but are not in list.csv to compare: ${unknown}`);
-const leftOut = names.filter((name) => !photos.includes(name));
+const unknown = all.filter((one) => one.numbersRead.length > 0 && one.numberIs === null).length;
+if (unknown > 0) {
+  const why = listName === undefined ? 'there is no list.csv' : 'they are not in list.csv';
+  say(`Numbers that were read, but not compared, because ${why}: ${unknown}`);
+}
 if (leftOut.length > 0) say(`Left out, because they are no photos: ${leftOut.join(', ')}`);
+if (notLookedInto) say(notLookedInto);
+await save({ [table]: csvOf(all), [sheet]: sheetOf(all) }, 'w');
 say(`results.csv and sheet.html are in ${result}`);
