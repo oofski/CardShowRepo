@@ -217,11 +217,13 @@ function HeldCard({
   }
   async function finish() {
     if (hold === null) return;
+    // Whose it is comes with the card, and somebody can be faster than that.
+    const whose = item === undefined ? 'the collection' : collectionOf(shop?.role !== 'staff');
     const books =
       ' It does not count in the sales of your shop or under “Money”. If you want it there, tap “Sold” on the card instead.';
     const said = await choose<'done' | 'card' | 'no'>({
       title: `Does ${other.displayName} have the card?`,
-      text: `It then leaves ${collectionOf(shop?.role !== 'staff')} for good. You cannot take this back.${isInShop ? books : ''}`,
+      text: `It then leaves ${whose} for good. You cannot take this back.${isInShop ? books : ''}`,
       options: [
         { value: 'done', label: 'It is done' },
         ...(isInShop ? [{ value: 'card' as const, label: 'Open the card' }] : []),

@@ -81,7 +81,18 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose up --detach --wait --quiet-pull
       - run: npm run storage:prepare
-      - run: npx playwright install --with-deps chromium webkit
+      # The mirror of GitHub is sometimes so slow that an hour goes by. After 8 minutes the packages come from Ubuntu itself.
+      - run: |
+          install_packages() {
+            sudo env "PATH=$PATH" timeout "$1" npx playwright install-deps chromium webkit
+          }
+          if ! install_packages 480; then
+            sudo grep -rl azure.archive.ubuntu.com /etc/apt |
+              xargs -r sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g'
+            sudo dpkg --configure -a
+            install_packages 1200
+          fi
+      - run: npx playwright install chromium webkit
       - run: npm run app:build
       - run: npm run app:check -- --shard=${{ matrix.half }}/2
       # The pictures of the screens are for a person to look at. After a failure there is also what the browser did.

@@ -76,6 +76,8 @@ export function Site({
     join,
     ...(hasTerms ? [{ href: '/terms', label: 'Terms' }] : []),
     ...(hasPrivacy ? [{ href: '/privacy', label: 'Privacy' }] : []),
+    ...(isOpen ? [] : [{ href: '/cards', label: 'Open the app' }]), // for whoever tests it
+    { href: `mailto:${supportEmail}`, label: supportEmail },
   ];
   return (
     <div className="site">
@@ -104,7 +106,8 @@ export function Site({
         </div>
       </header>
       <main>{children}</main>
-      <footer className="foot">
+      {/* The version is for whoever puts a new one online. People read it in the app. */}
+      <footer className="foot" data-version={VERSION}>
         <div className="in">
           <nav aria-label="All pages">
             <ul>
@@ -115,20 +118,6 @@ export function Site({
               ))}
             </ul>
           </nav>
-          <p>
-            Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
-          </p>
-          <p>
-            The six cards in our pictures are our own. The buyers, shops, shows, prices and table
-            numbers around them are made up. No player, team or company on a card or its label is a
-            partner of ours.
-          </p>
-          <p>{`Version ${VERSION}`}</p>
-          {!isOpen && (
-            <p>
-              Do you test the app for us? <a href="/cards">Open it here</a>.
-            </p>
-          )}
         </div>
       </footer>
     </div>
