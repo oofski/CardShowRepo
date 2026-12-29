@@ -133,6 +133,17 @@ async function lookAt(page: Page): Promise<string[]> {
   });
 }
 
+/** The top and the height of each block, to 2 pixels. A jump is a line more or less. */
+const lookAtBlocks = (page: Page) =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('main *'))
+      .filter((element) => getComputedStyle(element).display !== 'inline')
+      .map((element) => {
+        const { y, height } = element.getBoundingClientRect();
+        return { tag: element.tagName, top: y + scrollY, height };
+      }),
+  );
+
 /** What a page says before any script runs: its first bytes, and the text of its body without the data for the app. */
 async function readPage(request: APIRequestContext, path: string, userAgent = 'Mozilla/5.0') {
   const answer = await request.get(path, { headers: { 'user-agent': userAgent }, maxRedirects: 0 });
@@ -262,6 +273,38 @@ for (const width of [390, 1_200])
           }),
       );
       expect(moved, name).toBeLessThan(0.02);
+    }
+  });
+
+for (const width of [390, 1_200])
+  test(`nothing moves when the typeface comes late: ${width}`, async ({ people, page }) => {
+    const { cardId, showId } = await fillHall(people);
+    await page.setViewportSize({ width, height: 844 });
+    // Where Inter is installed, as on some computers of developers, the typeface of the system would hide a jump.
+    await page.route('**/*.css', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll('system-ui', 'serif');
+      await route.fulfill({ response, body });
+    });
+    let letGo = () => {};
+    await page.route('**/*.woff2', async (route) => {
+      await new Promise<void>((resolve) => (letGo = resolve));
+      await route.continue().catch(() => {});
+    });
+    for (const path of [`/cards/${cardId}`, `/shows/${showId}`]) {
+      await openBare(page, path, path.startsWith('/cards') ? '4 copies' : 'Other shows');
+      await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loading');
+      const before = await lookAtBlocks(page);
+      letGo();
+      await page.evaluate(() => document.fonts.ready);
+      const after = await lookAtBlocks(page);
+      expect(after.length, path).toBe(before.length);
+      const moved = after.filter(
+        ({ top, height }, index) =>
+          Math.abs(top - (before[index]?.top ?? 0)) > 2 ||
+          Math.abs(height - (before[index]?.height ?? 0)) > 2,
+      );
+      expect(moved, path).toEqual([]);
     }
   });
 
