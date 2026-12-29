@@ -4,10 +4,8 @@ Every version that went online, the newest first. The app shows the same list un
 
 ## 1.0.3 (2026-12-29)
 
-- For the owner: a dashboard with new people, shops, cards, offers and sales of the last 7, 30 or 90 days.
-- It also shows whether everything is running, and what waits for a person.
-- The owner can write down what should be different, on phones, on computers or on both, and sees how far it is.
-- On a computer the dashboard has its own place in the menu.
+- We have better tools of our own to look after the marketplace.
+- The first line of the website stays beside its picture on every window.
 
 ## 1.0.2 (2026-12-29)
 
