@@ -1,7 +1,7 @@
 'use client';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
-import { type Chart, drawChart, type Room, startText } from './chart.ts';
+import { AIR, type Chart, drawChart, type Room, startText } from './chart.ts';
 import { type Span, spanText } from './numbers.ts';
 
 export interface Slot extends Span {
@@ -212,7 +212,7 @@ function Lines({ chart, from, rem }: { chart: Chart; from: string; rem: number }
           {start}
         </text>
       )}
-      <text className="dash-day" x={right} y={base} dy="1.5em" textAnchor="end">
+      <text className="dash-day" x={right - AIR} y={base} dy="1.5em" textAnchor="end">
         {TODAY}
       </text>
     </g>

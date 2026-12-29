@@ -57,6 +57,9 @@ export function axisEnd(most: number, unit = 1): number {
 /** The first of the highest ones. */
 export const highestOf = (values: readonly number[]): number => values.indexOf(Math.max(...values));
 
+/** Room at both ends of the drawing. Until our letters are there, others are used, and they are a little wider. */
+export const AIR = 2;
+
 /** About as wide as Inter draws a number. All digits have the same width, and the M of $2M is wider. */
 const widthOf = (text: string, size: number) =>
   (0.65 * text.length + 0.28 * (text.split('M').length - 1)) * size;
@@ -75,11 +78,11 @@ export function drawChart(
   const [half, whole] = [textOf(end / 2), textOf(end)];
   const [highText, lastText] = [textOf(values[highest] ?? 0), textOf(values[last] ?? 0)];
 
-  const left = Math.max(widthOf(half, size), widthOf(whole, size)) + 8;
+  const left = Math.max(widthOf(half, size), widthOf(whole, size)) + 8 + AIR;
   // With many bars the last value stands beside its bar. Above it, it would lie on a higher one next to it.
   const widest = Math.max(widthOf(highText, size), widthOf(lastText, size)) + GAP;
   const isBeside = last !== highest && (width - left) / values.length < widest;
-  const right = isBeside ? width - widthOf(lastText, size) - 6 : width;
+  const right = isBeside ? width - widthOf(lastText, size) - 6 - AIR : width;
   const top = 1.6 * size;
   const base = height - 1.9 * size;
   const yOf = (value: number) => base - ((base - top) * value) / end;
