@@ -10,6 +10,16 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.9',
+    date: '2026-12-29',
+    points: [
+      'A small chip says whether you are a buyer or a seller now: blue for buying, green for selling.',
+      'Tap it and choose the other side. It is one account, and the menu changes with it.',
+      'Sellers have their inventory and their tables in the menu, and buyers have cards, booths and what they watch.',
+      'Whoever is new says at the start what they want to do first.',
+    ],
+  },
+  {
     version: '1.0.8',
     date: '2026-12-29',
     points: ['An alert for a card begins with the grade that you are looking at.'],

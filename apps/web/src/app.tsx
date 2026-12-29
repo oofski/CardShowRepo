@@ -29,7 +29,7 @@ import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
-import { admit, useSettings, useShop, useWho, WhoIsHere } from './person.tsx';
+import { admit, useSettings, useShop, useSide, useWho, WhoIsHere } from './person.tsx';
 import { startReports } from './report.ts';
 import {
   type Address,
@@ -43,6 +43,7 @@ import { run } from './run.ts';
 import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
+import { afterSignUp } from './side.ts';
 import { hasUnsaved } from './unsaved.ts';
 
 interface AppProps {
@@ -297,6 +298,8 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   const { path, query } = address;
   const { app } = useServices();
   const who = useWho();
+  const side = useSide();
+  const hasShop = useShop() !== undefined;
   const admission = screen === undefined ? 'not_here' : admit(screen.who, who);
   const search = query.toString(); // `size` came to iPhones only with 17.0
   const here = search === '' ? path : `${path}?${search}`;
@@ -308,7 +311,7 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
     not_here: undefined,
     sign_in: stepFor('/sign-in', here),
     welcome: stepFor('/welcome', path === '/sign-in' ? next : here),
-    next,
+    next: path === '/welcome' ? afterSignUp(next, side, hasShop) : next,
     notices: '/account/notices',
     sell: '/sell',
   }[admission];

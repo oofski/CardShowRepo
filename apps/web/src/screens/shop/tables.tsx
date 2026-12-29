@@ -12,7 +12,7 @@ import { Loaded } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { type Shop, useShop } from '../../person.tsx';
+import { type Shop, useShop, useSide } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { AddShow, type TypedTable } from './AddShow.tsx';
@@ -23,8 +23,9 @@ import { TableSign } from './TableSign.tsx';
 /** Where a shop is next, and the sign for its table. */
 export default function Tables() {
   const shop = useShop();
+  const isInMenu = useSide() === 'seller';
   return (
-    <Frame title="My tables" back="/account">
+    <Frame title="My tables" {...(!isInMenu && { back: '/account' })}>
       <div className="narrow stack">
         <WorkingFor />
         {shop && <Places key={shop.sellerId} shop={shop} />}
