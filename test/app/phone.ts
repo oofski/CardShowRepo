@@ -100,7 +100,9 @@ export const isNormalDay = (text: string): boolean =>
  * Chromium has a sentence of its own for that, and runs all of these tests too.
  */
 const isCutOff = (text: string): boolean =>
-  /^(?:\w+: )?Fetch API cannot load \S+ due to access control checks\./.test(text);
+  /^(?:\w+: )?Fetch API cannot load \S+ due to access control checks\./.test(text) ||
+  // The same for the script of the service worker. The app catches it, and asks again with the next page.
+  /^Cannot load https?: ?\/+\S+\/sw\.js due to access control checks\.$/.test(text);
 
 /**
  * Writes down every error in the console, also a breach of our policy, and every request that goes to somebody else. The
@@ -118,7 +120,9 @@ export function watch(context: BrowserContext, site: Site, errors: string[]): vo
     if (!isNormalDay(text) || isOurFile) errors.push(`${text} (${message.location().url})`);
   });
   context.on('weberror', (error) => {
-    const text = String(error.error().stack);
+    // Safari leaves the stack empty for what it throws itself.
+    const { name, message, stack } = error.error();
+    const text = stack || `${name}: ${message}`;
     if (!isCutOff(text)) errors.push(text);
   });
   context.on('request', (request) => {
