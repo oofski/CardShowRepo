@@ -12,8 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
     path: '/',
     title: 'The marketplace for card shows',
     description: isOpen
-      ? 'See the cards that sellers bring to card shows, and which booth has each one. One place for inventory, deals, want lists and sales. Looking is free.'
-      : 'Sellers and buyers at card shows get one place for inventory, deals, want lists and payments. Coming soon. Join the waitlist.',
+      ? 'Your booth stays open before, during and after the show. Buyers see your cards at any time, and ask for the ones they want. Looking is free.'
+      : 'Your booth stays open before, during and after the show. Buyers see your cards at any time, and ask for the ones they want. Coming soon. Join the waitlist.',
     picture: '/site/preview.jpg',
     isIndexed: true,
   });

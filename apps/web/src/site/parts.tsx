@@ -105,6 +105,36 @@ export function Steps({ steps }: { steps: Titled[] }) {
   );
 }
 
+/** What the founder wants people to remember: a booth is open all the time. On the home page and on that for sellers. */
+export function OpenAllTheTime({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <section className="part">
+      <div className="in pair start">
+        <div className="words">
+          <h2>{title}</h2>
+          {children}
+        </div>
+        <Steps
+          steps={[
+            {
+              title: 'Before the show',
+              text: 'Buyers look through your cards from home, and write to you about the ones they want. So you know what to bring.',
+            },
+            {
+              title: 'During the show',
+              text: 'They see which table is yours. They send offers while you stand at your booth, and you tap “Sold”.',
+            },
+            {
+              title: 'After the show',
+              text: 'What you did not sell stays online. Buyers go on finding it, and write to you until the next show.',
+            },
+          ]}
+        />
+      </div>
+    </section>
+  );
+}
+
 /** As the steps, but without numbers: none of them comes first. */
 export function FourThings({ things }: { things: [Titled, Titled, Titled, Titled] }) {
   return (
