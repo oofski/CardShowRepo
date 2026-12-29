@@ -94,11 +94,14 @@ export function withTyped(filters: Filters, typed: Typed): Filters {
   return next;
 }
 
-/** What the fields show for other filters. What nobody can read stays, so that somebody can correct it. */
-export function typedFor(filters: Filters, before: Typed): Typed {
+/**
+ * What the fields show for other filters. Where those say the same as `before` it stays as somebody has typed it: it can
+ * be on its way into the address, or nobody can read it, and then they correct it.
+ */
+export function typedFor(filters: Filters, before: Filters, typed: Typed): Typed {
   const next = typedOf(filters);
   const pick = <N extends Name>(name: N): Typed[N] =>
-    read(before, name) === null && filters[name] === undefined ? before[name] : next[name];
+    filters[name] === before[name] ? typed[name] : next[name];
   return {
     minPriceCents: pick('minPriceCents'),
     maxPriceCents: pick('maxPriceCents'),
@@ -110,23 +113,30 @@ export function typedFor(filters: Filters, before: Typed): Typed {
 interface TypedFiltersProps {
   typed: Typed;
   onTyped: (next: Typed) => void;
-  /** Whether to say what is wrong. Nobody is corrected while they type. undefined: each field decides itself. */
-  isSettled: boolean | undefined;
+  /** Whether to say what is wrong with a year. Nobody is corrected while they type. */
+  areYearsSettled: boolean;
+  /** The same for an amount. Without it that shows as soon as somebody leaves the field. */
+  areAmountsSettled?: boolean;
 }
 
 /** Price and year, from and to. */
-export function TypedFilters({ typed, onTyped, isSettled }: TypedFiltersProps) {
+export function TypedFilters({
+  typed,
+  onTyped,
+  areYearsSettled,
+  areAmountsSettled,
+}: TypedFiltersProps) {
   const price = (name: 'minPriceCents' | 'maxPriceCents', label: string) => (
     <MoneyField
       label={label}
       cents={typed[name]}
       onCents={(cents) => onTyped({ ...typed, [name]: cents })}
-      isSettled={isSettled}
+      isSettled={areAmountsSettled}
     />
   );
   const year = (name: 'minYear' | 'maxYear', label: string) => {
     const text = typed[name];
-    const isWrong = read(typed, name) === null && (isSettled || text.length === 4);
+    const isWrong = read(typed, name) === null && (areYearsSettled || text.length === 4);
     return (
       <Field
         label={label}

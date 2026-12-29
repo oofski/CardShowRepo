@@ -1,17 +1,31 @@
 'use client';
 import { createContext, use } from 'react';
 
-import { later } from '../later.ts';
-import { useSide } from '../person.tsx';
+import { chooseSide, useShop, useSide } from '../person.tsx';
+import { go } from '../router.tsx';
 import { useServices } from '../services.tsx';
-import type { Side } from '../side.ts';
+import { firstPage, type Side } from '../side.ts';
 import { Icon } from './icons.tsx';
-import { Loading } from './Loaded.tsx';
 import { Sheet } from './Sheet.tsx';
+import { toast } from './toast.tsx';
 
-const useChoices = later(() => import('./SideChoices.tsx'));
-
-const NAMES: Record<Side, string> = { buyer: 'Buyer', seller: 'Seller' };
+const SIDES: { side: Side; name: string; label: string; hint: string; done: string }[] = [
+  {
+    side: 'buyer',
+    name: 'Buyer',
+    label: 'I buy',
+    hint: 'Find cards, follow them, make offers',
+    done: 'You are buying now.',
+  },
+  {
+    side: 'seller',
+    name: 'Seller',
+    label: 'I sell',
+    hint: 'Photograph cards, inventory, tables, sales',
+    done: 'You are selling now.',
+  },
+];
+const nameOf = (side: Side) => SIDES.find((one) => one.side === side)?.name;
 
 /**
  * Opens <SideSheet>. The frame of a page has it once for both chips: when somebody turns a tablet, the chip that has
@@ -29,11 +43,11 @@ export function SideChip() {
       type="button"
       className="side-chip"
       aria-haspopup="dialog"
-      aria-label={`${NAMES[side]}: switch between buying and selling`}
+      aria-label={`${nameOf(side)}: switch between buying and selling`}
       onClick={() => setOpen(true)}
     >
       <span className={`side ${side}`}>
-        {NAMES[side]}
+        {nameOf(side)}
         <Icon name="sides" />
       </span>
     </button>
@@ -54,7 +68,7 @@ export function SideRow() {
         onClick={() => setOpen(true)}
       >
         <span className="row-text">Buying or selling</span>
-        <span className={`side ${side}`}>{NAMES[side]}</span>
+        <span className={`side ${side}`}>{nameOf(side)}</span>
         <Icon name="next" />
       </button>
     </li>
@@ -67,11 +81,36 @@ interface SideSheetProps {
 }
 export function SideSheet({ isOpen, onClose }: SideSheetProps) {
   const { appName } = useServices().app;
-  const choices = useChoices(isOpen);
-  if (useSide() === undefined) return null;
+  const present = useSide();
+  const hasShop = useShop() !== undefined;
+  if (present === undefined) return null;
+  const change = (side: Side, done: string) => {
+    onClose();
+    if (side === present) return;
+    chooseSide(side, hasShop);
+    toast(done);
+    go(firstPage(side, hasShop));
+  };
   return (
     <Sheet title={`How do you use ${appName} right now?`} isOpen={isOpen} onClose={onClose}>
-      {choices ? <choices.SideChoices onClose={onClose} /> : <Loading />}
+      <div className="stack tight">
+        {SIDES.map(({ side, label, hint, done }) => (
+          <button
+            key={side}
+            type="button"
+            className="choice side-choice"
+            aria-pressed={side === present}
+            onClick={() => change(side, done)}
+          >
+            <span>
+              <b>{label}</b>
+              <span className="muted">{hint}</span>
+            </span>
+            {side === present && <Icon name="check" />}
+          </button>
+        ))}
+      </div>
+      <p className="muted">It is one account. You can switch at any time.</p>
     </Sheet>
   );
 }

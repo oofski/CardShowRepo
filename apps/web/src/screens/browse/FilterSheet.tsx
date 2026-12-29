@@ -74,7 +74,7 @@ export function FilterSheet({ filters, onShow, onClose }: FilterSheetProps) {
         </div>
         <SportFilter filters={chosen} onChange={setChosen} />
         <PricedFilter filters={chosen} onChange={setChosen} />
-        <TypedFilters typed={typed} onTyped={setTyped} isSettled={tries > 0 || undefined} />
+        <TypedFilters typed={typed} onTyped={setTyped} areYearsSettled={tries > 0} />
         {payments && <ShipsFilter filters={chosen} onChange={setChosen} />}
       </Form>
     </Sheet>

@@ -82,6 +82,13 @@ async function open(page: Page, address: string, width = 1_280): Promise<void> {
   await expect(side(page).getByRole('button', { name: 'Clear filters' })).toBeVisible();
 }
 
+/** As with a hand: some time passes until the button of the mouse is up again. */
+async function clickCard(page: Page): Promise<void> {
+  const box = await cards(page).first().boundingBox();
+  if (box === null) throw new Error('The card has gone');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 60 });
+}
+
 /** The searches from now on, without those for the next page. */
 function searchesOf(page: Page): string[] {
   const asked: string[] = [];
@@ -200,6 +207,78 @@ test('an amount and a year work after a pause, and one that nobody can read is n
   expect(await to.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0);
 });
 
+test('whoever goes on right after typing gets where they want, and nothing typed is lost', async ({
+  people,
+  page,
+}) => {
+  const { seller, list } = await addFour(people);
+  await open(page, list);
+  const from = page.getByLabel('Price from');
+  await expect(cards(page)).toHaveCount(4);
+
+  // A card: the list must not go away between the two halves of a click.
+  await from.pressSequentially('200');
+  await clickCard(page);
+  await expect(page.locator('.has-bar')).toBeVisible();
+  await expect(page).toHaveURL(/\/items\//);
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(4);
+  await expect(page).toHaveURL(list);
+  await expect(from).toHaveValue('');
+
+  // Another filter: the words beside a switch are not what gets the focus.
+  await stopTime(page);
+  await from.pressSequentially('400');
+  await side(page).getByText('Graded', { exact: true }).click();
+  await expect(oneSwitch(page, 'Graded')).toBeChecked();
+  await expect(from).toHaveValue('400');
+  await page.clock.runFor(600);
+  const both = `/cards?graded=true&minPriceCents=40000&seller=${seller.handle}`;
+  await expect(page).toHaveURL(both);
+  await expect(cards(page)).toHaveCount(2);
+
+  // A window that gets too narrow for the filters.
+  await page.getByLabel('Year from').pressSequentially('2030');
+  await expect(page).toHaveURL(both);
+  await resize(page, 1_100);
+  await expect(side(page)).toHaveCount(0);
+  await expect(page).toHaveURL(
+    `/cards?graded=true&minPriceCents=40000&minYear=2030&seller=${seller.handle}`,
+  );
+  await expect(page.getByRole('button', { name: 'Filters (2)' })).toBeVisible();
+  await resize(page, 1_280);
+  await expect(page.getByLabel('Year from')).toHaveValue('2030');
+});
+
+test('whoever is on the way to a card stays on it, also when it takes a while to open', async ({
+  people,
+  page,
+}) => {
+  const { list } = await addFour(people);
+  await resize(page, 1_280);
+  await stopTime(page); // so the app does not load the other screens by itself
+  await page.goto(list);
+  await expect(async () => {
+    await page.clock.runFor(50);
+    await expect(cards(page)).toHaveCount(4, { timeout: 200 });
+    await expect(oneSwitch(page, 'Graded')).toBeVisible({ timeout: 200 });
+  }).toPass();
+  const { promise, resolve: letGo } = Promise.withResolvers<void>();
+  await page.context().route('**/_next/static/**/*.js', async (route) => {
+    await promise;
+    await route.continue();
+  });
+  await page.getByLabel('Price from').pressSequentially('200');
+  await clickCard(page);
+  await expect(page).toHaveURL(/\/items\//);
+  await page.clock.runFor(900); // the pause after typing is over, and the list is still on the page
+  await expect(cards(page)).toHaveCount(4);
+  await expect(page).toHaveURL(/\/items\//);
+  letGo();
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/items\//);
+});
+
 test('one button clears the filters, and leaves the words and what a link was about', async ({
   people,
   page,
@@ -235,6 +314,34 @@ test('one button clears the filters, and leaves the words and what a link was ab
   await expect(chips).toHaveText(['Look up a slab']);
   await chips.click();
   await expect(page).toHaveURL('/look-up');
+});
+
+test('there is one button that clears the filters, also when no card fits', async ({
+  people,
+  page,
+}) => {
+  const { seller } = await addFour(people);
+  const link = `/cards?q=marcus&minPriceCents=900000&seller=${seller.handle}&sort=price_low`;
+  const clear = page.getByRole('button', { name: 'Clear filters' });
+  await open(page, link);
+  await expect(page.getByText(/^No card fits\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tell me when one is for sale' })).toBeVisible();
+  await expect(clear).toHaveCount(1);
+  await page.getByLabel('Year to').fill('99');
+  await expect(page.getByLabel('Year to')).toHaveAccessibleDescription('Write the year as 2024.');
+  await check(page);
+  await clear.click();
+  await expect(page).toHaveURL(`/cards?q=marcus&seller=${seller.handle}&sort=price_low`);
+  await expect(page.getByLabel('Year to')).toHaveValue('');
+  await expect(cards(page)).toHaveCount(4);
+
+  // Where nothing stands beside the cards the button is below the words.
+  await resize(page, 390);
+  await page.goto(link);
+  await expect(page.getByText(/^No card fits\./)).toBeVisible();
+  await expect(clear).toHaveCount(1);
+  await clear.click();
+  await expect(page).toHaveURL('/cards');
 });
 
 test('going back changes the fields too', async ({ people, page }) => {
@@ -328,6 +435,33 @@ test('below 1200 px there is the sheet and nothing beside the cards, and never b
   await expect(page.getByLabel('Price from')).toHaveValue('1,000');
 });
 
+test('the sheet corrects no amount while somebody types it, also after a try that failed', async ({
+  people,
+  page,
+}) => {
+  const { seller, list } = await addFour(people);
+  await resize(page, 390);
+  await page.goto(list);
+  await sheetButton(page).click();
+  const [from, year] = [sheet(page).getByLabel('Price from'), sheet(page).getByLabel('Year to')];
+  await year.fill('19');
+  await sheet(page).getByRole('button', { name: 'Show cards' }).click();
+  await expect(year).toHaveAccessibleDescription('Write the year as 2024.');
+  await expect(year).toBeFocused();
+  await year.fill('2025');
+  await from.focus();
+  for (const letter of '1,25') {
+    await page.keyboard.type(letter);
+    await expect(from).toHaveAccessibleDescription('');
+  }
+  await year.focus();
+  await expect(from).toHaveAccessibleDescription('Write it as 40 or 40.50.');
+  await from.fill('1,250');
+  await expect(from).toHaveAccessibleDescription('');
+  await sheet(page).getByRole('button', { name: 'Show 1 card' }).click();
+  await expect(page).toHaveURL(`/cards?minPriceCents=125000&maxYear=2025&seller=${seller.handle}`);
+});
+
 test('nothing moves when the filters arrive', async ({ people, page }) => {
   const { list } = await addFour(people);
   await resize(page, 1_199);
@@ -362,6 +496,61 @@ test('nothing moves when the filters arrive', async ({ people, page }) => {
   letGo();
   await expect(side(page).getByLabel('Sport')).toBeVisible();
   expect(await places()).toEqual(before);
+});
+
+test('the switch for the show comes with the others, and never pushes them down later', async ({
+  people,
+  page,
+}) => {
+  const { list } = await addFour(people);
+  await open(page, list); // so that all files are on this computer
+  const { promise, resolve: letGo } = Promise.withResolvers<void>();
+  await page.context().route('**/v1/shows*', async (route) => {
+    await promise;
+    await route.fallback();
+  });
+  await stopTime(page);
+  const waitForCards = () =>
+    expect(async () => {
+      await page.clock.runFor(50);
+      await expect(cards(page)).toHaveCount(4, { timeout: 200 });
+    }).toPass();
+  const switches = side(page).getByRole('switch');
+
+  await page.goto(list);
+  await waitForCards();
+  /** Where the first filter that is always there has been. */
+  const places = page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) => {
+        const found = new Set<number>();
+        const look = () => {
+          const all = [...document.querySelectorAll('.filter-side .switch')];
+          const graded = all.find((one) => one.textContent === 'Graded');
+          if (graded) found.add(graded.getBoundingClientRect().y);
+          if (all[0]?.textContent === 'At the show') resolve([...found]);
+        };
+        look();
+        new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+      }),
+  );
+  await page.clock.runFor(1_000);
+  await expect(side(page).getByRole('status')).toHaveText('Loading');
+  await expect(switches).toHaveCount(0);
+  letGo();
+  await expect(async () => {
+    await page.clock.runFor(50);
+    await expect(switches.first()).toBeVisible({ timeout: 200 });
+  }).toPass();
+  expect(await places).toHaveLength(1);
+});
+
+test('the filters do not wait for ever for the shows', async ({ people, page }) => {
+  const { list } = await addFour(people);
+  await page.context().route('**/v1/shows*', () => {}); // never an answer
+  await open(page, list);
+  await expect(oneSwitch(page, 'Graded')).toBeVisible();
+  await expect(oneSwitch(page, 'At the show')).toHaveCount(0);
 });
 
 test('without payments nobody reads about shipping there', async ({ people, page }) => {

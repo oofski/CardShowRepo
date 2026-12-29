@@ -143,7 +143,7 @@ export default function AllCards() {
         )}
         {/* Each search is a list of its own, so that going back to one shows it as it was. */}
         <div key={addressWith('', filters)}>
-          <Results filters={filters} onFilter={filter} isCounted={!isWide} />
+          <Results filters={filters} onFilter={filter} isBeside={isWide} />
         </div>
       </div>
       {filtering && sheet && (
@@ -205,22 +205,22 @@ function narrowed(filters: Filters): { label: string; rest: Filters }[] {
 interface ResultsProps {
   filters: Filters;
   onFilter: (next: Filters) => void;
-  /** The filters beside the cards say how many there are. */
-  isCounted: boolean;
+  /** The filters stand beside the cards. They say how many there are, and have the button that clears them. */
+  isBeside: boolean;
 }
 
-function Results({ filters, onFilter, isCounted }: ResultsProps) {
+function Results({ filters, onFilter, isBeside }: ResultsProps) {
   const list = useList('GET /v1/listings', { query: { ...filters, limit: TILES } });
   return (
     <Loaded by={list} shapes="tiles">
       {([first]) => {
         if (first === undefined || first.total.count === 0) {
-          return <Nothing filters={filters} />;
+          return <Nothing filters={filters} isBeside={isBeside} />;
         }
         return (
           <div className="stack tight">
             <div className="line">
-              {isCounted && <HowMany list={list} showId={filters.showId} />}
+              {!isBeside && <HowMany list={list} showId={filters.showId} />}
               <Select
                 label="Sort"
                 isBare
@@ -247,14 +247,14 @@ function Results({ filters, onFilter, isCounted }: ResultsProps) {
 // Comes later, with the form for the want list: hardly anybody needs it at the start.
 const NothingFits = lazy(() => loadLater(() => import('./NothingFits.tsx')));
 
-function Nothing({ filters }: { filters: Filters }) {
+function Nothing({ filters, isBeside }: Pick<ResultsProps, 'filters' | 'isBeside'>) {
   const { q, sort: _sort, ...others } = filters;
   if (q === undefined && Object.keys(others).length === 0) {
     return <Empty text="No cards yet. Sellers add them before the show." />;
   }
   return (
     <Suspense fallback={<Empty text={NOTHING_FITS} />}>
-      <NothingFits q={q} />
+      <NothingFits q={q} isBeside={isBeside} />
     </Suspense>
   );
 }
