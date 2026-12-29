@@ -48,7 +48,8 @@ export interface Values {
  * Opens the app without a server, and shows news while it is closed.
  *
  * Runs on the phone: version.ts sends the text of this function, so it can use nothing from outside. What the API says
- * never passes here. start.tsx has the other half. Pages may send 'keep the rest', and get 'news' and { open: path }.
+ * never passes here. start.tsx has the other half. Pages may send 'keep the rest' and 'take this page', and get 'news' and
+ * { open: path }.
  * One that sends its version with a port gets 'this', 'another' or 'off': which version the phone opens next.
  *
  * A new version takes over in the background as soon as all of it is here. A page that is open goes on with the files of
@@ -149,6 +150,7 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
   scope.addEventListener('message', (event) => {
     const other = isOff ? 'off' : 'another';
     event.ports[0]?.postMessage(event.data === version ? 'this' : other);
+    if (event.data === 'take this page') event.waitUntil(scope.clients.claim());
     if (event.data === 'keep the rest' && later.length > 0) {
       event.waitUntil(
         caches
