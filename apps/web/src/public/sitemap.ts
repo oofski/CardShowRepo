@@ -1,4 +1,4 @@
-import type { Answer, ReadRoute } from '../api/call.ts';
+import type { Answer, GetRoute } from '../api/call.ts';
 import { inForce } from '../legal.ts';
 import { webConfig } from '../server/settings.ts';
 
@@ -9,7 +9,7 @@ const KEPT_MS = 10 * 60_000;
 const MOST_ADDRESSES = 50_000;
 
 /** Not with the reader of the pages: this is slower, and says nothing about whether the API is well. */
-async function ask<R extends ReadRoute>(
+async function ask<R extends GetRoute>(
   route: R,
   signal: AbortSignal,
   query = '',

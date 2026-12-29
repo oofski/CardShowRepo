@@ -5,15 +5,18 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
+import { contactSearchSchema } from '../admin-people.ts';
 import type { NetworkReader } from '../client-address.ts';
 import { type ReportError, TooManyRequestsError } from '../errors.ts';
 import { emailSchema } from '../fields.ts';
 import type { Limiter } from '../limits.ts';
 import {
   countWaitlist,
+  findWaiting,
   joinWaitlist,
   leaveWaitlist,
   takeWaitlist,
+  waitingPersonSchema,
   waitlistCountsSchema,
   waitlistInputSchema,
 } from '../waitlist.ts';
@@ -92,6 +95,29 @@ export const waitlistRoutes: FastifyPluginAsyncZod<WaitlistRouteOptions> = async
       },
     },
     () => countWaitlist(db),
+  );
+
+  app.post(
+    '/admin/waitlist/search',
+    {
+      config: admin,
+      schema: {
+        summary: 'See who is on the waitlist',
+        description:
+          'The newest first. q looks at the email and the phone number. For the next page, send "next" as "after". ' +
+          'A POST that changes nothing, so that no email and no phone number stands in an address.',
+        tags: ['Admin'],
+        body: contactSearchSchema,
+        response: {
+          200: z.object({
+            people: z.array(waitingPersonSchema),
+            count: z.int().describe('On all pages together'),
+            next: z.string().nullable(),
+          }),
+        },
+      },
+    },
+    (req) => findWaiting(db, req.body),
   );
 
   app.post(

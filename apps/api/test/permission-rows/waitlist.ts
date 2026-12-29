@@ -14,6 +14,7 @@ async function addPerson({ api }: Scene) {
 export const rows: Record<string, Route> = {
   'POST /v1/waitlist': { body: { email: 'pat@example.com', ...YES }, expected: everyone(204) },
   'GET /v1/admin/waitlist': { expected: admins(200) },
+  'POST /v1/admin/waitlist/search': { body: { q: 'pat@example.com' }, expected: admins(200) },
   'POST /v1/admin/waitlist/file': { expected: admins(200) },
   'POST /v1/admin/waitlist/removal': { body: addPerson, expected: admins(200) },
 };

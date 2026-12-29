@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { alarmAboutAdmin, findByHandle, moderateUser } from '../accounts.ts';
 import { loadOverview, overviewSchema } from '../admin-overview.ts';
+import { adminUserLineSchema, findPeople, peopleSearchSchema } from '../admin-people.ts';
 import { adminUserSchema, loadAdminUser } from '../admin-sellers.ts';
 import type { NetworkReader } from '../client-address.ts';
 import { errorBodySchema, type ReportError } from '../errors.ts';
@@ -58,6 +59,30 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
       },
     },
     async (req) => ({ ...(await loadOverview(db)), yourNetwork: networkFor(req).name }),
+  );
+
+  app.post(
+    '/admin/people/search',
+    {
+      config: admin,
+      schema: {
+        summary: 'See everybody with an account',
+        description:
+          'The newest first, and before them whoever has just q as their handle. q looks at the name, the handle, the ' +
+          'email and the phone number. For the next page, send "next" as "after". A POST that changes nothing, so that ' +
+          'no email and no phone number stands in an address.',
+        tags,
+        body: peopleSearchSchema,
+        response: {
+          200: z.object({
+            people: z.array(adminUserLineSchema),
+            count: z.int().describe('On all pages together'),
+            next: z.string().nullable(),
+          }),
+        },
+      },
+    },
+    (req) => findPeople(db, req.body),
   );
 
   app.get(

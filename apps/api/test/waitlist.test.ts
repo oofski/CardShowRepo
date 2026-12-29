@@ -305,7 +305,7 @@ const remove = (email: string) => ask<{ wasThere: boolean }>('POST', '/removal',
 
 describe('what an admin gets', () => {
   const NONE = { sells: 0, buys: 0, runsShows: 0 };
-  it('is only numbers, and only in the file who they are', async () => {
+  it('is how many there are, and what they have said', async () => {
     expect(await ask('GET', '')).toEqual({ all: 0, withPhone: 0, ...NONE });
     await join({ email: newEmail(), sells: true, place: 'Plano', phone: PHONE });
     await join({ email: newEmail(), sells: true, buys: true });

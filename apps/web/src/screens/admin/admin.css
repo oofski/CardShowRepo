@@ -5,6 +5,10 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+/* An email or a phone number. Between figures of equal width a - looks as if there were spaces around it. */
+.admin-contact {
+  font-variant-numeric: normal;
+}
 /* What the person will read, before it is sent. */
 .admin-preview {
   padding: var(--s3) var(--s4);

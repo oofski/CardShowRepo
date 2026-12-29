@@ -746,7 +746,7 @@ where entity_id = '<userId>' and action in ('user.created', 'user.terms_agreed')
 
 ### The waitlist
 
-- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. In the app: "Owner dashboard", Waitlist, "Take somebody off". The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
+- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. In the app: "Owner dashboard", Waitlist, search their email, and tap the bin in their row. The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
 - **After a restore** people are back who left after the backup was made. Look through the help mailbox since that day, and take them off again.
 - **`WaitlistFull`:** so many joined that we take no more for now: 2,000 at once and then one every two seconds, or 10,000 on one day. The report comes once an hour while it goes on. Look whether they are people:
 
@@ -1065,7 +1065,7 @@ Whoever tries it all the same gets a 409 with the code `payments_off`, and nobod
 
 **Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
 
-**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Owner dashboard", Find a person, "Give them a plan".
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Owner dashboard", People, "See all", the person, "Give them a plan".
 
 **Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
 
@@ -1640,7 +1640,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   select 'user.admin_revoked', 'user', id, '{"isAdmin": true}', '{"isAdmin": false}' from changed;
   ```
 
-- **Lock someone out:** an admin opens Your account, "Owner dashboard", writes the short name into "Find a person", and taps "Lock the account". The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Lock someone out:** an admin opens Your account, "Owner dashboard", People, "See all" below "Everybody with an account", finds them by name, short name, email or phone number (whoever has just the short name that you type stands at the top), and taps "Lock the account" on their page. The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
 - **The same page** has "Give them a plan", and "Trust this seller" for somebody who has passed the check of Stripe.
 - **Somebody wants another email address.** The app sends them to us, because nobody can change it there. Make sure that it is really them: they write from the old address, or you call the phone number of the account. Then a person changes it with the secret key. `<user id>` is `app.users.id`:
 
@@ -1809,11 +1809,12 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
    | --- | --- |
    | `user.status_changed` | In the app, on the page of the person: "Open the account again". Their open bids do not come back |
    | `item.removed` | On the page `/admin/items/<id>`: "Put it back". The seller publishes it again |
-   | `rating.removed`, `notice.sent` | On the page of the person: "Take it back". The column `after` of `notice.sent` has their `userId`, and `select handle from app.users where id = '<userId>'` gives the short name for "Find a person" |
+   | `rating.removed`, `notice.sent` | On the page of the person: "Take it back". The column `after` of `notice.sent` has their `userId`, and `select handle from app.users where id = '<userId>'` gives the short name for the search in the list of people |
    | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
    | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
    | `seller.plan_granted`, `user.trust_changed` | On the page of the person: "Give them a plan", "Trust this seller" |
    | `report.read`, `thread.read`, `dispute.read` | They have read private messages and notes. Ask the lawyer whether these people have to be told |
+   | Nothing | They could look at the email and phone number of everybody with an account and on the waitlist, and that is not written down (D70). So take it that they did, and ask the lawyer the same. `waitlist.taken` in the list: they have the waitlist in a file |
 
 5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them: a thief who had the session can have added a number of their own. The command under "Somebody wants another email address" in [Accounts](#accounts) changes the address. Whoever reads their mails can sign in as them, so they change the password of their mailbox first. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
 
