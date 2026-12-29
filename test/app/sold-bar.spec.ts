@@ -58,32 +58,39 @@ const listingOf = (index: number): Listing => ({
 });
 const list = (count: number, first: Partial<Sale>[] = []): Sale[] =>
   Array.from({ length: count }, (_, index) => saleOf(index, first[index]));
+const listings = (count: number): Listing[] =>
+  Array.from({ length: count }, (_, index) => listingOf(index));
 
 interface MadeUp {
   sales?: Sale[];
   showBar?: boolean;
-  cards?: number;
+  cards?: Listing[];
   /** After the first page of cards there is one more. */
   hasMore?: boolean;
   /** The sales arrive after that. */
   until?: Promise<void>;
 }
-/** What this phone gets, and what it asks for. */
+/** What this phone gets, and what it asks for. The last call counts. */
 async function makeUp(
   page: Page,
-  { sales: all = list(10), showBar = true, cards = 24, hasMore = false, until }: MadeUp = {},
+  {
+    sales: all = list(10),
+    showBar = true,
+    cards = listings(24),
+    hasMore = false,
+    until,
+  }: MadeUp = {},
 ): Promise<string[]> {
   const asked: string[] = [];
-  const listings = Array.from({ length: cards }, (_, index) => listingOf(index));
   await page.route('**/v1/listings?*', async (route) => {
     const isLast = !hasMore || route.request().url().includes('after=');
-    const page = isLast && hasMore ? listings.map((one) => ({ ...one, id: letters() })) : listings;
+    const page = isLast && hasMore ? cards.map((one) => ({ ...one, id: letters() })) : cards;
     const url = route
       .request()
       .url()
       .replace(/&after=\w+/, '');
     const response = await route.fetch({ url });
-    const total = { count: cards, isMore: hasMore };
+    const total = { count: cards.length, isMore: hasMore };
     const next = isLast ? null : 'more';
     await route.fulfill({ response, json: { listings: page, total, corrections: [], next } });
   });
@@ -110,6 +117,14 @@ const settle = async (page: Page) => {
   await page.waitForTimeout(4_000);
   await page.waitForLoadState('networkidle');
 };
+
+/** As when somebody comes back to the app after so many seconds. */
+async function comeBack(page: Page, seconds: number): Promise<void> {
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + seconds * 1_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+}
 
 test.describe('with payments', () => {
   test.use({ payments: 'on' });
@@ -272,6 +287,104 @@ test.describe('with payments', () => {
     await expect(page).toHaveURL('/cards?graded=true');
     await expect(tiles(page).first()).toBeVisible();
     await expect(page.locator('.sold-bar')).toHaveCount(0);
+  });
+
+  test('when other cards come, the keys still find it where it is on the screen', async ({
+    page,
+  }) => {
+    const cards = listings(24);
+    /** How many cards are before the bar, for the keys and on the screen. */
+    const before = () =>
+      page.evaluate(() => {
+        const all = [...document.querySelectorAll('.grid > li')];
+        const y = (one: Element | undefined) => one?.getBoundingClientRect().top ?? NaN;
+        const bar = all.findIndex((one) => one.matches('.sold-bar'));
+        return { inPage: bar, onScreen: all.filter((one) => y(one) < y(all[bar])).length };
+      });
+    await makeUp(page, { cards });
+    await page.goto('/cards');
+    await expect(sales(page)).toHaveCount(10);
+    const { inPage, onScreen } = await before();
+    expect(inPage).toBe(onScreen);
+
+    // New ones at the top, and the page is as long as it was.
+    await page.getByRole('link', { name: 'Booths' }).click();
+    await expect(tiles(page)).toHaveCount(0);
+    const more = [...listings(6), ...cards.slice(0, 18)];
+    await makeUp(page, { cards: more });
+    await page.clock.setSystemTime(Date.now() + 20_000);
+    await page.getByRole('link', { name: 'Cards', exact: true }).click();
+    await expect(page.locator(`.tile a[href*="${more[0]?.id}"]`).first()).toBeVisible();
+    await expect(sales(page)).toHaveCount(10);
+    await expect.poll(before).toEqual({ inPage: onScreen, onScreen });
+
+    // Some above it are gone.
+    const fewer = [...more.slice(2), ...listings(2)];
+    await makeUp(page, { cards: fewer });
+    await comeBack(page, 6 * 60);
+    await expect(page.locator(`.tile a[href*="${more[0]?.id}"]`)).toHaveCount(0);
+    await expect.poll(before).toEqual({ inPage: onScreen, onScreen });
+  });
+
+  for (const how of ['moves it', 'takes it out and puts it in again']) {
+    test(`who turns the phone keeps their place in the line, when the browser ${how}`, async ({
+      page,
+    }) => {
+      if (how !== 'moves it') {
+        await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, 'moveBefore'));
+      }
+      await makeUp(page);
+      await page.goto('/cards');
+      await expect(sales(page)).toHaveCount(10);
+      const line = page.locator('.sold-bar');
+      const above = () => line.evaluate((one) => one.previousElementSibling?.textContent);
+      const last = await above();
+      /** The rows have more cards then, or fewer again, so the bar gets another place. */
+      const turn = async (width: number, height: number) => {
+        const before = await above();
+        await page.setViewportSize({ width, height });
+        await expect.poll(above).not.toBe(before);
+      };
+      await line.evaluate((one) => one.scrollTo(900, 0));
+      await turn(844, 390);
+      expect(await line.evaluate((one) => one.scrollLeft)).toBe(900);
+      await turn(390, 844);
+      expect(await line.evaluate((one) => one.scrollLeft)).toBe(900);
+
+      const sale = sales(page).nth(6);
+      await sale.focus();
+      await turn(844, 390);
+      await expect(sale).toBeFocused();
+      await turn(390, 844);
+      await expect(sale).toBeFocused();
+      await expect(sale).toBeInViewport({ ratio: 0.9 });
+      expect(await above()).toBe(last);
+    });
+  }
+
+  test('no card moves when enough is sold only while somebody looks at the cards', async ({
+    page,
+  }) => {
+    const cards = listings(24);
+    const asked = await makeUp(page, { cards, showBar: false });
+    await page.goto('/cards');
+    await settle(page);
+    expect(asked).toHaveLength(1);
+    // The answer is known when the cards come back.
+    await page.getByRole('link', { name: 'Booths' }).click();
+    await expect(tiles(page)).toHaveCount(0);
+    await page.getByRole('link', { name: 'Cards', exact: true }).click();
+    await expect(tiles(page)).toHaveCount(24);
+    // Not every browser holds the page where it is when something comes in above.
+    await page.evaluate(() => {
+      document.documentElement.style.overflowAnchor = 'none';
+      scrollTo(0, 1_100);
+    });
+    const before = await placesOf(page);
+    await makeUp(page, { cards });
+    await comeBack(page, 60);
+    await expect(sales(page)).toHaveCount(10);
+    expect(await placesOf(page)).toEqual(before);
   });
 
   test('with the keys it is one sale after the other, between the cards above and below it', async ({

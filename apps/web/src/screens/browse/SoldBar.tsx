@@ -23,8 +23,8 @@ const NEWEST = { query: { limit: 20 } };
 export function SoldBar({ filters: { sort: _sort, ...filters } }: { filters: Filters }) {
   const isWanted = usePayments() && Object.keys(filters).length === 0;
   const { data } = useAnswer('GET /v1/feed', isWanted ? NEWEST : 'skip');
-  // Known from before, so nobody has seen the cards without it yet.
-  const [isAtOnce] = useState(data !== undefined);
+  // Known from before, so nobody has seen the cards without it yet. After an answer without a bar somebody may have.
+  const [isAtOnce] = useState(data?.showBar === true);
   return data?.showBar && <Bar sales={data.sales} isAtOnce={isAtOnce} />;
 }
 
@@ -89,6 +89,26 @@ function Sold({ sale }: { sale: Sale }) {
   );
 }
 
+/** Moves the bar without losing how far somebody has swiped it, nor which sale the keys are at. */
+function moveInto(
+  grid: Element & Partial<Pick<Document, 'moveBefore'>>,
+  bar: HTMLElement,
+  next: Element | null,
+): void {
+  if (grid.moveBefore) {
+    grid.moveBefore(bar, next);
+    return;
+  }
+  // Not every browser can do that. The others only take it out and put it in again.
+  const { scrollLeft } = bar;
+  const { activeElement: focused } = document;
+  grid.insertBefore(bar, next);
+  bar.scrollLeft = scrollLeft;
+  if (focused instanceof HTMLElement && bar.contains(focused)) {
+    focused.focus({ preventScroll: true });
+  }
+}
+
 /** How many rows of cards are above the bar. */
 let lastRows: number | undefined;
 
@@ -117,19 +137,25 @@ function useAmongCards(isAtOnce: boolean) {
     // Whoever comes back finds the page as it was.
     const rows = (isAtOnce && cameBack() ? lastRows : undefined) ?? findRows();
     lastRows = rows;
-    /** In a wider window a row has more cards. The keys and a screen reader go by the order in the page. */
+    /**
+     * In a wider window a row has more cards, and a list that loads again can have others. The keys and a screen reader go
+     * by the order in the page.
+     */
     const arrange = () => {
       const all = tiles();
       const above = Math.min(rows, Math.ceil(all.length / inOneRow()));
       const next = all[above * inOneRow()] ?? null;
       bar.style.gridRow = String(above + 1); // so that it never leaves a hole in a row
-      if (bar.parentNode !== grid || bar.nextSibling !== next) grid.insertBefore(bar, next);
+      if (bar.parentNode !== grid || bar.nextSibling !== next) moveInto(grid, bar, next);
     };
     arrange();
-    const observer = new ResizeObserver(arrange);
-    observer.observe(grid);
+    const size = new ResizeObserver(arrange);
+    size.observe(grid);
+    const cards = new MutationObserver(arrange); // also hears of the bar itself, which is in its place by then
+    cards.observe(grid, { childList: true });
     return () => {
-      observer.disconnect();
+      size.disconnect();
+      cards.disconnect();
       own.append(bar);
     };
   }, [isAtOnce]);
