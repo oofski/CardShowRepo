@@ -24,6 +24,10 @@ export default function Sell() {
       <div className="stack narrow">
         <WorkingFor />
         {shop === undefined ? <NoShop /> : <Ways shop={shop} />}
+        <Button kind="second" icon="search" href="/look-up">
+          Look up a slab
+          <small>Only to look. Nothing is saved</small>
+        </Button>
         <Invites />
       </div>
     </Frame>

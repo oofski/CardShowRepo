@@ -369,6 +369,17 @@ itemId: string;
 };};
 answer: null;
 };
+/** List what the card of an item was sold for */
+'GET /v1/items/{itemId}/comps': {
+input: {path: {
+itemId: string;
+};
+query?: {
+after?: string | undefined;
+limit?: number | undefined;
+};};
+answer: ItemComps;
+};
 /** Publish or take down many items */
 'POST /v1/items/bulk': {
 input: {body: {
@@ -2863,6 +2874,8 @@ soldOn: string;
 /** own = made in this app */
 source: 'own';
 })[];
+/** All sales of the last 365 days, on every page */
+count: number;
 next: string | null;
 elsewhere: {
 /** To copy, for a site without a search in its link */
@@ -3105,6 +3118,56 @@ canAnswer: boolean;
 version: number;
 createdAt: string;
 updatedAt: string;
+};
+
+export type ItemComps = {
+/** null = it has no name yet, or is a box */
+card: {
+id: string;
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+setName: string;
+insertName: string;
+cardNumber: string;
+variation: string;
+parallel: string;
+player: string;
+/** null = nobody has said */
+isAutograph: boolean | null;
+/** null = nobody has said */
+isRookie: boolean | null;
+} | null;
+currency: 'USD';
+/** How far back the sales go */
+days: number;
+sales: ({
+/** null = a card without a slab, whose condition nobody knows, or a box */
+slab: {
+grader: 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG';
+grade: string;
+} | null;
+/** What the buyer paid, with shipping and without tax */
+totalCents: number;
+/** The day of the payment, in UTC */
+soldOn: string;
+/** own = made in this app */
+source: 'own';
+})[];
+/** All sales of the last 365 days, on every page */
+count: number;
+next: string | null;
+elsewhere: {
+/** To copy, for a site without a search in its link */
+words: string;
+sites: ({
+/** eBay */
+site: string;
+url: string;
+/** false = the link opens the first page, and the person types the words */
+hasSearch: boolean;
+})[];
+};
 };
 
 export type Listing = {

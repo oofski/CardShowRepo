@@ -87,8 +87,8 @@ export function loadAgain(): void {
 }
 
 /**
- * Loads the reader of codes for later, so that a hall without Wi-Fi does not matter. For people with a shop only: it is
- * half as large as the whole app.
+ * Loads the reader of codes for later, so that a hall without Wi-Fi does not matter. Only for people with a shop or a
+ * collection, and for whoever looks up a slab: it is half as large as the whole app.
  */
 export function keepReader(): void {
   const ask = () => {

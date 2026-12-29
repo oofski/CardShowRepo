@@ -2,6 +2,14 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.12 (2026-12-29)
+
+- Look up any slab with the camera: its number, and the record of its grader. You need no account for it.
+
+## 1.0.11 (2026-12-29)
+
+- On your own card you see what the same card sold for.
+
 ## 1.0.10 (2026-12-29)
 
 - My collection: keep your cards with clean studio pictures. You need no shop for it.

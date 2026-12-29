@@ -356,11 +356,6 @@ main:has(> .scan-page) {
 }
 
 /* The page of one card */
-.grader-page {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-}
 .row-of-ways {
   display: flex;
   flex-wrap: wrap;

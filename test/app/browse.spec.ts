@@ -691,7 +691,7 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
       { ...sale, totalCents: 41_000, soldOn: `${year}-01-02` },
       { ...sale, totalCents: 38_950, soldOn: '2024-12-31' },
     ];
-    await route.fulfill({ response: answer, json: { ...comps, sales } });
+    await route.fulfill({ response: answer, json: { ...comps, sales, count: sales.length } });
   });
   await main.getByText('Sold prices').click();
   const sold = main.locator('details');

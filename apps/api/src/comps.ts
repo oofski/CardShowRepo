@@ -1,13 +1,17 @@
 import { businessConfig } from '@app/config';
-import { type cards, type Database, publicSales } from '@app/db';
+import { cards, type Database, items, publicSales } from '@app/db';
 import type { Grader, Slab } from '@app/domain';
 import { type CompsProvider, compsWords, ebay, fanaticsCollect } from '@app/providers';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 
+import { sharedIdOf } from './catalog.ts';
 import type { Page } from './pages.ts';
 import { hasSlab, slabOf } from './slabs.ts';
 
-// Everything here reads the view of public sales, and never a table with a buyer (D32).
+// All sales in here come from the view of public sales, and never from a table with a buyer (D32).
+
+type Reader = Pick<Database, 'select' | '$count'>;
+type CardRow = typeof cards.$inferSelect;
 
 const SITES: Record<CompsProvider['id'], CompsProvider> = {
   ebay,
@@ -27,15 +31,22 @@ export function cutSales<R extends { id: string }>(rows: readonly R[], limit: nu
   return { page, next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
 }
 
-/** The sales of a card, the newest first, and where to look for more. */
+/** Where to look for more. */
+const elsewhereFor = (wanted: Parameters<typeof compsWords>[0]) => ({
+  words: compsWords(wanted),
+  sites: sites.map((site) => ({ site: SITES[site].name, ...SITES[site].linkFor(wanted) })),
+});
+
+/** The sales of a card, the newest first. `soldAs`: the id that the card has for everybody, when it is another one. */
 export async function loadComps(
-  db: Pick<Database, 'select'>,
-  card: typeof cards.$inferSelect,
+  db: Reader,
+  card: CardRow,
   slab: Slab | null | undefined,
   { after, limit }: Page,
+  soldAs = card.id,
 ) {
   const { soldAt, id } = publicSales;
-  const fits = and(eq(publicSales.cardId, card.id), hasSlab(publicSales, slab), isRecent);
+  const fits = and(eq(publicSales.cardId, soldAs), hasSlab(publicSales, slab), isRecent);
   // A mark that is none of these sales gives an empty page.
   const last = sql`(select ${soldAt}, ${id} from ${publicSales} where ${fits} and ${id} = ${after})`;
   const rows = await db
@@ -51,7 +62,7 @@ export async function loadComps(
     .orderBy(desc(soldAt), desc(id))
     .limit(limit + 1);
   const { page, next } = cutSales(rows, limit);
-  const wanted = { card, slab: slab ?? null };
+  const isAll = after === undefined && next === null;
   return {
     card,
     currency: 'USD' as const,
@@ -62,12 +73,30 @@ export async function loadComps(
       totalCents: sale.totalCents,
       soldOn: sale.soldOn,
     })),
+    count: isAll ? page.length : await db.$count(publicSales, fits),
     next,
-    elsewhere: {
-      words: compsWords(wanted),
-      sites: sites.map((site) => ({ site: SITES[site].name, ...SITES[site].linkFor(wanted) })),
-    },
+    elsewhere: elsewhereFor({ card, slab: slab ?? null }),
   };
+}
+
+/** The same for an item, also while only its seller sees it. undefined = it was deleted at this moment. */
+export async function loadItemComps(db: Reader, itemId: string, page: Page) {
+  const [item] = await db
+    .select({ card: cards, grader: items.grader, grade: items.grade })
+    .from(items)
+    .leftJoin(cards, eq(cards.id, items.cardId))
+    .where(eq(items.id, itemId));
+  if (item === undefined) return undefined;
+  const { card, grader } = item;
+  const nothing = { currency: 'USD' as const, days, sales: [], count: 0, next: null };
+  // It has no name yet, or it is a box.
+  if (card === null) return { card, ...nothing, elsewhere: { words: '', sites: [] } };
+  const slab = slabOf(item);
+  // A slab whose grade nobody knows is not a raw card, and no sale is about the same copy.
+  if (grader !== null && slab === null) {
+    return { card, ...nothing, elsewhere: elsewhereFor({ card, slab }) };
+  }
+  return loadComps(db, card, slab, page, await sharedIdOf(db, card));
 }
 
 interface Summary extends Record<string, unknown> {
