@@ -51,6 +51,7 @@ export {
   cardJoins,
   cards,
   certLookups,
+  changeRequests,
   chargebacks,
   disputeEvidence,
   disputes,

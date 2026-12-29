@@ -135,6 +135,7 @@ describe('an id that the phone of somebody else has made', () => {
     'POST /v1/seller/expenses',
     'POST /v1/threads',
     'POST /v1/threads/{threadId}/messages',
+    'POST /v1/admin/changes',
   ];
 
   it('is tried for each of these fields', () => {
@@ -145,8 +146,8 @@ describe('an id that the phone of somebody else has made', () => {
   it.each(operations)('changes nothing: %s', async (operation) => {
     const route = ROUTES[operation];
     if (route === undefined) throw new Error('There is no such route');
-    const role = (['owner', 'user'] as Role[]).find((one) => route.expected[one] === 201);
-    if (role === undefined) throw new Error('Neither of them may do it');
+    const role = (['owner', 'user', 'admin'] as Role[]).find((one) => route.expected[one] === 201);
+    if (role === undefined) throw new Error('None of them may do it');
     const start = async () => {
       const scene = await createScene(api);
       const caller = await ROLES[role](scene);

@@ -532,9 +532,10 @@ test('a show behind a hundred others is there for a seller, and for an admin', a
   const admin = await people.addAdmin();
   const office = await admin.open('/admin');
   const link = office.getByRole('link', { name });
+  await office.getByRole('button', { name: 'All shows' }).click();
   await expect(async () => {
     // The next ones come before somebody is at the end of the list.
-    await office.getByRole('main').getByRole('listitem').last().scrollIntoViewIfNeeded();
+    await office.getByRole('link', { name: 'Add a show' }).scrollIntoViewIfNeeded();
     await expect(link).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await link.click();

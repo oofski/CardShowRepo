@@ -1754,6 +1754,153 @@ note?: string | undefined;
 };};
 answer: AdminUser;
 };
+/** See how the business does */
+'GET /v1/admin/business': {
+input: {query: {
+days?: '7' | '30' | '90' | undefined;
+zone: string;
+};};
+answer: {
+from: string;
+/** Today on the clock of zone. It is not over yet */
+to: string;
+period: {
+/** Accounts */
+newPeople: number;
+newShops: number;
+/** Cards and boxes that were put up for sale for the first time */
+listed: number;
+/** A counteroffer belongs to the offer that it answers, and is not counted */
+offers: number;
+/** On the day when they were sold. Without those that were paid back */
+sales: number;
+/** What these cards were sold for, without shipping */
+salesCents: number;
+};
+/** The same for as many days right before that */
+before: {
+/** Accounts */
+newPeople: number;
+newShops: number;
+/** Cards and boxes that were put up for sale for the first time */
+listed: number;
+/** A counteroffer belongs to the offer that it answers, and is not counted */
+offers: number;
+/** On the day when they were sold. Without those that were paid back */
+sales: number;
+/** What these cards were sold for, without shipping */
+salesCents: number;
+};
+/** The period in pieces, the oldest first, also those without anything: days, and for 90 days weeks. The first of these weeks has only 6 days */
+slots: ({
+from: string;
+to: string;
+/** Accounts */
+newPeople: number;
+newShops: number;
+/** Cards and boxes that were put up for sale for the first time */
+listed: number;
+/** A counteroffer belongs to the offer that it answers, and is not counted */
+offers: number;
+/** On the day when they were sold. Without those that were paid back */
+sales: number;
+/** What these cards were sold for, without shipping */
+salesCents: number;
+})[];
+now: {
+forSale: {
+/** What everybody can find, as in GET /listings */
+count: number;
+/** What they ask together */
+askCents: number;
+/** Ask me, or coming soon. They are not in askCents */
+withoutPrice: number;
+};
+people: number;
+shops: number;
+waitlist: number;
+};
+/** Of the period, by the number of sales. 5 at most */
+topShops: ({
+handle: string;
+displayName: string;
+sales: number;
+salesCents: number;
+})[];
+/** The one that is on, or the next one. null = none is planned */
+show: Show | null;
+};
+};
+/** See whether everything runs */
+'GET /v1/admin/operations': {
+input: {};
+answer: {
+/** As in GET /status */
+status: {
+/** read_only = its disk is nearly full. People can look, and nobody can save anything */
+database: 'ok' | 'read_only' | 'down';
+/** late = it has done nothing for five minutes */
+worker: 'ok' | 'late';
+/** late = one is due for more than ten minutes */
+jobs: 'ok' | 'late';
+};
+photos: {
+/** Uploaded, and their pictures are being made or wait for that */
+working: number;
+/** Since when the oldest of them waits */
+oldestAt: string | null;
+/** In the last 7 days */
+refused: number;
+/** All files of the photos of cards */
+storedBytes: number;
+};
+};
+};
+/** List what should be different in the app */
+'GET /v1/admin/changes': {
+input: {query?: {
+after?: string | undefined;
+limit?: number | undefined;
+};};
+answer: {
+changes: (ChangeRequest)[];
+next: string | null;
+};
+};
+/** Ask for a change of the app */
+'POST /v1/admin/changes': {
+input: {body: {
+/** A new one for each change */
+clientId: string;
+/** What should be different, in the words of the owner */
+text: string;
+place: 'phone' | 'computer' | 'both';
+};};
+answer: ChangeRequest;
+};
+/** Correct a change, or say how far it is */
+'PATCH /v1/admin/changes/{changeId}': {
+input: {path: {
+changeId: string;
+};
+body: {
+text?: string | undefined;
+place?: 'phone' | 'computer' | 'both' | undefined;
+state?: 'new' | 'doing' | 'live' | 'later' | undefined;
+/** 1.2.0. Needed with live, and only possible then. It goes when the state changes again */
+version?: string | undefined;
+/** null takes it away */
+answer?: string | null | undefined;
+};};
+answer: ChangeRequest;
+};
+/** Delete a change that is new */
+'DELETE /v1/admin/changes/{changeId}': {
+input: {path: {
+changeId: string;
+};};
+answer: null;
+};
 /** List what is reported */
 'GET /v1/admin/reports': {
 input: {query?: {
@@ -2520,6 +2667,21 @@ isAutograph: boolean | null;
 isRookie: boolean | null;
 /** "seller" when nobody has checked it */
 source: string;
+};
+
+export type ChangeRequest = {
+id: string;
+text: string;
+/** Where it should be different */
+place: 'phone' | 'computer' | 'both';
+/** new: nobody has begun, and only now its text can change. later: not now */
+state: 'new' | 'doing' | 'live' | 'later';
+/** The version of the app that brought it. Only with live */
+version: string | null;
+/** What whoever works on the app says about it */
+answer: string | null;
+createdAt: string;
+madeBy: PublicSeller;
 };
 
 export type Comps = {

@@ -67,7 +67,7 @@ export default function Account() {
           <section className="stack tight">
             <h2>For admins</h2>
             <ul className="rows">
-              <Row href="/admin">Reports, people and shows</Row>
+              <Row href="/admin">Owner dashboard</Row>
               <Row href="/admin/code">Second step</Row>
             </ul>
           </section>
