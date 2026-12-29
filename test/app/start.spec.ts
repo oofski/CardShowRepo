@@ -22,6 +22,18 @@ test('without a connection each address opens, in a tab that is new too', async 
   }
 });
 
+test('a page that the browser has left out when the app arrived gets it too', async ({ page }) => {
+  await page.goto('/cards');
+  await isKept(page);
+  // As when somebody opens a page in the moment in which the app takes over, which no test can hit for certain.
+  const browser = await page.context().newCDPSession(page);
+  await Promise.all([
+    page.waitForEvent('load'),
+    browser.send('Page.reload', { ignoreCache: true }), // such a page begins without what is on the phone
+  ]);
+  await isKept(page);
+});
+
 test('the first page is small, each screen too, and the reader of codes is not loaded', async ({
   page,
 }) => {
