@@ -120,7 +120,7 @@ test('shows and takes down many, with the reason for each that was refused', asy
   const page = await seller.open('/inventory');
   await expect(rowOf(page, first.player)).toContainText('$420');
   await expect(rowOf(page, second.player)).toContainText('$1,150');
-  await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText('0 of 50 cards published')).toBeVisible();
   await takePicture(page, 'inventory');
   await page.getByRole('button', { name: 'Without a name (1)' }).click();
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
@@ -130,20 +130,20 @@ test('shows and takes down many, with the reason for each that was refused', asy
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.getByRole('button', { name: 'Select all 3' }).click();
   await check(page);
-  await page.getByRole('button', { name: 'Show 3', exact: true }).click();
-  const ways = page.getByRole('dialog', { name: 'Show 3 cards' });
+  await page.getByRole('button', { name: 'Publish 3', exact: true }).click();
+  const ways = page.getByRole('dialog', { name: 'Publish 3 cards' });
   await expect(ways.getByText('Table 214 at Card Show')).toBeVisible();
   await check(page);
-  await ways.getByRole('button', { name: 'Show 3 cards' }).click();
-  const outcome = page.getByRole('dialog', { name: '2 shown, 1 not' });
-  await expect(outcome.getByText('2 are shown now.')).toBeVisible();
+  await ways.getByRole('button', { name: 'Publish 3 cards' }).click();
+  const outcome = page.getByRole('dialog', { name: '2 published, 1 not' });
+  await expect(outcome.getByText('2 are published now.')).toBeVisible();
   await expect(outcome.getByText('First say which card this is, and its grade.')).toBeVisible();
   await expect(outcome.getByRole('link', { name: /PSA 55667788.*Name the card/ })).toBeVisible();
   await check(page);
   await outcome.getByRole('button', { name: 'All right' }).click();
   await expect(rowOf(page, first.player)).toContainText('For sale');
   await expect(rowOf(page, 'PSA 55667788')).toContainText('Only my shop');
-  await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText('2 of 50 cards published')).toBeVisible();
 
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await rowOf(page, first.player).getByRole('checkbox').check();
@@ -165,7 +165,7 @@ test.describe('on a phone without a service worker', () => {
     const seller = await people.addSeller();
     const card = await people.addItem(seller);
     const page = await openWithClock(seller, '/inventory');
-    await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
+    await expect(page.getByText('1 of 50 cards published')).toBeVisible();
     const sales = count(page, 'POST', /mark-sold$/);
     await sell(page, card.player);
     await expect(sheet(page).getByText('This cannot be taken back.')).toBeVisible();
@@ -176,7 +176,7 @@ test.describe('on a phone without a service worker', () => {
     const from = Date.now();
     await sellNow(page, yes, page.getByText('Sold for $400.'));
     await expect(rowOf(page, card.player)).toBeHidden();
-    await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
+    await expect(page.getByText('0 of 50 cards published')).toBeVisible();
     expect(sales()).toBe(1);
     const [sale, ...others] = await salesOf(world, card.id);
     expect(others).toEqual([]);
@@ -517,7 +517,7 @@ test('what a card has cost is in no list, and nowhere on the phone of the staff'
 
   const theirs = await staff.open('/inventory');
   await expect(rowOf(theirs, card.player)).toBeVisible();
-  await expect(theirs.getByText(/cards are shown/)).toBeHidden();
+  await expect(theirs.getByText(/cards published/)).toBeHidden();
   await expect.poll(() => dump(theirs)).toContain(card.player);
   expect(await dump(theirs)).not.toContain(String(COST));
 });
@@ -924,15 +924,15 @@ test('the list loads again by itself and by hand, and a card that is gone does n
   await page.clock.fastForward(11 * 60_000);
   await expect(rowOf(page, later.player)).toBeVisible();
   await expect(rowOf(page, scanned.title)).toBeHidden();
-  await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText('2 of 50 cards published')).toBeVisible();
 
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: card.id } });
   await page.getByRole('button', { name: 'Load again' }).click(); // the disk is not ready with the one before
   await expect(rowOf(page, card.player)).toBeHidden();
   await letGo();
   await expect.poll(() => dump(page)).not.toContain(card.player);
-  await expect(page.getByText('1 card', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText(/^Unsold cards/)).toHaveText('Unsold cards 1');
+  await expect(page.getByText('1 of 50 cards published')).toBeVisible();
 });
 
 test('somebody types while the offers are on their way: what they type stays, and nobody is chosen for them', async ({
@@ -1121,7 +1121,10 @@ test('a phone that cannot read what waits says so, and never that all is sent', 
   await page.evaluate(() => localStorage.setItem('phone:reads', 'late'));
   page = await reopen(page);
   await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
-  expect(await heard(page)).not.toMatch(/For sale|0 cards|Nothing here/);
+  // It is sold, so it does not count. Before the phone knows that, it says no number.
+  await expect(page.getByText(/^Unsold cards/)).toHaveText('Unsold cards 0');
+  expect(await heard(page)).toContain('Unsold cards –');
+  expect(await heard(page)).not.toMatch(/For sale|Unsold cards 1|Nothing here/);
   await page.goto('/waiting');
   await expect(rowOf(page, card.player)).toBeVisible();
   expect(await heard(page)).not.toContain('Nothing waits');
@@ -1237,7 +1240,7 @@ test('of many cards only the first lines are on the page, and the rest comes whe
   });
   const page = await seller.open('/inventory');
   const lines = page.getByRole('main').getByRole('listitem');
-  await expect(page.getByText('120 cards')).toBeVisible(SOON);
+  await expect(page.getByText(/^Unsold cards/)).toHaveText('Unsold cards 120', SOON);
   expect(await lines.count()).toBeLessThanOrEqual(100);
   await page.getByRole('searchbox').fill('119x');
   await expect(lines).toHaveCount(1); // it was not on the page before
@@ -1365,14 +1368,14 @@ test.describe('with payments', () => {
     });
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await page.getByRole('button', { name: 'Select all 1' }).click();
-    await page.getByRole('button', { name: 'Show 1', exact: true }).click();
-    await page.getByRole('button', { name: 'Show 1 card', exact: true }).click();
-    const outcome = page.getByRole('dialog', { name: 'Not shown' });
-    await expect(outcome.getByText('1 card not shown')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Publish 1 card', exact: true }).click();
+    const outcome = page.getByRole('dialog', { name: 'Not published' });
+    await expect(outcome.getByText('1 card not published')).toBeVisible();
     await check(page);
     await outcome.getByRole('button', { name: 'For the table only' }).click();
     await page.getByRole('button', { name: 'Yes, for the table only' }).click();
-    await expect(page.getByText('1 is shown now.')).toBeVisible();
+    await expect(page.getByText('1 is published now.')).toBeVisible();
     await expect(rowOf(page, card.player)).toContainText('$390');
     const [item] = (await seller.ask('GET /v1/items')).items;
     expect(item).toMatchObject({ id: card.id, visibility: 'live', ships: false });
@@ -1386,10 +1389,10 @@ test.describe('with payments', () => {
       await expect(rowOf(page, card.player)).toBeVisible();
       await page.getByRole('button', { name: 'Select', exact: true }).click();
       await page.getByRole('button', { name: 'Select all 1' }).click();
-      await page.getByRole('button', { name: 'Show 1', exact: true }).click();
-      await page.getByRole('button', { name: 'Show 1 card', exact: true }).click();
-      const outcome = page.getByRole('dialog', { name: 'Not shown' });
-      await expect(outcome.getByText('1 card not shown')).toBeVisible();
+      await page.getByRole('button', { name: 'Publish 1', exact: true }).click();
+      await page.getByRole('button', { name: 'Publish 1 card', exact: true }).click();
+      const outcome = page.getByRole('dialog', { name: 'Not published' });
+      await expect(outcome.getByText('1 card not published')).toBeVisible();
       const { promise, resolve: answer } = Promise.withResolvers<void>();
       const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
       const [url, status, json] =
@@ -1419,7 +1422,7 @@ test.describe('with payments', () => {
       await page.getByRole('link', { name: 'News', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('News');
       answer();
-      const told = page.getByRole('dialog', { name: 'Not all cards are shown' });
+      const told = page.getByRole('dialog', { name: 'Not all cards are published' });
       await expect(told).toContainText('The inventory says how each card is.');
       await told.getByRole('button', { name: 'All right' }).click();
       const [item] = (await seller.ask('GET /v1/items')).items;

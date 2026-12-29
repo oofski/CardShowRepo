@@ -54,12 +54,9 @@ export default function Team() {
             )
           }
         </Loaded>
+        <Roles />
         <section className="panel stack">
           <h2>Add somebody</h2>
-          <p>
-            Your team can add cards, set prices, answer offers and messages, and mark cards as sold.
-            They never see what a card cost, and never this page or your money.
-          </p>
           {mayInvite ? (
             <InviteForm />
           ) : (
@@ -72,6 +69,24 @@ export default function Team() {
         </section>
       </div>
     </Frame>
+  );
+}
+
+/** What the API lets each of them do: the routes with seller_owner are only for the owner. */
+function Roles() {
+  return (
+    <section className="panel stack tight">
+      <h2>Roles</h2>
+      <ul className="stack tight">
+        <li>
+          <b>Owner:</b> everything, including the plan, the team, costs and profit.
+        </li>
+        <li>
+          <b>Staff:</b> add cards, set prices, answer offers and messages, and sell. They never see
+          what a card cost, your profit or this page.
+        </li>
+      </ul>
+    </section>
   );
 }
 

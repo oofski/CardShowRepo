@@ -154,7 +154,7 @@
       "text": "This card is sold online, so it needs a photo of the front. Take a new one, which replaces it."
     },
     "PATCH /v1/items/{itemId} payments_off": {
-      "text": "Nobody can buy online at the moment. Show it for the table only?"
+      "text": "Nobody can buy online at the moment. Publish it for the table only?"
     },
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."

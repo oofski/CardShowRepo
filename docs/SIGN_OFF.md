@@ -78,7 +78,7 @@ Go from top to bottom. Each line needs what was done before.
 | | **The seller gets ready** | |
 | [ ] | iPhone: open a shop. Then Your account, Tables, "Add a show". Choose the show of today, and tap "I will be there" | The Android phone finds the table under Booths |
 | [ ] | Computer: write a list of 40 cards in Excel, one of them for more than $10,000. The page "Add a list" of the app says which columns it needs. Save it as "CSV UTF-8" in your cloud | |
-| [ ] | iPhone: choose the list on the page "Add a list", and add the cards. Then Inventory, "Select", "Select all", "Show", "Everyone, for sale now" | The app says "We found 40 cards", or that you have to save the file on the phone first. At the end the Android phone finds the cards |
+| [ ] | iPhone: choose the list on the page "Add a list", and add the cards. Then Inventory, "Select", "Select all", "Publish", "Everyone, for sale now" | The app says "We found 40 cards", or that you have to save the file on the phone first. At the end the Android phone finds the cards |
 | | **Real slabs** | Take some of PSA, BGS, SGC and CGC, old and new ones, and stand where the light is as in a hall |
 | [ ] | iPhone: Sell, "Scan a slab". Scan ten slabs one after the other, each with its grade and a price | Each opens once, with the right number. Write down which ones were not read, and of which grader |
 | [ ] | The same on the Android phone, with ten others. Try the light and 2x | The same. Tap on "Done": all ten are in the inventory |
