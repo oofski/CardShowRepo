@@ -1,4 +1,4 @@
-import refusals from '../text/refusals.json';
+import first from '../text/first-refusals.json';
 import { dayText, timeText } from '../text/times.ts';
 import type { ApiError, Route } from './call.ts';
 import { isUnclear, ONCE } from './repeat.ts';
@@ -15,8 +15,21 @@ export interface Words {
   plain?: string;
 }
 export type Values = Record<string, string | number | undefined>;
-const CODES: Record<string, Words & Refusal> = refusals.codes;
-const WAITING: Record<string, Words> = refusals.waiting;
+type Texts = Record<string, Words & Refusal>;
+/**
+ * At first only what can happen without a connection, or to a stranger who looks at cards. The rest comes later, see
+ * all-refusals.ts: the API has refused something then, so there is a connection. Until it is here the API says it itself.
+ */
+const CODES: Texts = { ...first.codes };
+const WAITING: Record<string, Words> = first.waiting;
+let isRestHere = false;
+export const addTexts = (more: Texts): void => {
+  Object.assign(CODES, more);
+  isRestHere = true;
+};
+/** It can have come with another part of the app. Then nobody asks for it, also not without a connection. */
+export const loadTexts = async (): Promise<object> =>
+  isRestHere ? CODES : import('./all-refusals.ts');
 
 export function fill(words: string | Words, values: Values): string {
   const { text, plain } = typeof words === 'string' ? { text: words, plain: undefined } : words;

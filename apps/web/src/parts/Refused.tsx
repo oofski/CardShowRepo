@@ -1,11 +1,14 @@
 'use client';
 import type { ApiError, Route } from '../api/call.ts';
 import { needOf } from '../api/needs.ts';
-import { type Refusal, refusalText, waitText } from '../api/refusal-text.ts';
+import { loadTexts, type Refusal, refusalText, waitText } from '../api/refusal-text.ts';
 import { mayPass } from '../api/repeat.ts';
 import { stepFor } from '../auth/steps.ts';
+import { later } from '../later.ts';
 import { Note } from './Note.tsx';
 import { useSecondsLeft } from './TimeLeft.tsx';
+
+const useAllTexts = later(loadTexts);
 
 /** Where the way out of a refusal leads from here. A step of the sign-in comes back afterwards. */
 export function addressOf({ href }: NonNullable<Refusal['todo']>): string {
@@ -31,6 +34,7 @@ interface RefusedProps {
 /** Why something did not work and what to do about it, or how long it takes until it goes on. Next to what caused it. */
 export function Refused({ by: { route, error, goesOnAt, reload }, values, onAgain }: RefusedProps) {
   const seconds = useSecondsLeft(goesOnAt);
+  useAllTexts(Boolean(error)); // the text can be one of them, and then it shows as soon as they are here
   if (!error) return null;
   if (goesOnAt !== undefined) {
     const text = (

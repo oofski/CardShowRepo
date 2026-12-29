@@ -1,5 +1,6 @@
 'use client';
 import './browse.css';
+import './filter-side.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
@@ -8,7 +9,7 @@ import { choose } from '../../parts/ask.tsx';
 import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Select } from '../../parts/Field.tsx';
-import { Frame, PersonIcons } from '../../parts/Frame.tsx';
+import { Frame, fromWidth, PersonIcons } from '../../parts/Frame.tsx';
 import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
@@ -20,16 +21,18 @@ import { NewTerms } from '../people/Legal.tsx';
 import {
   addressWith,
   countHidden,
-  countText,
   type Filters,
   NOTHING_FITS,
   readFilters,
   TILES,
 } from './filters.ts';
-import { useShows, useTheShow } from './the-show.ts';
-import { FoundCards } from './Tiles.tsx';
+import { useTheShow } from './the-show.ts';
+import { FoundCards, HowMany } from './Tiles.tsx';
 
 const useFilterSheet = later(() => import('./FilterSheet.tsx'));
+const useFilterSide = later(() => import('./FilterSide.tsx'));
+/** From here on the filters have room beside the cards, as in filter-side.css. */
+const useIsWide = fromWidth(1_200);
 
 const SWITCHES = [
   { name: 'graded', label: 'Graded' },
@@ -59,6 +62,8 @@ export default function AllCards() {
   const [filtering, setFiltering] = useState<Filters>();
   const sheet = useFilterSheet(filtering !== undefined);
   const closeSheet = () => setFiltering(undefined);
+  const isWide = useIsWide();
+  const side = useFilterSide(isWide);
 
   /**
    * A filter is no step back: the back button would take them away one by one. With new words in the search field it is a
@@ -71,25 +76,28 @@ export default function AllCards() {
     scrollTo(0, 0);
   }
 
+  const atShow = useShowSwitch(filters, filter);
   const switches = SWITCHES.map(({ name, label }) => ({
     label,
     isOn: filters[name] !== undefined,
     onTap: () => filter({ ...filters, [name]: filters[name] ? undefined : 'true' }),
   }));
   const hidden = countHidden(filters);
+  const lookUp: Chip = { label: 'Look up a slab', icon: 'scan', href: '/look-up' };
+  const chosen = narrowed(filters).map(({ label, rest }) => ({
+    label,
+    isOn: true,
+    onTap: () => filter(rest),
+  }));
   const chips: Chip[] = [
     {
       label: hidden === 0 ? 'Filters' : `Filters (${hidden})`,
       icon: 'sliders',
       onTap: () => setFiltering({ ...filters, q: typed.current.trim() || undefined }),
     },
-    { label: 'Look up a slab', icon: 'scan', href: '/look-up' },
-    ...useShowChip(filters, filter),
-    ...narrowed(filters).map(({ label, rest }) => ({
-      label,
-      isOn: true,
-      onTap: () => filter(rest),
-    })),
+    lookUp,
+    ...atShow,
+    ...chosen,
     ...switches,
   ];
   return (
@@ -107,13 +115,37 @@ export default function AllCards() {
         />
       }
       icons={<PersonIcons />}
-      under={<Chips label="Filters" chips={chips} />}
+      under={
+        isWide ? (
+          <Chips label="This list" chips={[lookUp, ...chosen]} />
+        ) : (
+          <Chips label="Filters" chips={chips} />
+        )
+      }
     >
       <div className="above-cards">
         <NewTerms />
       </div>
-      {/* Each search is a list of its own, so that going back to one shows it as it was. */}
-      <Results key={addressWith('', filters)} filters={filters} onFilter={filter} />
+      <div className="with-filters">
+        {/* Never at the same time as the sheet, or a screen reader would read each filter twice. */}
+        {isWide && filtering === undefined && (
+          <section className="filter-side" aria-label="Filters">
+            {side ? (
+              <side.FilterSide
+                filters={filters}
+                switches={[...atShow, ...switches]}
+                onFilter={filter}
+              />
+            ) : (
+              <Loading />
+            )}
+          </section>
+        )}
+        {/* Each search is a list of its own, so that going back to one shows it as it was. */}
+        <div key={addressWith('', filters)}>
+          <Results filters={filters} onFilter={filter} isCounted={!isWide} />
+        </div>
+      </div>
       {filtering && sheet && (
         <sheet.FilterSheet filters={filtering} onShow={filter} onClose={closeSheet} />
       )}
@@ -127,7 +159,7 @@ export default function AllCards() {
 }
 
 /** What is at the show where this phone is. Nothing when no show is on. */
-function useShowChip(filters: Filters, filter: (next: Filters) => void): Chip[] {
+function useShowSwitch(filters: Filters, filter: (next: Filters) => void) {
   const { show, on, choose: remember } = useTheShow();
   const isOn = filters.showId !== undefined;
   if (on.length === 0 && !isOn) return [];
@@ -173,11 +205,12 @@ function narrowed(filters: Filters): { label: string; rest: Filters }[] {
 interface ResultsProps {
   filters: Filters;
   onFilter: (next: Filters) => void;
+  /** The filters beside the cards say how many there are. */
+  isCounted: boolean;
 }
 
-function Results({ filters, onFilter }: ResultsProps) {
+function Results({ filters, onFilter, isCounted }: ResultsProps) {
   const list = useList('GET /v1/listings', { query: { ...filters, limit: TILES } });
-  const city = useShows().shows.find(({ id }) => id === filters.showId)?.city;
   return (
     <Loaded by={list} shapes="tiles">
       {([first]) => {
@@ -187,10 +220,7 @@ function Results({ filters, onFilter }: ResultsProps) {
         return (
           <div className="stack tight">
             <div className="line">
-              <p role="status">
-                <b>{countText(first.total)}</b>
-                {city !== undefined && <span className="muted"> in {city}</span>}
-              </p>
+              {isCounted && <HowMany list={list} showId={filters.showId} />}
               <Select
                 label="Sort"
                 isBare
