@@ -122,7 +122,7 @@ export function OpenAllTheTime({ title, children }: { title: string; children?: 
             },
             {
               title: 'During the show',
-              text: 'They see which table is yours. They send offers while you stand at your booth, and you tap “Sold”.',
+              text: 'They see which table is yours. They send offers while you stand at your booth, and you tap “Sold at booth”.',
             },
             {
               title: 'After the show',

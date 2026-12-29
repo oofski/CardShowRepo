@@ -35,14 +35,14 @@ export interface Outcome {
   refused: readonly Unshown[];
 }
 
-/** 31 are shown now. */
+/** 31 are published now. */
 export const outcomeText = ({ way, done }: Outcome): string =>
-  `${done} ${done === 1 ? 'is' : 'are'} ${way === 'private' ? 'taken down' : 'shown now'}.`;
+  `${done} ${done === 1 ? 'is' : 'are'} ${way === 'private' ? 'taken down' : 'published now'}.`;
 
 /** For somebody who is on another page by now. They believe that all of it worked. */
 export async function tellLate(way: Item['visibility'], text: string): Promise<void> {
   await choose({
-    title: way === 'private' ? 'Not all cards are taken down' : 'Not all cards are shown',
+    title: way === 'private' ? 'Not all cards are taken down' : 'Not all cards are published',
     text: `${text} The inventory says how each card is.`,
     options: [{ value: 'ok', label: 'All right' }],
   });
@@ -51,7 +51,7 @@ export async function tellLate(way: Item['visibility'], text: string): Promise<v
 /** So many go in one request. */
 const AT_ONCE = 500;
 
-/** Shows or takes down many cards. The API decides about each of them on its own. */
+/** Publishes or takes down many cards. The API decides about each of them on its own. */
 export function useShowMany(sellerId: string) {
   const bulk = useSend(BULK, { refresh: ABOUT_ITEMS });
   const isHere = useIsHere();
@@ -92,10 +92,10 @@ interface ShowSheetProps {
   onOutcome: (outcome: Outcome) => void;
 }
 
-/** Asks who may see the cards, and shows them. */
+/** Asks who may see the cards, and publishes them. */
 export function ShowSheet({ isOpen, onClose, ids, ...props }: ShowSheetProps) {
   return (
-    <Sheet title={`Show ${count(ids.length)}`} isOpen={isOpen} onClose={onClose}>
+    <Sheet title={`Publish ${count(ids.length)}`} isOpen={isOpen} onClose={onClose}>
       <Ways {...props} ids={ids} />
     </Sheet>
   );
@@ -137,7 +137,7 @@ function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onC
       {way === 'next_show' && payments && <p>Open offers to buy them online end.</p>}
       <Refused by={bulk} onAgain={send} />
       <Button kind="main" needsConnection isBusy={bulk.isSending} onTap={send}>
-        Show {count(ids.length)}
+        Publish {count(ids.length)}
       </Button>
     </>
   );
@@ -154,9 +154,9 @@ const REPAIRS: Partial<Record<Unshown['reason'], string>> = {
 const MOST_LINES = 10;
 const MAY_BE_ALONE = new Set<string>(['photo_required', 'payments_off', 'payouts_required']);
 
-/** 2 shown, 1 not */
+/** 2 published, 1 not */
 export function titleOf({ way, done, refused }: Outcome): string {
-  const what = way === 'private' ? 'taken down' : 'shown';
+  const what = way === 'private' ? 'taken down' : 'published';
   return done === 0 ? `Not ${what}` : `${done} ${what}, ${refused.length} not`;
 }
 
@@ -196,7 +196,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   async function showAlone(reason: Unshown['reason']): Promise<void> {
     const same = refused.filter((one) => one.reason === reason);
     const isSure = await ask({
-      title: `Show ${count(same.length)} for the table only?`,
+      title: `Publish ${count(same.length)} for the table only?`,
       text: 'Nobody can buy them online then. You can change that on the page of each card.',
       yes: 'Yes, for the table only',
       no: 'No',
@@ -245,7 +245,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
         return (
           <section key={reason} className="stack tight">
             <h3 className="reason">
-              {count(same.length)} not {isDown ? 'taken down' : 'shown'}
+              {count(same.length)} not {isDown ? 'taken down' : 'published'}
             </h3>
             <p>{text}</p>
             <ul className="rows">

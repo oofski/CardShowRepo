@@ -47,3 +47,80 @@
   color: var(--blue);
   font-weight: 600;
 }
+
+/* Above the list: how many cards are not sold, and the way to the next one beside it. */
+.stock-top {
+  display: flex;
+  flex-wrap: wrap; /* with a large text the button goes below it */
+  align-items: center;
+  gap: var(--s3);
+}
+.unsold {
+  flex: 1 1 8rem;
+  padding: 10px var(--s4);
+  color: var(--ink-2);
+}
+.unsold b {
+  display: block;
+  color: var(--ink);
+  font-size: min(var(--price-page), 12.5vw);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* The list measures itself, so that a large text on a wide screen counts as little room, too. */
+.stock-list {
+  container-type: inline-size;
+}
+/* With large text a long amount grows only as far as it fits beside the photo and a box to tick on a small phone. */
+.stock-list .has-amount .long {
+  font-size: min(var(--text-button), 8cqi);
+}
+.stock-list .has-amount .words {
+  font-size: min(var(--text-button), 7cqi);
+}
+@container (min-width: 20rem) and (max-width: 24rem) {
+  /* On a phone the button is beside the card, and its words take two lines. */
+  .stock-list .row > .button {
+    max-width: 6rem;
+    padding: 6px 10px;
+  }
+}
+@media (min-width: 1100px) {
+  .stock-page {
+    max-width: none;
+  }
+  .unsold {
+    flex: 0 1 20rem;
+  }
+}
+@container (min-width: 45rem) {
+  /* The prices end in one line, also that of a card without a button. */
+  .stock-list .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9.5rem;
+    gap: var(--s4);
+  }
+  .stock-list .choice-row {
+    grid-column: 1 / -1;
+  }
+  .stock-list .row-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--s4);
+  }
+  .stock-list .state {
+    display: contents;
+  }
+  .stock-list .row-text > *,
+  .stock-list .state > * {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .stock-list .state .price {
+    grid-row: 1 / span 5;
+    grid-column: 2;
+    align-self: center;
+  }
+}

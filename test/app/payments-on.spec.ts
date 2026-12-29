@@ -36,7 +36,8 @@ const ACCOUNT = 'select provider_account_id as ref from app.seller_accounts wher
 test('a plan counts once Stripe says so, and an address never does', async ({ people, world }) => {
   const seller = await people.addSeller();
   const page = await seller.open('/seller/plan');
-  await expect(page.getByText('0 of 50 cards are shown.')).toBeVisible();
+  await expect(page.getByText('0 of 50 cards are published.')).toBeVisible();
+  await expect(page.getByText('Publish as many cards as you like.').first()).toBeVisible();
   await expect(page.getByText('$30 a month')).toBeVisible();
   await expect(page.getByText('4% of the price')).toBeVisible();
   await check(page);
@@ -77,7 +78,7 @@ test('a plan counts once Stripe says so, and an address never does', async ({ pe
   await page.getByRole('button', { name: 'Cancel the plan' }).click();
   const question = dialog(page, 'Cancel the Seller plan?');
   await expect(
-    question.getByText('After that you can show 50 cards at the same time.'),
+    question.getByText('After that you can publish 50 cards at the same time.'),
   ).toBeVisible();
   await question.getByRole('button', { name: 'Keep it' }).click();
   expect((await seller.ask('GET /v1/subscriptions')).subscription?.endsAt).toBeNull();
