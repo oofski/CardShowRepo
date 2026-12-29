@@ -18,7 +18,7 @@ We ask for no date of birth, no copy of an ID, no place where somebody is, and n
 | --- | --- | --- |
 | News in the app, and the addresses of phones that get news | 90 days (`notifications.keepDays` = 90). For a phone they begin anew each time that somebody opens the app there | `apps/worker/src/news.ts` |
 | What we remember about which cards somebody was told of | The same, once the card is not for sale any more | `apps/worker/src/news.ts` |
-| Emails on the waitlist of the website | 365 days after the first time (`waitlist.keepDays` = 365), or as soon as an admin takes one out. In the backups up to 31 days more | `apps/worker/src/news.ts` |
+| Emails and phone numbers on the waitlist of the website | 365 days after the first time (`waitlist.keepDays` = 365), or as soon as an admin takes one out. In the backups up to 31 days more | `apps/worker/src/news.ts` |
 | Uploads of photos that nobody has finished | 3 hours | `apps/worker/src/photos/process.ts` |
 | Pictures of a card on white, which its seller has asked for to upload them to another store. Each is a copy of the picture that buyers see, on another ground | 3 hours, or until the photo is deleted or its picture is made again. They are in no backup | `apps/worker/src/photos/process.ts`, `backup/backup.sh` |
 | Photos of cards that we could not use | 7 days (`photos.showRejectedMinutes` = 10080) | `apps/worker/src/photos/process.ts` |
@@ -33,9 +33,9 @@ In the tables below, "we" are the people who can open the database. An "admin" u
 
 | What | From whom, and what for | How long | Who sees it | How it goes | Read in |
 | --- | --- | --- | --- | --- | --- |
-| Email address, whether somebody sells, buys or runs shows, a city or show if they typed one, and when: `app.waitlist`. No name, no network address, no browser | Whoever types it on /waitlist. Nobody checks whose address it is. To tell them when the app opens, and to see where people want it | 365 days | We. Admins see four numbers in the app, and can download the whole list as a file. The history has who took it, when, and how many people were in it | By itself. Or somebody asks by mail, and an admin takes them out. A file that was downloaded is outside of all this | `packages/db/src/schema/waitlist.ts`, `apps/api/src/waitlist.ts` |
+| Email address, a phone number of the United States if they typed one, and when: `app.waitlist`. Until 1.0.22 the form also asked whether somebody sells, buys or runs shows, and for a city or show. No name, no network address, no browser | Whoever types it on /waitlist. Nobody checks whose address or number it is. To tell them when the app opens | 365 days | We. Admins see two numbers in the app, how many people and how many of them with a phone number, and can download the whole list as a file. The history has who took it, when, and how many people were in it | By itself. Or somebody asks by mail, and an admin takes them out. A file that was downloaded is outside of all this | `packages/db/src/schema/waitlist.ts`, `apps/api/src/waitlist.ts` |
 
-The software sends no mail to these people. We want to write to them once, when the app opens. The page says "we write to you when it opens" and not that it is only once. It links to the privacy notice as soon as there is one (`apps/web/src/site/WaitlistForm.tsx`, `apps/web/src/site/Waitlist.tsx`).
+The software sends no mail and no text message to these people. We want to write to them once, when the app opens. The page says "18+ only. We only email or text you about the opening, and delete your details after 365 days". Whoever has joined reads how to leave the list. It links to the privacy notice as soon as there is one (`apps/web/src/site/WaitlistForm.tsx`, `apps/web/src/site/Waitlist.tsx`).
 
 ### Signing in
 
@@ -213,6 +213,6 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 9. Who pays when a fake card goes back, and may it go back at all (Q54)? **[payments]**
 10. Do the terms for sellers say that the price of each sale online is public (Q67), and that we can take money back from them (Q53)? **[payments]**
 11. Which rules for marketplaces apply to us, such as the INFORM Consumers Act (Q68), sales tax and the rules for holding money of others (Q12)? **[payments]**
-12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write and for looking where people want the app, and may an address be on the list that nobody has confirmed?
+12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write, and for a text message to those who typed a phone number (the rules for text messages in the United States ask for consent), and may an address or a number be on the list that nobody has confirmed? Is "18+ only" next to the form enough?
 13. Is the tick for the age enough, and what do we do when we learn that somebody is younger?
 14. Two people agree here on a card that one of them only shows in a collection, and pay each other outside the app (Q116). We take no money and no fee, and hold nothing. Is what the app says about that enough, and what else do we owe the two?

@@ -191,23 +191,15 @@ export function End({
   );
 }
 
-/** The last part of every page while the app is coming soon. `href`: the waitlist, with what the reader of this page does. */
-export function EndSoon({
-  appName,
-  href,
-  picture,
-}: {
-  appName: string;
-  href: string;
-  picture: PictureName;
-}) {
+/** The last part of every page while the app is coming soon. */
+export function EndSoon({ appName, picture }: { appName: string; picture: PictureName }) {
   return (
     <End
       title="Be there when it opens."
       text={`Leave your email, and we write to you when ${appName} opens.`}
       picture={picture}
     >
-      <MainLink href={href}>Join the waitlist</MainLink>
+      <MainLink href="/waitlist">Join the waitlist</MainLink>
     </End>
   );
 }

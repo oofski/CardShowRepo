@@ -54,11 +54,12 @@ beforeEach(async () => {
 afterAll(() => api.close());
 
 const NOTHING = { sells: false, buys: false, runsShows: false };
+const PHONE = '+12025550100';
 const join = (body: object, more: InjectOptions = {}, to = api) =>
   to.app.inject({
     method: 'POST',
     url: '/v1/waitlist',
-    payload: { ...NOTHING, ...body },
+    payload: body, // like the form of today. That of before also sent what somebody does
     ...more,
   });
 const statusesOf = (answers: LightMyRequestResponse[]) =>
@@ -93,18 +94,24 @@ describe('who joins the waitlist', () => {
   it('may say nothing else', async () => {
     const email = newEmail();
     expect(outcomeOf(await join({ email }))).toBe(204);
-    expect(await everybody()).toMatchObject([{ email, ...NOTHING, place: null }]);
+    expect(await everybody()).toMatchObject([{ email, phone: null, ...NOTHING, place: null }]);
+  });
+
+  it('may leave a phone number', async () => {
+    const email = newEmail();
+    expect(outcomeOf(await join({ email, phone: PHONE }))).toBe(204);
+    expect(await everybody()).toMatchObject([{ email, phone: PHONE }]);
   });
 
   it('only adds with a second time, so nobody can change what somebody else has said', async () => {
     const email = newEmail();
     await join({ email, buys: true });
     const [first] = await everybody();
-    await join({ email, sells: true, place: 'Dallas, Texas' });
-    await join({ email, place: 'Nowhere' });
+    await join({ email, sells: true, place: 'Dallas, Texas', phone: PHONE });
+    await join({ email, place: 'Nowhere', phone: '+14155550132' });
     const { id, createdAt } = first ?? {};
     const kept = { id, createdAt, sells: true, buys: true, runsShows: false };
-    expect(await everybody()).toMatchObject([{ ...kept, place: 'Dallas, Texas' }]);
+    expect(await everybody()).toMatchObject([{ ...kept, place: 'Dallas, Texas', phone: PHONE }]);
   });
 
   it('is on it once with everything that was said, when 50 requests come at once', async () => {
@@ -122,7 +129,7 @@ describe('who joins the waitlist', () => {
     const [fresh, known, changed] = [
       await join({ email }),
       await join({ email }),
-      await join({ email, sells: true, place: 'Plano' }),
+      await join({ email, sells: true, place: 'Plano', phone: PHONE }),
     ];
     const seen = ({ statusCode, body, headers }: LightMyRequestResponse) => {
       const { date: _, 'x-request-id': __, ...rest } = headers;
@@ -142,6 +149,12 @@ describe('who joins the waitlist', () => {
     ['a name around it', { email: 'Pat <pat@example.com>' }, '/email'],
     ['a formula', { email: '+x@example.com' }, '/email'],
     ['another formula', { email: '-x@example.com' }, '/email'],
+    ['only a phone number', { phone: PHONE }, '/email'],
+    ['an empty phone number', { ...EMAIL, phone: '' }, '/phone'],
+    ['one as it is typed', { ...EMAIL, phone: '(202) 555-0100' }, '/phone'],
+    ['one of another country', { ...EMAIL, phone: '+441632960961' }, '/phone'],
+    ['one that is too short', { ...EMAIL, phone: '+1202555010' }, '/phone'],
+    ['one with a formula behind it', { ...EMAIL, phone: `${PHONE}=1` }, '/phone'],
     ['no yes or no', { ...EMAIL, sells: null }, '/sells'],
     ['a word for yes', { ...EMAIL, buys: 'yes' }, '/buys'],
     ['an empty place', { ...EMAIL, place: ' ' }, '/place'],
@@ -291,13 +304,20 @@ const takeFile = () => ask<{ people: number; csv: string }>('POST', '/file');
 const remove = (email: string) => ask<{ wasThere: boolean }>('POST', '/removal', { email });
 
 describe('what an admin gets', () => {
-  it('is four numbers, and only in the file who they are', async () => {
-    expect(await ask('GET', '')).toEqual({ all: 0, sells: 0, buys: 0, runsShows: 0 });
-    await join({ email: newEmail(), sells: true, place: 'Plano' });
+  const NONE = { sells: 0, buys: 0, runsShows: 0 };
+  it('is only numbers, and only in the file who they are', async () => {
+    expect(await ask('GET', '')).toEqual({ all: 0, withPhone: 0, ...NONE });
+    await join({ email: newEmail(), sells: true, place: 'Plano', phone: PHONE });
     await join({ email: newEmail(), sells: true, buys: true });
     await join({ email: newEmail(), runsShows: true });
     await join({ email: newEmail() });
-    expect(await ask('GET', '')).toEqual({ all: 4, sells: 2, buys: 1, runsShows: 1 });
+    expect(await ask('GET', '')).toEqual({
+      all: 4,
+      withPhone: 1,
+      sells: 2,
+      buys: 1,
+      runsShows: 1,
+    });
   });
 
   /** What a real program reads in the file. */
@@ -306,12 +326,25 @@ describe('what an admin gets', () => {
     expect(errors).toEqual([]);
     return data;
   }
-  const HEAD = ['Email', 'Sells cards', 'Buys cards', 'Runs shows', 'City or show', 'Joined'];
+  const HEAD = [
+    'Email',
+    'Phone',
+    'Sells cards',
+    'Buys cards',
+    'Runs shows',
+    'City or show',
+    'Joined',
+  ];
 
   it('is a file with everybody, and the history says who took it and how many they were', async () => {
     const before = (await historyOf('waitlist.taken')).length;
     expect(read((await takeFile()).csv)).toEqual([HEAD]);
-    await join({ email: 'First@example.com', sells: true, place: 'Dallas, Texas' });
+    await join({
+      email: 'First@example.com',
+      sells: true,
+      place: 'Dallas, Texas',
+      phone: PHONE,
+    });
     await join({ email: 'second@example.com', buys: true, runsShows: true });
     const createdAt = new Date('2026-12-28T23:59:59Z');
     await api.db.update(waitlist).set({ createdAt }).where(eq(waitlist.sells, true));
@@ -323,13 +356,14 @@ describe('what an admin gets', () => {
     expect(rows).toHaveLength(2);
     expect(rows).toContainEqual([
       'first@example.com',
+      '(202) 555-0100', // and not +1, which a spreadsheet reads as a formula
       'yes',
       '',
       '',
       'Dallas, Texas',
       '2026-12-28',
     ]);
-    expect(rows).toContainEqual(['second@example.com', '', 'yes', 'yes', '', today]);
+    expect(rows).toContainEqual(['second@example.com', '', '', 'yes', 'yes', '', today]);
     const history = (await historyOf('waitlist.taken')).slice(before);
     expect(history).toMatchObject([
       { actorId: admin.id, entityId: admin.id, before: null, after: { people: 0 } },
@@ -366,7 +400,7 @@ describe('what an admin gets', () => {
     const answer = await join({ email: 'pat@example.com', place });
     expect(outcomeOf(answer)).toBe(204);
     const [, ...rows] = read((await takeFile()).csv);
-    expect(rows.map((row) => row.slice(0, 5))).toEqual([['pat@example.com', '', '', '', expected]]);
+    expect(rows.map((row) => [row[0], row[5]])).toEqual([['pat@example.com', expected]]);
   });
 
   it('keeps every text in its cell, also one that nobody can send us', () => {

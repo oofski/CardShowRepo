@@ -139,7 +139,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.11.0', // from here on it can only grow, see contract.ts
+        version: '1.12.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {

@@ -21,8 +21,6 @@ const NO_SIGNAL = {
   title: 'No signal in the hall?',
   text: 'Mark a card as sold anyway. Your phone keeps the sale and sends it when you are back online.',
 };
-/** With the tick that the waitlist sets. */
-const WAITLIST = '/waitlist#selling';
 
 export function Sellers({ known }: { known: Known }) {
   const { appName, supportEmail, isOpen, payments, times } = known;
@@ -33,7 +31,7 @@ export function Sellers({ known }: { known: Known }) {
   const start = isOpen ? (
     <MainLink href="/sell">Start selling</MainLink>
   ) : (
-    <MainLink href={WAITLIST}>Join the waitlist</MainLink>
+    <MainLink href="/waitlist">Join the waitlist</MainLink>
   );
   return (
     <Site known={known} here="/for-sellers">
@@ -194,7 +192,7 @@ export function Sellers({ known }: { known: Known }) {
               },
             ]}
           />
-          <EndSoon appName={appName} href={WAITLIST} picture="end-sellers" />
+          <EndSoon appName={appName} picture="end-sellers" />
         </>
       )}
     </Site>

@@ -167,7 +167,7 @@ const COLUMNS: Record<string, string> = {
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
-  waitlist: '| id created_at updated_at email sells buys runs_shows place',
+  waitlist: '| id created_at updated_at email phone sells buys runs_shows place',
   change_requests: '| id created_at updated_at made_by text place state version answer',
 };
 
@@ -480,7 +480,11 @@ describe('what a listing never tells', () => {
       .returning({ id: wantItems.id });
     if (want === undefined) throw new Error('no want');
     await api.db.insert(wantMatches).values({ wantId: want.id, itemId: live });
-    const waiting = { email: 'hidden-waiter@example.com', place: 'Hiddenville' };
+    const waiting = {
+      email: 'hidden-waiter@example.com',
+      phone: '+12025550187',
+      place: 'Hiddenville',
+    };
     await api.db.insert(waitlist).values({ ...waiting, sells: true, buys: true, runsShows: true });
     const wish = { madeBy: owner.id, text: 'hidden wish of the owner', place: 'both' as const };
     await api.db
