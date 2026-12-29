@@ -39,7 +39,7 @@ test('no page of the website begins like a screen, and each public page of the a
 test('each screen has a file, and says nothing private in its title', async () => {
   for (const { load, title } of SCREENS) {
     expect((await load()).default).toBeTypeOf('function');
-    expect(title).toMatch(/^[A-Z][A-Za-z ]+$/);
+    expect(title).toMatch(/^[A-Z][A-Za-z' ]+$/);
   }
 });
 

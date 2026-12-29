@@ -23,7 +23,8 @@ export interface Change {
     | 'card'
     | 'thread'
     | 'subscription'
-    | 'waitlist';
+    | 'waitlist'
+    | 'change';
   entityId: string;
   /** Only the fields that changed. No contact details, addresses or message texts. */
   before?: Record<string, unknown>;

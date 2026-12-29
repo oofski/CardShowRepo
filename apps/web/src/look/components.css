@@ -363,7 +363,8 @@ main {
   border: 1px solid var(--field-line);
 }
 /* On a computer the way through the app is on the left, and the page beside it. */
-.tabs .brand-app {
+.tabs .brand-app,
+.tabs .only-wide {
   display: none;
 }
 @media (min-width: 900px) {
@@ -401,6 +402,12 @@ main {
     flex-direction: column;
     gap: var(--s1);
     margin: 0;
+  }
+  .tabs .only-wide {
+    display: block;
+    margin-top: var(--s2);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
   }
   .tabs a:not(.brand-app) {
     flex-direction: row;

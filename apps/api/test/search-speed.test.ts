@@ -108,6 +108,13 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
     },
   );
 
+  it('adds up the numbers of the owner as fast', async () => {
+    const admin = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+    for (const url of ['/business?days=90&zone=America/Chicago', '/operations']) {
+      expect((await timeOf(`/v1/admin${url}`, admin)).slowest).toBeLessThan(LIMIT_MS);
+    }
+  });
+
   describe('reads no more than it needs', () => {
     let pool: Pool;
     beforeAll(() => {

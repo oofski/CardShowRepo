@@ -24,6 +24,7 @@ import { addHeaders, setHeaders } from './headers.ts';
 import { createGate, createLimiter, type Limiter } from './limits.ts';
 import { DESCRIPTION } from './openapi.ts';
 import { RequestLog } from './request-log.ts';
+import { adminDashboardRoutes } from './routes/admin-dashboard.ts';
 import { adminDisputeRoutes } from './routes/admin-disputes.ts';
 import { adminCardRoutes } from './routes/admin-cards.ts';
 import { adminItemRoutes } from './routes/admin-items.ts';
@@ -135,7 +136,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.3.0', // from here on it can only grow, see contract.ts
+        version: '1.4.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -218,6 +219,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(followRoutes, photos);
   await app.register(noticeRoutes, { pool });
   await app.register(adminRoutes, { pool, jobs, reportError, networkFor });
+  await app.register(adminDashboardRoutes, { pool, healthPool: deps.healthPool ?? pool });
   await app.register(adminReportRoutes, photos);
   await app.register(adminItemRoutes, photos);
   await app.register(adminCardRoutes, { pool, jobs });

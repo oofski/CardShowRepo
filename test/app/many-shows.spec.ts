@@ -60,7 +60,11 @@ test('a seller chooses a show that comes after many others', async ({ people }) 
 test('an admin finds a show that comes after many others', async ({ people }) => {
   const { name } = await comesLater(people);
   const page = await openWithLongList(await people.addAdmin(), '/admin');
-  await expect(page.getByRole('heading', { name: 'Shows' })).toBeVisible();
-  await goDownTo(page, name);
+  // The page has more below them, so only the first ones are there until somebody wants all.
+  await page.getByRole('button', { name: 'All shows' }).click();
+  await expect(async () => {
+    await page.getByRole('link', { name: 'Add a show' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('link', { name })).toBeVisible({ timeout: 500 });
+  }).toPass();
   await check(page);
 });

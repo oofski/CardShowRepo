@@ -179,6 +179,8 @@ export const businessConfigSchema = z.strictObject({
     adminActionsPerHour: z.int().positive(),
     suspensionsPerHour: z.int().positive(),
   }),
+  /** What the owner wants to be different in the app. */
+  changes: z.strictObject({ textLength: z.int().positive() }),
   bids: z.strictObject({
     /** How many open bids one person can have, and how much they promise with all of them together. */
     openPerBuyer: z.int().positive(),
@@ -412,6 +414,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     adminActionsPerHour: 60,
     suspensionsPerHour: 5,
   },
+  changes: { textLength: 2_000 },
   bids: {
     openPerBuyer: 25,
     openCentsPerBuyer: 1_000_000,

@@ -1,143 +1,52 @@
 'use client';
-import { useState } from 'react';
+import './dashboard.css';
 
-import type { Answer } from '../../api/call.ts';
-import { useAnswer, useList } from '../../api/use-answer.ts';
-import { Button } from '../../parts/Button.tsx';
-import { CardRow } from '../../parts/CardRow.tsx';
-import { Field } from '../../parts/Field.tsx';
-import { Form } from '../../parts/Form.tsx';
+import { Chips } from '../../parts/Chips.tsx';
 import { Frame } from '../../parts/Frame.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
-import { More } from '../../parts/More.tsx';
-import { go } from '../../router.tsx';
-import { showDays, timeText } from '../../text/times.ts';
-import { useShows } from '../browse/the-show.ts';
-import { AboutPerson } from './AboutPerson.tsx';
-import { toHandle } from './handle.ts';
+import { replace, useAddress } from '../../router.tsx';
+import { Business } from './Business.tsx';
+import { DAYS, type Days } from './numbers.ts';
+import { Operations } from './Operations.tsx';
+import { Wishes } from './Wishes.tsx';
 
-type Overview = Answer<'GET /v1/admin/overview'>;
+/** The address of this page. What somebody has chosen stands in it, so it is still so when they come back. */
+function addressOf({ days, isLong }: { days: Days; isLong: boolean }): string {
+  const query = new URLSearchParams({ days, ...(isLong && { shows: 'all' }) });
+  return `/admin?${query.toString()}`;
+}
 
-/** What waits for an admin, and the way to everything else. */
-export default function Admin() {
-  const overview = useAnswer('GET /v1/admin/overview', {});
+/** Everything that the owner looks at: the business, the servers and what waits, and what should be different. */
+export default function Dashboard() {
+  const { query } = useAddress();
+  const days = DAYS.find((one) => one === query.get('days')) ?? '30';
+  const isLong = query.get('shows') === 'all';
   return (
-    <Frame title="Admin" back="/account">
-      <div className="narrow stack">
-        <Loaded by={overview}>
-          {({ waiting, typedCards, yourNetwork }) => (
-            <>
-              <ul className="rows">
-                <Waiting title="Reports" href="/admin/reports" what={waiting.reports} />
-                <Waiting
-                  title="Answers to our messages"
-                  href="/admin/answers"
-                  what={waiting.answers}
-                />
-                <Waiting
-                  title="Problems with sales"
-                  href="/admin/disputes"
-                  what={waiting.disputes}
-                />
-                <CardRow item="Cards that nobody has checked" href="/admin/cards">
-                  <span>{typedCards.toLocaleString('en-US')}</span>
-                </CardRow>
-                <CardRow item="Waitlist" href="/admin/waitlist">
-                  <span>Who wants to hear when we open</span>
-                </CardRow>
-              </ul>
-              {waiting.sellers.count > 0 && <ClosedSellers />}
-              <FindPerson />
-              <Shows />
-              <p className="muted">Your network: {yourNetwork}</p>
-            </>
-          )}
-        </Loaded>
+    <Frame title="Dashboard" back="/account">
+      <div className="dash">
+        <section className="stack" aria-labelledby="business">
+          <Chips
+            label="Days for the numbers of the business"
+            isWrapped
+            chips={DAYS.map((one) => ({
+              label: `${one} days`,
+              isOn: one === days,
+              onTap: () => replace(addressOf({ days: one, isLong })),
+            }))}
+          />
+          <div>
+            <h2 id="business">Business</h2>
+            <Business days={days} />
+          </div>
+        </section>
+        <section className="stack" aria-labelledby="operations">
+          <h2 id="operations">Operations</h2>
+          <Operations allShows={isLong ? undefined : addressOf({ days, isLong: true })} />
+        </section>
+        <section className="stack" aria-labelledby="changes">
+          <h2 id="changes">Changes</h2>
+          <Wishes />
+        </section>
       </div>
     </Frame>
-  );
-}
-
-interface WaitingProps {
-  title: string;
-  href: string;
-  what: Overview['waiting']['reports'];
-}
-
-function Waiting({ title, href, what: { count, oldestAt } }: WaitingProps) {
-  const age = oldestAt === null ? '' : `, the oldest since ${timeText(oldestAt)}`;
-  return (
-    <CardRow item={title} href={href}>
-      <span>{count === 0 ? 'Nothing waits' : `${count.toLocaleString('en-US')}${age}`}</span>
-    </CardRow>
-  );
-}
-
-/** Nothing in the app ends this, so somebody has to know of it. */
-function ClosedSellers() {
-  const list = useList('GET /v1/admin/sellers', { query: { show: 'needs_us' } });
-  return (
-    <section className="panel stack tight">
-      <h2>Stripe has closed their account</h2>
-      <p>They cannot be paid, and only we can help. The RUNBOOK says how.</p>
-      <Loaded by={list}>
-        {(pages) =>
-          pages
-            .flatMap(({ sellers }) => sellers)
-            .map((one) => <AboutPerson key={one.handle} person={one} />)
-        }
-      </Loaded>
-      <More list={list} />
-    </section>
-  );
-}
-
-function FindPerson() {
-  const [text, setText] = useState('');
-  const handle = toHandle(text);
-  return (
-    <section className="panel">
-      <Form onSend={() => handle !== '' && go(`/admin/people/${handle}`)}>
-        <Field
-          label="Find a person"
-          hint="By the short name with the @"
-          autoCapitalize="none"
-          value={text}
-          onValue={setText}
-        />
-        <Button kind="second" isSubmit isDisabled={handle === ''}>
-          Find
-        </Button>
-      </Form>
-    </section>
-  );
-}
-
-function Shows() {
-  const { list, shows } = useShows();
-  return (
-    <section className="stack tight">
-      <h2>Shows</h2>
-      <Button kind="second" icon="plus" href="/admin/shows/new">
-        Add a show
-      </Button>
-      <Loaded by={list}>
-        {() =>
-          shows.length > 0 && (
-            <ul className="rows">
-              {shows.map((show) => (
-                <CardRow key={show.id} item={show.name} href={`/shows/${show.id}/manage`}>
-                  <span className="muted">
-                    {show.city}, {show.region} · {showDays(show.days)}
-                  </span>
-                  {show.isCancelled && <span>Cancelled</span>}
-                </CardRow>
-              ))}
-            </ul>
-          )
-        }
-      </Loaded>
-      <More list={list} />
-    </section>
   );
 }

@@ -136,7 +136,7 @@ async function watchAdmins(
       from app.audit_log l
       join app.users admin on admin.id = l.actor_id and admin.is_admin
       where l.created_at > now() - interval '2 hours'
-        and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show', 'waitlist')
+        and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show', 'waitlist', 'change')
           or l.action in ('item.removed', 'item.put_back', 'seller.plan_granted'))
         and l.action not in ('report.read', 'dispute.read')
       group by l.actor_id, l.updated_at, l.xmin::text

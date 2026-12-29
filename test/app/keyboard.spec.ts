@@ -57,7 +57,7 @@ test.describe('with payments', () => {
       '/admin/disputes/{id}': '/admin/disputes',
       '/admin/people/{id}': urlOf('/admin/items/{id}'),
       '/admin/items/{id}': urlOf('/admin/reports/{id}'),
-      '/shows/{id}/manage': '/admin',
+      '/shows/{id}/manage': '/admin?shows=all',
     };
     const phones = new Map<string, Page>();
     for (const [path, list] of Object.entries(lists)) {
