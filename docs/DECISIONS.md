@@ -855,7 +855,7 @@ The founder: sellers can upload any card by taking a picture, graded or not, and
 - When nobody has shown the corners and we are not sure, the whole photo shows, as for a slab.
 - **A graded card needs its grade and no number any more.** Without a number we cannot see that two people sell the same slab, and the buyer cannot look it up. Its page then has no number and no link to the grader. Migration 0015 loosens the check in the database.
 - We keep the photo as it was uploaded for these cards too, with everything around the card on it, so that the corners can be changed later. Only the people of the shop see it. It takes about 1 MB each.
-- **Versions** (the founder, 2026-12-29): one number of three parts for the phone and the computer, 1.0.3 now. The last part goes up with each version that goes online, and the founder says when one of the other two changes. It is in `apps/web/src/version.ts`, at the foot of the website, in the menu on a computer and in “Your account”. “What's new” in the app and `CHANGELOG.md` say what each one brought, and a test keeps them together. The API has its own number, 1.3.0 now, because other rules hold for it (`contract.ts`).
+- **Versions** (the founder, 2026-12-29): one number of three parts for the phone and the computer, 1.0.5 now. The last part goes up with each version that goes online, and the founder says when one of the other two changes. It is in `apps/web/src/version.ts`, at the foot of the website, in the menu on a computer and in “Your account”. “What's new” in the app and `CHANGELOG.md` say what each one brought, and a test keeps them together. The API has its own number, 1.3.0 now, because other rules hold for it (`contract.ts`).
 - On a computer the menu is a bar on the left. Below 900 pixels it stays at the bottom, where a thumb reaches it.
 - **Known limits:** the card has to be named by hand, nothing reads it from the picture. In a wide toploader the finder can take the card in place of its case, and either is right. A round corner is only seen on cards of games.
 
@@ -871,3 +871,14 @@ The founder: a dashboard with all important reporting of the business and of ope
 - The owner can correct or delete what is new. After that it can only be answered, so that nobody works on something that has changed. The texts are in no log and not in `audit_log`.
 - API 1.4.0 has the new routes, all of them only for admins.
 - **Known limits:** today is not over, so the present period is a little short next to the one before. Nobody gets news when a change is live: the owner sees it in the list. The charts are for one look at the whole. Whoever wants the exact numbers opens the table below each of them.
+
+### D55. Buyer and seller (2026-12-29)
+
+The founder: a small color chip next to the logo says whether somebody is a buyer or a seller, and people switch between the two as quickly as at Whatnot.
+
+- **One account does both, as before.** A side changes what the app puts in front: the menu, and the page where it begins. It changes nothing that somebody may do, so the API and the database do not know it. Every address opens on both sides, and no page changes the side by itself.
+- **The chip** says "Buyer" in blue or "Seller" in green, with the word and never with the colour alone. On a computer it is next to the name in the menu. On a phone the app has no logo, so it is next to the bell and the person. "Your account" has it as a line. Two taps change the side, also without a connection.
+- **The menu** (`side.ts`) has five entries on each side. Buyers: Cards, Booths, Watching, Deals, Sell. Sellers: Sell, Inventory, Tables, Deals, Cards. A seller without a shop has Sell, Deals, Booths, Watching, Cards. Strangers have the menu from before, because the web server draws it for everybody.
+- **At first** whoever has a shop is a seller, and everybody else a buyer. The app keeps only a choice that says something else, for this person on this phone, until the sign-out. So whoever opens a shop, or joins the team of one, is a seller from then on.
+- The page "Choose your name" asks what somebody wants to do first. Sellers then begin at "Sell", unless they were on the way to something else. The person at the top of a page only means signing in, so that does not count.
+- **Known limits:** a second phone does not know what was chosen on the first. Whoever is signed in and loads a public page sees the menu of a stranger for a moment, until the app is there. In front of a search field on a small phone the chip takes room, and the example in the field ends with three dots.

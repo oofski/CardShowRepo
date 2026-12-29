@@ -115,6 +115,7 @@ const DRAWINGS = {
       <circle cx="9" cy="17" r="2" />
     </>
   ),
+  sides: <path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" />,
   star: <path d="M12 4l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.6l-5.1 2.8L8 13.8 3.8 9.9l5.7-.7z" />,
   trash: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   turn: <path d="M19 12a7 7 0 1 1-2.5-5.4M19 4v4h-4" />,
