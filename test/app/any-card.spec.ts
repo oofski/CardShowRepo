@@ -158,8 +158,10 @@ test('on a computer the menu is on the left, and the page beside it', async ({ p
   await expect(menu.getByRole('link', { name: `Version ${VERSION}` })).toBeVisible();
   await page.goto('/account');
   await expect(page.getByRole('main').getByText(`version ${VERSION}`)).toBeVisible();
+  // The website says no version to people.
   await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByText(`Version ${VERSION}`)).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toHaveAttribute('data-version', VERSION);
+  await expect(page.getByText(/version/i)).toHaveCount(0);
   // On a phone it stays below.
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto('/cards');

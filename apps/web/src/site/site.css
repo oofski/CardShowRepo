@@ -839,11 +839,6 @@
   font-weight: 600;
   text-decoration: none;
 }
-.foot p {
-  color: var(--ink-2);
-  max-width: 46rem;
-  text-wrap: pretty;
-}
 .foot a:hover,
 .head-links a:hover {
   text-decoration: underline;
