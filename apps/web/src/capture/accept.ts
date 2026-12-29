@@ -46,9 +46,12 @@ export function understand(
   return code.problem === 'grader_required' ? { what, certNumber: text.trim() } : undefined;
 }
 
-/** The same for the code and the barcode of one slab. Only some of them have the zeros in front. */
+/**
+ * The same for the code, the barcode and the number of one slab as cleanCertNumber() gives it. Only some of them have the
+ * zeros in front, and the barcode of SGC has no hyphen.
+ */
 const keyOf = (scanned: Scanned) =>
-  scanned.what === 'box' ? scanned.upc : scanned.certNumber.replace(/^0+/, '');
+  scanned.what === 'box' ? scanned.upc : scanned.certNumber.replace('-', '').replace(/^0+/, '');
 
 /**
  * Decides which reading counts: a link of a grader at once, and a bare number when it was read three times in a row. A

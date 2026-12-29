@@ -214,6 +214,32 @@ test('a bare number needs its grader, each time', async ({ page }) => {
   await expect(linkTo(page, 'BGS')).toHaveAttribute('href', /item_type=BGS&item_id=0012345678$/);
 });
 
+test('a slab of SGC that still lies there does not open again, and the next one does', async ({
+  page,
+}) => {
+  const camera = await openWithCamera(page);
+  await button(page, 'Open the camera').click();
+  // Its barcode has no hyphen, and its number has one.
+  await hold(camera, barcodeInView('1234567890'));
+  await expect(numberOf(page, '1234567890')).toBeVisible();
+  await button(page, 'SGC').click();
+  await expect(numberOf(page, 'SGC 1234567-890')).toBeVisible();
+
+  await button(page, 'Look up another').click();
+  const since = (await camera.read()).length;
+  await button(page, 'Open the camera').click();
+  // As often as it would take to open three times.
+  await expect
+    .poll(async () => {
+      const read = (await camera.read()).slice(since);
+      return read.filter((one) => one.includes('1234567890')).length;
+    })
+    .toBeGreaterThan(9);
+  await expect(page.getByRole('heading')).toHaveText(['Look up a slab']);
+  await hold(camera, barcodeInView('4123456001'));
+  await expect(numberOf(page, '4123456001')).toBeVisible();
+});
+
 test('without the camera: a photo from the phone and typing, and the result is still there later', async ({
   page,
 }) => {
