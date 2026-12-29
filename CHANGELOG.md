@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.4 (2026-12-29)
+
+- The website says first what matters most: your booth stays open before, during and after the show.
+- Two new parts show what happens before, during and after a show, and how buyers ask for a card.
+
 ## 1.0.3 (2026-12-29)
 
 - We have better tools of our own to look after the marketplace.

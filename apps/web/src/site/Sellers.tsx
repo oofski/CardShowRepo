@@ -8,6 +8,7 @@ import {
   MailLink,
   MainLink,
   More,
+  OpenAllTheTime,
   Pair,
   Steps,
   TwoThings,
@@ -39,10 +40,10 @@ export function Sellers({ known }: { known: Known }) {
       <section className="case above">
         <div className="in">
           <div className="words">
-            <h1>Your table, open beyond the show.</h1>
+            <h1>Your booth never closes.</h1>
             <p className="lead">
-              Keep your inventory, deals and sales in one place. Buyers find your cards before the
-              show, at your booth and from home.
+              It stays open before, during and after the show, so your inventory never stalls.
+              Buyers see what you have, and ask for the cards they want.
               {!isOpen && (
                 <>
                   {' '}
@@ -56,6 +57,12 @@ export function Sellers({ known }: { known: Known }) {
         <Picture name="table" isFirst wide="100vw" />
       </section>
 
+      <OpenAllTheTime title="Open before, during and after.">
+        <p className="lead">
+          Between two shows your cards are not packed away. Buyers go on looking, and you hear from
+          them.
+        </p>
+      </OpenAllTheTime>
       <Pair>
         <div className="words">
           <h2>Your inventory, on your phone.</h2>

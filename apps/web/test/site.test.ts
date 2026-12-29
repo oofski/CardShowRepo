@@ -513,10 +513,15 @@ describe('what the website is about', () => {
       expect(headingsIn(html, 1)).toEqual(['The marketplace for card shows.']);
       expect(JSON.stringify(metadata.title)).toContain('The marketplace for card shows');
       const [first] = leadsIn(html);
-      expect(first).toMatch(/^Sellers and buyers (?:get|have) one place for /);
-      // An open website where nobody can pay does not sound as if somebody could.
-      const last = isOpen(state) && state.payments !== true ? 'sales' : 'payments';
-      expect(first).toContain(`inventory, deals, want lists and ${last}.`);
+      // The words of the founder, 2026-12-29.
+      expect(first).toMatch(/^Your booth stays open before, during and after the show, /);
+      expect(first).toContain('ask for the ones they want.');
+      const [, steps = ''] = /<ol class="steps-large">(.*?)<\/ol>/.exec(html) ?? [];
+      expect(headingsIn(steps, 3)).toEqual([
+        'Before the show',
+        'During the show',
+        'After the show',
+      ]);
 
       const [, four = ''] = /<ul class="four">(.*?)<\/ul>/.exec(html) ?? [];
       expect(headingsIn(four, 3)).toEqual(['Inventory', 'Deals', 'Want lists', 'Payments']);
@@ -524,7 +529,8 @@ describe('what the website is about', () => {
 
       expect(headingsIn(html, 2)).toEqual(
         expect.arrayContaining([
-          'Your table, open beyond the show.',
+          'Your booth never closes.',
+          'Buyers ask. You bring it.',
           'Find the card before you walk the floor.',
           'Every booth, every card.',
         ]),
