@@ -10,7 +10,7 @@ Every version that went online, the newest first. The app shows the same list un
 ## 1.0.14 (2026-12-29)
 
 - You can make an offer for a card that somebody shows in their collection. Only the owner sees it, and has two days to answer.
-- When the two of you agree, the card is held for 7 days. You arrange yourselves how to pay and hand it over: the money does not go through the app, and we do not hold it for you.
+- After a yes the card is held for 7 days. You arrange yourselves how to pay and hand it over: the money does not go through the app, and we do not hold it for you.
 - Offers are on for every collection that is shown, also if you showed yours before. You can switch them off for all cards or for one.
 
 ## 1.0.13 (2026-12-29)
