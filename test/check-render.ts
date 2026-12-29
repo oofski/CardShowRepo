@@ -44,6 +44,7 @@ const services = readServices(
     STORAGE_URL: servers.settings.STORAGE_URL,
     SUPABASE_SECRET_KEY: '', // that of the local server
     SUPPORT_EMAIL: 'help@example.com',
+    APP_URL: 'https://cards.example.com', // here it is the one in HERE
     TEST_ACCOUNTS: '12025550101, 12025550102',
   },
   () => randomBytes(32).toString('base64'),

@@ -18,6 +18,7 @@ const TYPED: Asked = {
   STORAGE_URL: 'https://abcd.supabase.co/storage/v1',
   SUPABASE_SECRET_KEY: 'sb_secret_1',
   SUPPORT_EMAIL: 'help@example.com',
+  APP_URL: 'https://cards.example.com',
   TEST_ACCOUNTS: '12025550101, 12025550102',
 };
 const services = readServices(TYPED, () => randomBytes(32).toString('base64'));
@@ -25,7 +26,7 @@ const settingsOf = (name: string) => services.find((service) => service.name ===
 
 describe('render.yaml', () => {
   it('has all settings that each service needs, and they are right', () => {
-    const url = 'https://dealt-cards.onrender.com';
+    const url = 'https://cards.example.com';
     const [api, worker, setUp] = ['api', 'worker', 'set-up'].map((name) =>
       loadConfig(settingsOf(`dealt-cards-${name}`) ?? {}),
     );
@@ -62,7 +63,7 @@ describe('render.yaml', () => {
   // apps/worker/scripts/set-up.ts and docs/RENDER.md tell a person where to correct one.
   it('asks for each value once, at the service that the guide names', () => {
     expect(services.map(({ name, typed }) => [name, typed])).toEqual([
-      ['dealt-cards', ['SUPPORT_EMAIL']],
+      ['dealt-cards', ['APP_URL', 'SUPPORT_EMAIL']],
       [
         'dealt-cards-api',
         ['DATABASE_URL', 'AUTH_URL', 'AUTH_PUBLISHABLE_KEY', 'STORAGE_URL', 'SUPABASE_SECRET_KEY'],
