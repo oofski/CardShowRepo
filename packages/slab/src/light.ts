@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import type { Raster } from './geometry.ts';
-import { findSpots, type Grid, readGrid } from './spots.ts';
+import { BURNT, findSpots, type Grid, readGrid } from './spots.ts';
 
 /**
  * What the light of a photo has done to a card, and what is taken back. All of it is one rule for the value of a pixel,
@@ -13,6 +13,8 @@ export interface Light {
   gain: number;
   /** For red, green and blue: the colour of the lamp, where the picture itself shows what is neutral. */
   balance: readonly [number, number, number];
+  /** How light its lightest places are now, 0 to 1. What is lighter than that is a lamp that shines back. */
+  white: number;
 }
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, v) =>
@@ -63,7 +65,25 @@ export function readLight(plate: Raster, grid: Grid = readGrid(plate)): Light {
     1 +
     (Math.max(1, Math.min(MOST_GAIN, WHITE / Math.max(0.01, white - veil))) - 1) *
       ramp(0.04, 0.16, white);
-  return { veil, gain, balance: lampColour(cells, veil) };
+  return { veil, gain, balance: lampColour(cells, veil), white: Math.max(0, white - veil) * gain };
+}
+
+/**
+ * Whether a photo has nothing light on it, not on the card and not around it. A black card looks the same as a card in
+ * the dark, so readLight() gives such a photo less light back, and the darkest ones none.
+ */
+export function isTooDark(photo: Raster): boolean {
+  const { colour, columns, rows } = readGrid(photo);
+  const light = Array.from({ length: columns * rows }, (_, cell) => {
+    const [r, g, b] = [colour[cell * 3]!, colour[cell * 3 + 1]!, colour[cell * 3 + 2]!];
+    return lightOf(LINEAR[Math.round(r)]!, LINEAR[Math.round(g)]!, LINEAR[Math.round(b)]!);
+  });
+  return (
+    at(
+      light.sort((a, b) => a - b),
+      0.99,
+    ) < 0.12
+  );
 }
 
 const at = (sorted: readonly number[], share: number) =>
@@ -138,21 +158,26 @@ function lampColour(
   return [limit(Math.exp(-red) / even), limit(1 / even), limit(Math.exp(-blue) / even)];
 }
 
-/** What was not full does not become full, also when the colour of a lamp is taken back. */
+/** What was not burnt out does not become so, also when the colour of a lamp is taken back. */
 const shown = (light: number, before: number): number =>
   Math.min(
-    before < 250 ? 254 : 255,
+    before < BURNT ? BURNT - 1 : 255,
     DISPLAY[Math.max(0, Math.min(STEPS, Math.round(light * STEPS)))]!,
   );
 
+/** From this value on everything stays as light as it was. */
+const GLARING = LINEAR[BURNT - 1]!;
+
 /** Gives every pixel its light back, by its value alone. */
-export function evenLight(plate: Raster, { veil, gain, balance }: Light): Raster {
+export function evenLight(plate: Raster, { veil, gain, balance, white }: Light): Raster {
   const { data, width, height, channels } = plate;
   const out = new Uint8Array(data.length);
-  // Up to here light is only given, and from here on less and less, so that nothing becomes white that was not.
-  const knee = 0.88;
+  // Up to a little more than the white of the card light is only given, and from there on less and less. So the glow of a
+  // lamp does not grow, and nothing becomes white that was not.
+  const knee = Math.max(0.66, Math.min(0.88, 1.12 * white));
+  const glaring = (GLARING - veil) * gain;
   const most = (1 - veil) * gain;
-  const steep = (most - knee) / (1 - knee);
+  const steep = (glaring - knee) / (GLARING - knee);
   const [red, green, blue] = balance;
   for (let at = 0; at < data.length; at += 3) {
     const r = LINEAR[data[at]!]!;
@@ -177,8 +202,11 @@ export function evenLight(plate: Raster, { veil, gain, balance }: Light): Raster
     let z = (left + (b - light) * colour) * (1 + (blue - 1) * share) * gain;
     const top = Math.max(x, y, z);
     if (top > knee && steep > 1) {
-      const t = Math.min(1, (top - knee) / (most - knee));
-      const scale = (knee + ((1 - knee) * steep * t) / (1 + (steep - 1) * t)) / top;
+      const t = Math.min(1, (top - knee) / (glaring - knee));
+      const above = Math.max(0, Math.min(1, (top - glaring) / (most - glaring)));
+      const scale =
+        (knee + ((GLARING - knee) * steep * t) / (1 + (steep - 1) * t) + (1 - GLARING) * above) /
+        top;
       x *= scale;
       y *= scale;
       z *= scale;

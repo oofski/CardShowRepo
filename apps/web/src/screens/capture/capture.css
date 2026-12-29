@@ -60,6 +60,10 @@
   margin: 0 auto;
   aspect-ratio: 1 / 1.6;
 }
+/* Here two more things stand below it, and the way back has to be in sight on a small phone. */
+.second-photo .finder-photo {
+  width: min(100%, max(180px, 92svh - 420px) / 1.6);
+}
 .target.slab {
   width: 84%;
   aspect-ratio: 1 / 1.65;
@@ -377,6 +381,8 @@ main:has(> .scan-page) {
   border-radius: var(--r-card);
   overflow: hidden;
   background: #f5f6f8;
+  /* A sheet with little room is scrolled. The picture keeps its form. */
+  flex: none;
 }
 .studio canvas {
   position: absolute;

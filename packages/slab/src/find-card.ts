@@ -432,15 +432,18 @@ function againstOuter(edges: readonly Edge[], sides: readonly Edge[][], width: n
 }
 
 /** All cards that the edges around a first outline can make, the best ones first. */
-function cardsAround(photo: Raster, first: Corners): Choice[] {
+function cardsAround(
+  photo: Raster,
+  first: Corners,
+): { choices: Choice[]; sides: readonly Edge[][] } {
   const [a, b, , d] = first;
   const width = Math.min(
     Math.hypot(b[0] - a[0], b[1] - a[1]),
     Math.hypot(d[0] - a[0], d[1] - a[1]),
   );
   const sides = first.map((point, i) => readSide(photo, point, first[(i + 1) % 4]!, width));
-  if (sides.some((edges) => edges.length === 0)) return [];
-  return combine(photo, sides)
+  if (sides.some((edges) => edges.length === 0)) return { choices: [], sides };
+  const choices = combine(photo, sides)
     .slice(0, MOST_PICKS)
     .map((one) => {
       const { isInside, ground } = againstOuter(one.edges, sides, width);
@@ -453,6 +456,29 @@ function cardsAround(photo: Raster, first: Corners): Choice[] {
       return { ...one, corner, score: one.score + 2 * corner };
     })
     .sort((x, y) => y.score - x.score);
+  return { choices, sides };
+}
+
+/**
+ * Whether these edges can be those of a sleeve or a toploader. A card whose border has the colour of the table looks the
+ * same: only its form is a little longer, and there is no second line close inside of it.
+ */
+function couldBeCase(
+  { edges }: Choice,
+  sides: readonly Edge[][],
+  { aspect, unsure }: ReturnType<typeof cardShape>,
+  wide: number,
+): boolean {
+  if (edges.some(({ isClear }) => isClear)) return true;
+  const alike = edges.filter(({ same }) => same > 0.85).length;
+  const isDouble = edges.map(({ depth: own }, i) =>
+    sides[i]!.some(
+      ({ depth, seen, same }) =>
+        depth > own + SAME * wide && depth < own + 0.07 * wide && seen > 0.7 && same > 0.75,
+    ),
+  );
+  if (alike === 4 && isDouble.filter(Boolean).length > 1) return true;
+  return alike > 2 && farFromCard(aspect) > 0.004 + unsure;
 }
 
 const areaOf = ([a, b, c, d]: Corners): number =>
@@ -493,13 +519,14 @@ export function findCard(photo: Raster, small: Raster): FoundSlab | undefined {
   const [kx, ky] = [photo.width / small.width, photo.height / small.height];
   let best: Choice | undefined;
   let rivals: Choice[] = [];
+  let around: readonly Edge[][] = [];
   for (const first of firstOutlines(small)) {
     const large = first.map(([x, y]) => [(x + 0.5) * kx, (y + 0.5) * ky]) as unknown as Corners;
-    const choices = cardsAround(photo, large);
+    const { choices, sides } = cardsAround(photo, large);
     const [one] = choices;
     // The print of a card has rectangles, too, so one further inside has to be much better.
     if (one === undefined || (best !== undefined && one.score < best.score + 0.9)) continue;
-    [best, rivals] = [one, choices];
+    [best, rivals, around] = [one, choices, sides];
   }
   if (best === undefined) return undefined;
   const { corners, score } = best;
@@ -509,7 +536,8 @@ export function findCard(photo: Raster, small: Raster): FoundSlab | undefined {
   const say = (isTrue: boolean, doubt: string) => {
     if (isTrue) doubts.push(doubt);
   };
-  const { aspect, skew, unsure } = cardShape(corners, photo);
+  const shape = cardShape(corners, photo);
+  const { aspect, skew, unsure } = shape;
   const rim = 0.004 * Math.max(photo.width, photo.height);
   say(
     corners.some(([x, y]) => x < rim || y < rim || x > photo.width - rim || y > photo.height - rim),
@@ -519,6 +547,7 @@ export function findCard(photo: Raster, small: Raster): FoundSlab | undefined {
   // The frame of a border that has the colour of the table is as well seen as a card.
   say(farFromCard(aspect) > (best.isInside ? 0.015 : 0.022) + unsure, 'not the shape of a card');
   say(skew > 0.02, 'not a rectangle');
+  say(couldBeCase(best, around, shape, wide), 'it could be a sleeve or a toploader');
   say(best.corner < 0.45, 'the corners are not visible');
   say(rival !== undefined && rival.score > score - CLEARLY, 'two outlines could be the card');
   say(wide < SMALL_CARD, 'too small in the photo');

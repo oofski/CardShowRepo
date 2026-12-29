@@ -874,10 +874,12 @@ The founder: a dashboard with all important reporting of the business and of ope
 
 The founder, after photographing a real card in a sleeve and a toploader, in the hand and with the light of the phone on: "I think the rendering of the card is not perfect." A lamp covered the number, a strip of plastic and desk was in the picture, and black was grey.
 
-- **The light is made even** (`light.ts`), for cards and slabs. Three things are taken back, each with a limit: the grey veil that plastic or a flash lays over all of it (the same amount for all colours, 6% at most), too little light (1.45 times at most, and nothing becomes burnt out that was not), and the colour of the lamp (8% at most, and only when the light and the dark greys of the card say the same).
+- **The light is made even** (`light.ts`), for cards and slabs. Three things are taken back, each with a limit: the grey veil that plastic or a flash lays over all of it (the same amount for all colours, 6% at most), too little light (1.45 times at most), and the colour of the lamp (8% at most, and only when the light and the dark greys of the card say the same).
+- Up to the white of the card light is given evenly, and beyond it less and less. So the place that a lamp has burnt out does not grow, and what was not burnt out does not become so. A test counts it.
 - **It is one rule for the value of a pixel, wherever it is on the card.** So no scratch, dent, print line, crooked border or worn corner can go. A test draws scratches on five grounds and measures that they are seen as well as before.
 - **The card itself is cut out, and not its sleeve or toploader** (`find-card.ts`). An outline further inside only counts when all four sides are well seen, it has the shape of a card, and the ground goes on behind the band around it, because plastic is clear. In doubt the outer one stays: the border of a card is never to be cut away. A card without a case is cut a hair (0.1 mm) inside of its edge.
-- **A light that covers a part of the card** is found on the phone. The app says where it is, and offers a second photo of the same side. Both are lined up by the print, and only the covered places with their halo are filled with what the second photo shows there (`fill.ts`). **No pixel is made up: each one comes from one of the two photos of this card.** When the second photo shows another card, does not fit, or has light on the same place, the app says so and keeps the first one. Nobody has to do it. All of it happens on the phone, and one photo goes out as before.
+- **A light that covers a part of the card** is found on the phone. The app says where it is, and offers a second photo of the same side. Both are lined up by the print, and only the covered places with their halo are filled with what the second photo shows there (`fill.ts`). **No pixel is made up: each one comes from one of the two photos of this card.** Nobody has to do it, and whoever leaves the second photo, also with the X or the back button, still has the first one. All of it happens on the phone, and one photo goes out as before.
+- **The second photo is refused, and the first one stays,** when it shows another card, when it does not fit, when its print is much softer (`blurred`), when all of one colour has become another one, as on another version of the card with a gold border instead of a pink one (`other_colours`), and when light or a finger is over the same place (`same_place`). A lamp counts there from 205 of 255 on, also when it burns nothing out. Below that its light only makes the card paler: then the place is filled, and the app says that some light is still there. It says “The light is gone” only when the finished picture shows none.
 - While a photo of a card is taken, the light of the phone is off.
 - **The phone shows the same picture as the server makes**, from the same code (`stage.ts`): light, edge, place and shadow. A browser test compares the two.
 - **The stage** is one light grey without steps, with a softer shadow, and a card is as wide on it as a slab. Pictures that are there already stay as they are. "Set the corners" makes one again with all of this.
@@ -894,14 +896,33 @@ How often all four corners were within 0.6 mm, on 416 drawn photos (96 of them w
 
 Where it is not right, nearly always a little of the shadow or of the sleeve is left. A border was cut 19 times before and 7 times now. Of these 7 the engine was sure of none, and on the phone the seller sees every picture first. Both photos of the founder are right to 0.3 mm.
 
+**When it could be a sleeve or a toploader, the engine is not sure** (`couldBeCase`): the ground goes on behind the outline, or both sides of it look the same and there is a second line close inside, or its form is not quite that of a card. The server then shows the whole photo and asks for the corners. On 672 drawn photos, 120 of them new ones with hard borders, 505 were right and sure, as before (506). Sure and wrong were 61, and are 16 now. In each of these a strip of plastic or shadow was left, and nothing of a card was cut.
+
 The limits were set with these same photos. On 136 new drawn ones, which were only measured, it was 15 before and 118 now, and no border was cut (2 before).
+
+What came of a second photo, on 13 cards (9 of them real print). The lights, the blur and all else were put on by our own code:
+
+| The second photo | Before | Now |
+| --- | --- | --- |
+| is good, also warm, dark or with stronger colours: filled | 180 of 187 | 186 of 187 |
+| is good, and the rainbow of the foil has moved: filled | 24 of 24 | 24 of 24 |
+| shows another card: refused | 19 of 19 | 19 of 19 |
+| shows another version of the card: refused | 1 of 37 | 37 of 37 |
+| is blurred by 3 pixels and more: refused | 33 of 78 | 78 of 78 |
+| has a lamp at the same place, from 200 to 255: refused, or light is said to be left | 26 of 104 | 102 of 104 |
+| has a pale sheen there: the same | 2 of 59 | 58 of 59 |
+| has a finger there: refused | 0 of 13 | 13 of 13 |
 
 **Known limits:**
 
+- **A border with the colour of the ground, in a case:** a white one in a sleeve on a white table was right in 0 of 12 photos, a black one in a sleeve on a black table in 0 of 12, a black one in a toploader on a dark desk in 2 of 12, and in a sleeve and a toploader in the hand in 2 of 12. The numbers above do not hold for them. Except for one white one in the hand the engine was sure of none that was wrong. On the phone the seller sees the strip and sets the corners.
 - On a plain table a sleeve often stays in the picture, because its shape is nearly that of the card and nothing shows through it. In the hand and on a full desk it goes.
 - When the border of a card has exactly the colour of the table and no shadow, only the frame of the print can be seen. Then it can propose the frame, and somebody has to set the corners.
 - A light that only makes the card paler is not found, and its haze stays. A second photo helps with places that are burnt out.
-- On a foil card the filled place has the rainbow of the second photo.
-- The second photo takes the phone about 0.7 seconds to work in, and on a slow one it can be 3. It was only tried with lights that we put on photos ourselves, not yet with two real photos of one card.
-- A photo that is much too dark stays a little dark, and old yellow paper stays yellow: nothing tells it from a warm lamp for sure.
+- On a foil card the filled place has the rainbow of the second photo. When nearly all of a foil has another colour on it, the second photo is refused like another version of the card.
+- A finger that covers the burnt place and nothing around it cannot be told from print, nor can a weak light over white print. Two versions that differ only a little in colour are taken for the same card.
+- **The second photo takes time:** 1.5 to 2 seconds in a browser on our computer, from the choice of the file to the answer, and about 5 when that browser gets only a quarter of the time, as on a slow phone. We wanted 2. A good first photo takes about 4 there. The page says that it is looking, and its buttons are off. Measure it on a real older phone, and when it is as slow there, look for the card and compare the two photos at a smaller size.
+- It was only tried with lights that we put on photos ourselves, not yet with two real photos of one card, nor on a real phone.
+- **The darker a photo, the less light it gets back**, because a black card looks the same: at half the light nearly all of it, at 0.4 about half, and at 0.28 nothing. Such a picture stays nearly black. When nothing on the whole photo is light, the app says “The photo is dark. More light helps.” The server has no such warning.
+- Old yellow paper stays yellow: nothing tells it from a warm lamp for sure.
 - The numbers come from two photos of one real card. Look at the limits again when there are more.

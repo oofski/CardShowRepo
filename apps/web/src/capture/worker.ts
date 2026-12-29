@@ -5,6 +5,7 @@ import {
   findOutline,
   findSlab,
   findSpots,
+  isTooDark,
   measure,
   measureGlare,
   present,
@@ -38,6 +39,8 @@ export interface Checked {
   isSure: boolean;
   /** Reasons to take the photo again. */
   warnings: PhotoWarning[];
+  /** There is nothing light on it, so the finished picture stays dark. Only for a card without a case. */
+  isDark?: boolean;
   /** Undefined when nothing could read them. */
   codes: Code[] | undefined;
 }
@@ -181,12 +184,14 @@ function sharpnessOf({ data, width }: Raster): number {
 
 /** A card without a case has no code to read and no label to measure. */
 function checkCard(picture: ImageBitmap): Checked {
-  const found = findSlab(withoutAlpha(draw(picture, picture.width)), smallOf(picture), 'card');
+  const small = smallOf(picture);
+  const found = findSlab(withoutAlpha(draw(picture, picture.width)), small, 'card');
   const isSmall = found !== undefined && cardWidth(found.corners) < SMALL_CARD;
   return {
     corners: found?.corners,
     isSure: found?.isSure ?? false,
     warnings: isSmall ? ['too_small'] : [],
+    isDark: isTooDark(small),
     codes: undefined,
   };
 }

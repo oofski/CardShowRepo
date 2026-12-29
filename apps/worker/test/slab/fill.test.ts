@@ -1,8 +1,9 @@
 import type { Corners } from '@app/domain';
 import { fillSpots, findSpots, type Raster, readGrid, straighten } from '@app/slab';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { type Card, photographScene, type Scene, shine } from './scenes.ts';
+import { type Card, cover, type Cover, photographScene, type Scene, shine } from './scenes.ts';
 
 interface Shot {
   photo: Raster;
@@ -106,6 +107,119 @@ describe('a second photo of the same card', () => {
     expect(fillSpots(covered.photo, covered.corners, ...both(lit(other, 0.47, 0.42)))).toEqual({
       problem: 'same_place',
     });
+  });
+
+  it('is refused when only the frame and the name are the same, and the picture is a dark one', async () => {
+    const card: Card = { look: 'dark', border: 0xf1f0ea };
+    for (const [seed, another] of [
+      [9, 8],
+      [7, 12],
+      [15, 16],
+    ] as const) {
+      const mine = await photographScene({ ground: 'wood', card, seed, forward: 4, light: 0.85 });
+      const { other } = await twice(card, { seed: another });
+      const covered = lit(mine, 0.5, 0.35);
+      const filled = fillSpots(covered.photo, covered.corners, ...both(other));
+      expect('problem' in filled, `${seed} and ${another}`).toBe(true);
+    }
+  });
+
+  it('is refused when it is another version of the card, whose border has another colour', async () => {
+    const { first } = await twice({ border: 0xd6408c });
+    // The light is over the border, too, so a piece of another colour would be in it.
+    for (const covered of [lit(first, 0.45, 0.4), lit(first, 0.04, 0.5)]) {
+      for (const border of [0xd8b03a, 0x2f9a54]) {
+        const { other } = await twice({ border });
+        const filled = fillSpots(covered.photo, covered.corners, ...both(other));
+        expect(filled).toEqual({ problem: 'other_colours' });
+      }
+    }
+  });
+
+  it('can be made under another lamp, much darker, next to a window, or with stronger colours', async () => {
+    const { first, other } = await twice({ border: 0xd6408c });
+    const covered = lit(first, 0.45, 0.4);
+    const changed = (change: (rgb: readonly number[], across: number) => number[]): Shot => {
+      const data = new Uint8Array(other.photo.data.length);
+      for (let at = 0; at < data.length; at += 3) {
+        const across = ((at / 3) % other.photo.width) / other.photo.width;
+        const colours = change([...other.photo.data.subarray(at, at + 3)], across);
+        data.set(
+          colours.map((v) => Math.max(0, Math.min(255, v))),
+          at,
+        );
+      }
+      return { photo: { ...other.photo, data }, corners: other.corners };
+    };
+    const seconds = [
+      changed(([r = 0, g = 0, b = 0]) => [r, 0.93 * g, 0.8 * b]),
+      changed((colour) => colour.map((v) => 0.55 * v)),
+      changed((colour, across) => colour.map((v) => (0.75 + 0.5 * across) * v)),
+      changed((colour) => {
+        const grey = colour.reduce((sum, v) => sum + v / 3, 0);
+        return colour.map((v) => grey + 1.15 * (v - grey));
+      }),
+    ];
+    for (const second of seconds) {
+      const filled = fillSpots(covered.photo, covered.corners, ...both(second));
+      if ('problem' in filled) throw new Error(filled.problem);
+      expect(filled.left).toEqual([]);
+      expect(compare(filled.photo, first, covered)).toBeLessThan(30);
+    }
+  });
+
+  it('is refused when it is blurred, and not for a little softness', async () => {
+    const { first, other } = await twice({ border: 0xf1f0ea });
+    const covered = lit(first, 0.45, 0.4);
+    const { data, ...raw } = other.photo;
+    const blurred = async (sigma: number) => {
+      const soft = await sharp(data, { raw }).blur(sigma).raw().toBuffer();
+      const photo = { ...raw, data: new Uint8Array(soft) };
+      return fillSpots(covered.photo, covered.corners, photo, other.corners);
+    };
+    expect(await blurred(1)).toMatchObject({ left: [] });
+    expect(await blurred(3)).toEqual({ problem: 'blurred' });
+    expect(await blurred(5)).toEqual({ problem: 'blurred' });
+    // A hand that moves blurs one direction only.
+    const moved = new Uint8Array(data.length);
+    for (let at = 0; at < data.length; at += 1) {
+      let sum = 0;
+      for (let k = 0; k < 14; k += 1) sum += data[Math.max(at % 3, at - 3 * k)] ?? 0;
+      moved[at] = sum / 14;
+    }
+    expect(
+      fillSpots(covered.photo, covered.corners, { ...raw, data: moved }, other.corners),
+    ).toEqual({ problem: 'blurred' });
+  });
+
+  it('is refused when something else is over the same place: a weaker lamp or a finger', async () => {
+    const cards: Card[] = [{ border: 0xf1f0ea }, { look: 'dark' }];
+    for (const card of cards) {
+      const { first, other } = await twice(card);
+      const covered = lit(first, 0.45, 0.4);
+      const over: Cover[] = [
+        { size: 70, colour: 0xf8f8f4 },
+        { size: 70, colour: 0xf4f4f0 },
+        { size: 70, colour: 0xeeeeea },
+        { size: 70, colour: 0xe1e1dc },
+        { size: 120, colour: 0xd89a86, isHard: true },
+      ];
+      for (const what of over) {
+        const photo = cover(other.photo, other.corners, [0.47, 0.41], what);
+        const filled = fillSpots(covered.photo, covered.corners, photo, other.corners);
+        expect(filled, `${what.colour}`).toEqual({ problem: 'same_place' });
+      }
+    }
+  });
+
+  it('says that light is left when the second photo has a pale sheen there', async () => {
+    const { first, other } = await twice({ look: 'dark' });
+    const covered = lit(first, 0.45, 0.4);
+    const sheen: Cover = { size: 60, colour: 0xffffff, much: 0.65 };
+    const photo = cover(other.photo, other.corners, [0.45, 0.4], sheen);
+    const filled = fillSpots(covered.photo, covered.corners, photo, other.corners);
+    if ('problem' in filled) throw new Error(filled.problem);
+    expect(filled.left).toHaveLength(1);
   });
 
   it('fixes one light, and says that the other one is still there', async () => {

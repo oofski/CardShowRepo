@@ -1,4 +1,12 @@
-import { evenLight, findSpots, readGrid, readLight, type Raster } from '@app/slab';
+import {
+  evenLight,
+  findSpots,
+  isBurnt,
+  isTooDark,
+  readGrid,
+  readLight,
+  type Raster,
+} from '@app/slab';
 import { describe, expect, it } from 'vitest';
 
 import { addGrain, draw, plain, print, type Shape } from './draw.ts';
@@ -64,6 +72,22 @@ const spread = (colour: readonly number[]) => Math.max(...colour) - Math.min(...
 /** The angle of a colour, in degrees. */
 function hueOf([r = 0, g = 0, b = 0]: readonly number[]): number {
   return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI;
+}
+
+/** A lamp that shines back: burnt out in the middle, with a glow around it. */
+function shineOn(plate: Raster, atX: number, atY: number, size: number): Raster {
+  for (let y = 0; y < plate.height; y += 1) {
+    for (let x = 0; x < plate.width; x += 1) {
+      const away = Math.hypot(x - atX, y - atY) / size;
+      const glow = away < 1 ? 255 : 230 * Math.exp(-(away - 1) * 2.2);
+      if (glow < 2) continue;
+      for (const c of [0, 1, 2]) {
+        const at = (y * plate.width + x) * 3 + c;
+        plate.data[at] = Math.min(255, (plate.data[at] ?? 0) + glow);
+      }
+    }
+  }
+  return plate;
 }
 
 describe('the light of a card', () => {
@@ -137,6 +161,30 @@ describe('the light of a card', () => {
     expect(Math.max(...data.subarray(0, 250 * 3))).toBeLessThan(255);
   });
 
+  it('does not let a lamp grow: neither what is burnt out nor what looks white', () => {
+    const count = ({ data }: Raster, isIt: (r: number, g: number, b: number) => boolean) => {
+      let sum = 0;
+      for (let at = 0; at < data.length; at += 3) {
+        if (isIt(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0)) sum += 1;
+      }
+      return sum;
+    };
+    const isWhite = (r: number, g: number, b: number) => Math.min(r, g, b) >= 245;
+    for (const how of [
+      { veil: 0.045, light: 0.5 },
+      { light: 0.6, lamp: [1, 0.97, 0.9] },
+      { veil: 0.02, light: 0.8 },
+    ]) {
+      const plate = shineOn(photographed(usual(), how), 400, 700, 90);
+      const light = readLight(plate);
+      expect(light.gain).toBeGreaterThan(1.05);
+      const after = evenLight(plate, light);
+      expect(count(plate, isBurnt)).toBeGreaterThan(20_000);
+      expect(count(after, isBurnt)).toBeLessThanOrEqual(count(plate, isBurnt));
+      expect(count(after, isWhite)).toBeLessThan(1.06 * count(plate, isWhite));
+    }
+  });
+
   it('is the same for the same value, wherever it is on the card', () => {
     const plate = photographed(usual(), { veil: 0.04, light: 0.7 });
     const after = even(plate);
@@ -202,27 +250,41 @@ describe('the light of a card', () => {
   });
 });
 
-describe('a light that covers a part of the card', () => {
-  /** A lamp: burnt out in the middle, with a glow around it. */
-  const lamp = (plate: Raster, atX: number, atY: number, size: number) => {
+describe('a photo that is too dark', () => {
+  /** A card that lies on a table of this colour. */
+  const onTable = (plate: Raster, colour: number): Raster => {
+    const photo = plain(PLATE.width + 200, PLATE.height + 200, colour);
     for (let y = 0; y < plate.height; y += 1) {
-      for (let x = 0; x < plate.width; x += 1) {
-        const away = Math.hypot(x - atX, y - atY) / size;
-        const glow = away < 1 ? 255 : 230 * Math.exp(-(away - 1) * 2.2);
-        if (glow < 2) continue;
-        for (const c of [0, 1, 2]) {
-          const at = (y * plate.width + x) * 3 + c;
-          plate.data[at] = Math.min(255, (plate.data[at] ?? 0) + glow);
-        }
-      }
+      const row = plate.data.subarray(y * plate.width * 3, (y + 1) * plate.width * 3);
+      photo.data.set(row, ((y + 100) * photo.width + 100) * 3);
     }
-    return plate;
+    return photo;
   };
 
+  it('is one without anything light on it, and not one of a black card', () => {
+    const wood = 0x96_69_44;
+    const dark = (plate: Raster) => photographed(plate, { light: 0.08 });
+    expect(isTooDark(dark(onTable(usual(), wood)))).toBe(true);
+    expect(isTooDark(onTable(usual(), wood))).toBe(false);
+    expect(isTooDark(photographed(onTable(usual(), wood), { light: 0.4 }))).toBe(false);
+    expect(isTooDark(onTable(card(0x1a1a1c), wood))).toBe(false);
+  });
+
+  it('gets less light back the darker it is, because a black card looks the same', () => {
+    const gains = [0.3, 0.1, 0.05, 0.03].map(
+      (light) => readLight(photographed(usual(), { light })).gain,
+    );
+    expect(gains[0]).toBeGreaterThan(1.4);
+    expect(gains).toEqual([...gains].sort((a, b) => b - a));
+    expect(gains[3]).toBeLessThan(1.05);
+  });
+});
+
+describe('a light that covers a part of the card', () => {
   it('is found with its place, on a card of colours and on a white one', () => {
     for (const plate of [usual(), card(0xe6e4de), card(BLACK)]) {
       expect(findSpots(readGrid(plate))).toEqual([]);
-      const spots = findSpots(readGrid(lamp(lamp(plate, 560, 800, 70), 200, 1_250, 35)));
+      const spots = findSpots(readGrid(shineOn(shineOn(plate, 560, 800, 70), 200, 1_250, 35)));
       expect(spots).toHaveLength(2);
       expect(spots[0]?.x).toBeCloseTo(0.5, 1);
       expect(spots[0]?.y).toBeCloseTo(0.51, 1);
@@ -244,7 +306,7 @@ describe('a light that covers a part of the card', () => {
   it('does not decide about the rest of the card', () => {
     const hazy = photographed(usual(), { veil: 0.05, light: 0.6 });
     const without = readLight(hazy);
-    const withLamp = readLight(lamp({ ...hazy, data: hazy.data.slice() }, 560, 1_200, 60));
+    const withLamp = readLight(shineOn({ ...hazy, data: hazy.data.slice() }, 560, 1_200, 60));
     expect(withLamp.gain).toBeCloseTo(without.gain, 1);
     expect(withLamp.veil).toBeCloseTo(without.veil, 2);
   });
