@@ -30,6 +30,27 @@ test('whoever adds a phone number is not sent back to their email', () => {
   expect(textOf('otp_expired', true)).toBe(textOf('otp_expired'));
 });
 
+test('a test version that sends nothing never speaks of an email or of a message on its way', () => {
+  const NOT_ONE_OF_THEM = 'This is not a test number, or its time is over. Nothing was sent.';
+  const said = [
+    [
+      'otp_expired',
+      'This code does not fit the number, or you waited too long. Type it again, or tap “Use another number”.',
+    ],
+    ['over_sms_send_rate_limit', 'Somebody used this number a moment ago. Try again in a minute.'],
+    ['too_soon', 'You used this number a moment ago. Type its code, or try again in a minute.'],
+    ['sms_send_failed', NOT_ONE_OF_THEM],
+    ['phone_provider_disabled', 'Nobody can sign in with a phone number here yet.'],
+  ] as const;
+  for (const [code, text] of said) {
+    for (const isAdding of [false, true]) expect(authText({ code }, isAdding, false)).toBe(text);
+  }
+  // The rest is the same.
+  for (const code of ['over_request_rate_limit', 'phone_exists', 'offline', 'unexpected_failure']) {
+    expect(authText({ code }, false, false)).toBe(textOf(code));
+  }
+});
+
 test('a code that we do not know says nothing in the words of a developer', () => {
   expect(textOf('unexpected_failure')).toBe('That did not work. Try again.');
   expect(textOf('toString')).toBe('That did not work. Try again.');

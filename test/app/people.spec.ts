@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 import { loadConfig } from '@app/config';
+import { makeTestAccounts } from '@app/providers';
 import type { Page, Route } from '@playwright/test';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
@@ -1331,3 +1332,86 @@ withHost('the terms are named as soon as they hold', async ({ host, page }) => {
   await expect(page.locator('p', { has: terms })).toHaveText('Please read our terms.');
   await check(page);
 });
+
+withHost(
+  'a test version that sends nothing asks for a test number at once, and never for an email address',
+  async ({ host, stranger: page, phoneNumber, world }) => {
+    await host.deploy({ settings: { MAIL_CODES: 'off', WEBSITE: 'open' } });
+    // They had asked for a mail before, and it never came.
+    await page.goto('/health');
+    await page.evaluate(
+      (step) => localStorage.setItem('signin', JSON.stringify({ ...step, savedAt: Date.now() })),
+      { next: '/cards', to: { email: 'sam@example.com' }, sentAt: Date.now() - 61_000 },
+    );
+    await page.goto('/');
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
+    const field = page.getByLabel('Phone number');
+    await expect(field).toHaveValue('');
+    await expect(page.locator('main')).toContainText(
+      'This is a test version. Sign in with a test number and its code. No message is sent.',
+    );
+    await expect(page.locator('main')).not.toContainText(/email|we send/i);
+    await expect(page.getByRole('button', { name: /email|send/i })).toHaveCount(0);
+    await check(page);
+    await takePicture(page, 'sign-in-without-mails');
+
+    await page.route(
+      `${world.authUrl}/otp`,
+      (route) => route.fulfill(refusal(422, 'sms_send_failed')),
+      { times: 1 },
+    );
+    await field.fill('202 555 0109');
+    await goOn(page).click();
+    await expect(problem(page)).toHaveText(
+      'This is not a test number, or its time is over. Nothing was sent.',
+    );
+    await field.fill(phoneNumber.replace('+1', ''));
+    await goOn(page).click();
+    await expect(codeField(page)).toBeFocused(SEVERAL);
+    await expect(page.locator('main')).toContainText(
+      `Type the code of the phone number that ends in ${phoneNumber.slice(-4)}.`,
+    );
+    await expect(page.getByRole('button', { name: /send/i })).toHaveCount(0); // it would be the same code
+    await typeCode(page, '000000');
+    await expect(codeField(page)).toHaveAccessibleDescription(
+      'This code does not fit the number, or you waited too long. Type it again, or tap “Use another number”.',
+    );
+    await check(page);
+    await typeCode(page, '123456');
+    await chooseName(page);
+    await expect(heading(page)).toHaveText('All cards');
+
+    // Nobody has made an account with an address for this number, and here it cannot get one.
+    await page.goto('/account');
+    const note = page.locator('.note.warn');
+    await expect(note).toContainText(
+      'This account has no confirmed email address, so it cannot make offers, write messages or sell.',
+    );
+    await note.getByRole('button', { name: 'What to do' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.locator('p')).toHaveText([
+      /This test version sends no mails, so you cannot confirm one here\.$/,
+      /^Sign out and in again, because it can have one by now\./,
+    ]);
+    await expect(sheet.getByRole('textbox')).toHaveCount(0);
+    await expect(sheet.getByRole('link', { name: 'help@example.com' })).toBeVisible();
+    await check(page);
+    await takePicture(page, 'no-address-without-mails');
+
+    // The founder clicks the button of the set-up, and from the next sign-in on nothing is missing.
+    const { storage } = loadConfig({ APP_ENV: 'local', DATABASE_URL: 'postgres://nobody' }); // public
+    const options = { authUrl: world.authUrl, secretKey: storage.secretKey };
+    expect(await makeTestAccounts([phoneNumber.replace('+', '')], options)).toEqual({
+      made: 0,
+      repaired: 1,
+    });
+    await sheet.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('link', { name: 'Sign in, or your account' }).click(SEVERAL);
+    await field.fill(phoneNumber);
+    await goOn(page).click();
+    await typeCode(page, '123456');
+    await expect(heading(page)).toHaveText('Your account');
+    await expect(page.getByRole('link', { name: 'My name' })).toBeVisible();
+    await expect(note).toHaveCount(0);
+  },
+);

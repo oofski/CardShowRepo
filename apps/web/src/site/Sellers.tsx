@@ -24,7 +24,7 @@ const NO_SIGNAL = {
 const WAITLIST = '/waitlist#selling';
 
 export function Sellers({ known }: { known: Known }) {
-  const { appName, supportEmail, isOpen, payments, times } = known;
+  const { appName, supportEmail, isOpen, hasMailCodes, payments, times } = known;
   const plans = plansOf(known.plans);
   const isSoldOnline = isOpen && payments === true;
   // Without payments nobody can have a paid plan, so an open website says nothing of them.
@@ -161,7 +161,10 @@ export function Sellers({ known }: { known: Known }) {
           />
           <GoodToKnow>
             <li>
-              You sign up, confirm your email address and a US phone number, and tap “Open my shop”.
+              {hasMailCodes
+                ? 'You sign up, confirm your email address and a US phone number,'
+                : 'You sign in with a test number,'}{' '}
+              and tap “Open my shop”.
             </li>
             <li>
               Your show is not in the list? Write to <MailLink address={supportEmail} />.

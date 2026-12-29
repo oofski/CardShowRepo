@@ -20,6 +20,8 @@ export interface AppSettings {
   /** The days from which our texts hold, the oldest first (src/legal.ts). Empty until a lawyer has written one. */
   terms: string[];
   privacy: string[];
+  /** false: a test version that sends nothing. People sign in with test numbers, and the code of each is always the same. */
+  hasMailCodes: boolean;
   /** Sets off the check against bots at the sign-in (Q77). */
   turnstileKey: string | undefined;
   stripeKey: string | undefined;
@@ -66,6 +68,8 @@ const schema = z.object({
    * knows where it is can use all of it.
    */
   WEBSITE: z.enum(['coming-soon', 'open']).default('coming-soon'),
+  /** off = the sign-in takes only phone numbers. For a test version without a service for mails. */
+  MAIL_CODES: z.enum(['on', 'off']).default('on'),
   TURNSTILE_SITE_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z
     .string()
@@ -151,6 +155,9 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
     // As for the API: Stripe is in test mode, and production must not pretend otherwise.
     problems.push('STRIPE_PUBLISHABLE_KEY: remove it, production takes no payments yet');
   }
+  if (values.APP_ENV === 'production' && values.MAIL_CODES === 'off') {
+    problems.push('MAIL_CODES: remove it, real people sign in with a code that they get by mail');
+  }
   if (problems.length > 0) return { problems };
 
   return {
@@ -174,6 +181,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       sentryDsn: values.SENTRY_DSN,
       supportEmail: values.SUPPORT_EMAIL ?? 'help@example.com',
       ...legal,
+      hasMailCodes: values.MAIL_CODES === 'on',
       turnstileKey: values.TURNSTILE_SITE_KEY,
       stripeKey: values.STRIPE_PUBLISHABLE_KEY,
     },

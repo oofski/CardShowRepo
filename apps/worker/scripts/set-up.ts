@@ -62,10 +62,10 @@ const problems = [
 await pool.end();
 if (problems.length > 0) stop(`Please correct this at Supabase:\n- ${problems.join('\n- ')}`);
 if (testPhones.length > 0) {
-  const { made } = await makeTestAccounts(testPhones, {
+  const { made, repaired } = await makeTestAccounts(testPhones, {
     authUrl: config.auth.url,
     secretKey: config.storage.secretKey,
   });
-  say(`Test accounts: ${testPhones.length}, and ${made} of them are new.`);
+  say(`Test accounts: ${testPhones.length}, and ${made} of them are new. Repaired: ${repaired}.`);
 }
 say('READY. Now start the API, the worker and the website.');

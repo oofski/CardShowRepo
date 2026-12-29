@@ -58,6 +58,7 @@ describe('what the pages of the website know', () => {
       appName: 'Card Hall',
       supportEmail: 'ask@example.com',
       isOpen: false,
+      hasMailCodes: true,
       hasTerms: false,
       hasPrivacy: false,
       payments: onlinePayments,
@@ -74,6 +75,7 @@ describe('what the pages of the website know', () => {
       appName: 'Card Hall',
       supportEmail: 'ask@example.com',
       isOpen: false,
+      hasMailCodes: true,
       hasTerms: false,
       hasPrivacy: false,
       payments: undefined,
@@ -87,6 +89,11 @@ describe('what the pages of the website know', () => {
   it('is open when somebody says so', async () => {
     vi.stubEnv('WEBSITE', 'open');
     expect(await known()).toMatchObject({ isOpen: true });
+  });
+
+  it('sends no codes when somebody says so', async () => {
+    vi.stubEnv('MAIL_CODES', 'off');
+    expect(await known()).toMatchObject({ hasMailCodes: false });
   });
 
   it('has a page of the lawyer as soon as one is announced', async () => {

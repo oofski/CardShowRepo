@@ -8,7 +8,7 @@ import { showDays } from '../text/times.ts';
 import { End, FourThings, Full, Hero, Loud, MainLink, More, Pair } from './parts.tsx';
 import { Picture, Screen } from './Picture.tsx';
 import { plansOf } from './plans.ts';
-import { type Known, Site } from './Site.tsx';
+import { accountText, joinOf, type Known, Site } from './Site.tsx';
 
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
 type Show = Answer<'GET /v1/shows'>['shows'][number];
@@ -27,6 +27,7 @@ export function Home({
 }) {
   const { appName, isOpen, payments } = known;
   const limit = plansOf(known.plans)?.limit;
+  const join = joinOf(known);
   const slab = <Picture name="slab" isFirst />;
   const later = isOpen
     ? payments === true
@@ -155,16 +156,12 @@ export function Home({
         title="Every booth, every card."
         text={
           isOpen
-            ? 'One account to buy and to sell. You need an email address and a US phone number.'
+            ? accountText(known)
             : `Leave your email, and we write to you when ${appName} opens.`
         }
         picture="end-sellers"
       >
-        {isOpen ? (
-          <MainLink href="/sign-up">Sign up</MainLink>
-        ) : (
-          <MainLink href="/waitlist">Join the waitlist</MainLink>
-        )}
+        <MainLink href={join.href}>{join.label}</MainLink>
       </End>
     </Site>
   );

@@ -34,8 +34,12 @@ services:
         value: staging
       - key: PORT
         value: '3000'
+      # The website leads into the app. With coming-soon it would ask people to wait, and only its foot has a link.
       - key: WEBSITE
-        value: coming-soon
+        value: open
+      # Nobody sends mails here. So the sign-in asks for a test phone number and never for an email address.
+      - key: MAIL_CODES
+        value: 'off'
       - key: APP_URL
         fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
       - key: API_URL

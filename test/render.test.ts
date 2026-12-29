@@ -43,8 +43,12 @@ describe('render.yaml', () => {
     const web = readSettings(settingsOf('dealt-cards') ?? {}, { terms: [], privacy: [] });
     expect(web).toMatchObject({
       isDeployed: true,
-      site: { appUrl: url, isOpen: false, isInSearch: false },
-      settings: { apiUrl: 'https://dealt-cards-api.onrender.com', release: 'c0ff33' },
+      site: { appUrl: url, isOpen: true, isInSearch: false },
+      settings: {
+        apiUrl: 'https://dealt-cards-api.onrender.com',
+        release: 'c0ff33',
+        hasMailCodes: false, // nobody sends mails there
+      },
     });
   });
 

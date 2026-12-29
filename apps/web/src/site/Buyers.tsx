@@ -20,7 +20,7 @@ const ROW = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5', 'tile-6', 'tile-7
 const WAITLIST = '/waitlist#buying';
 
 export function Buyers({ known }: { known: Known }) {
-  const { appName, supportEmail, isOpen, payments, minimumAge, times } = known;
+  const { appName, supportEmail, isOpen, hasMailCodes, payments, minimumAge, times } = known;
   const isSoldOnline = isOpen && payments === true;
   const inspection = spanText(times?.inspectionMinutes);
   const [offer, bid] = [spanText(times?.onlineOfferMinutes), spanText(times?.bidMinutes)];
@@ -96,7 +96,8 @@ export function Buyers({ known }: { known: Known }) {
           at the booth.
         </p>
         <p className="text muted">
-          For an offer you need a free account, with your email and a US phone number.
+          For an offer you need a free account
+          {hasMailCodes && ', with your email and a US phone number'}.
           {minimumAge !== undefined && ` You have to be ${minimumAge} or older.`}
         </p>
         <p className="text muted">

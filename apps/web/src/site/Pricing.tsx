@@ -5,7 +5,7 @@ import { money } from '../text/money.ts';
 import { End, EndSoon, GoodToKnow, MailLink, MainLink } from './parts.tsx';
 import { Picture } from './Picture.tsx';
 import { plansOf } from './plans.ts';
-import { type Known, Site } from './Site.tsx';
+import { accountText, type Known, Site } from './Site.tsx';
 
 type Plans = NonNullable<ReturnType<typeof plansOf>>;
 type Processing = NonNullable<Known['processing']>;
@@ -28,11 +28,7 @@ export function Pricing({ known }: { known: Known }) {
     <Site known={known} here="/pricing">
       <Prices known={known} />
       {isOpen ? (
-        <End
-          title="Put your first card online."
-          text="One account to buy and to sell. You need an email address and a US phone number."
-          picture="end-sellers"
-        >
+        <End title="Put your first card online." text={accountText(known)} picture="end-sellers">
           <MainLink href="/sell">Start selling</MainLink>
         </End>
       ) : (

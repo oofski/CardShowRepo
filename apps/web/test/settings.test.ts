@@ -36,6 +36,7 @@ describe('settings of the web app', () => {
         apiUrl: 'http://127.0.0.1:3000',
         authUrl: 'http://127.0.0.1:54330',
         storageOrigin: 'http://127.0.0.1:54332',
+        hasMailCodes: true,
         stripeKey: undefined,
       },
       site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false, isOpen: false, formerHosts: [] },
@@ -49,6 +50,18 @@ describe('settings of the web app', () => {
 
   it('needs no error reporting where a few people try it', () => {
     expect(problemsIn({ ...PRODUCTION, APP_ENV: 'staging', SENTRY_DSN: undefined })).toEqual([]);
+  });
+
+  it('can do without mails where a few people try it, and never in production', () => {
+    const staging = { ...PRODUCTION, APP_ENV: 'staging' };
+    expect(read({ ...staging, MAIL_CODES: 'off' }).settings.hasMailCodes).toBe(false);
+    for (const MAIL_CODES of [undefined, '', 'on']) {
+      expect(read({ ...staging, MAIL_CODES }).settings.hasMailCodes).toBe(true);
+      expect(read({ ...PRODUCTION, MAIL_CODES }).settings.hasMailCodes).toBe(true);
+    }
+    expect(problemsIn({ ...PRODUCTION, MAIL_CODES: 'off' })).toEqual([
+      'MAIL_CODES: remove it, real people sign in with a code that they get by mail',
+    ]);
   });
 
   it.each(Object.keys(PRODUCTION))('production does not start without %s', (name) => {
@@ -75,6 +88,9 @@ describe('settings of the web app', () => {
     { SEARCH_ENGINES: 'leave' },
     { SEARCH_ENGINES: 'true' },
     { WEBSITE: 'closed' },
+    { MAIL_CODES: 'false' },
+    // Real people have no test number.
+    { MAIL_CODES: 'off' },
     { FORMER_APP_URLS: 'pilot.example.net' },
     { FORMER_APP_URLS: 'https://pilot.example.net https://old.example.org/' },
     // It would send everybody round and round.

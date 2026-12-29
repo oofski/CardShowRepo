@@ -13,6 +13,7 @@ import type { Me } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { ByCode, type CodeStep } from './ByCode.tsx';
 import type { ContactKind } from './contact.ts';
+import { SignOut } from './SignOut.tsx';
 
 interface NeedSheetProps {
   isOpen: boolean;
@@ -62,7 +63,7 @@ async function wasConfirmed(auth: Auth, to: Contact): Promise<boolean> {
 const KEPT_MS = 30 * 60_000;
 
 function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
-  const { auth } = useServices();
+  const { app, auth } = useServices();
   const [missing] = useState<ContactKind | undefined>(
     me.phone === null ? 'phone' : me.email === null ? 'email' : undefined,
   );
@@ -87,6 +88,7 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
       </>
     );
   }
+  if (missing === 'email' && !app.hasMailCodes) return <NoMails supportEmail={app.supportEmail} />;
   const isOld = kept.sentAt !== undefined && openedAt - kept.sentAt > KEPT_MS;
   return (
     <>
@@ -118,6 +120,23 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
           await goOn();
         }}
       />
+    </>
+  );
+}
+
+/** In a test version nobody can confirm an address. The accounts that are made for the test numbers have one. */
+function NoMails({ supportEmail }: { supportEmail: string }) {
+  return (
+    <>
+      <p>
+        To make offers, write messages and sell, an account needs a confirmed email address too.
+        This test version sends no mails, so you cannot confirm one here.
+      </p>
+      <p>
+        Sign out and in again, because it can have one by now. If not, take another test number, or
+        write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+      </p>
+      <SignOut kind="second" />
     </>
   );
 }

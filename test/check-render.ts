@@ -1,6 +1,6 @@
 // Tries our images with the settings of render.yaml, in the order in which a person does it (docs/RENDER.md). The last part
 // of `npm run image:check`. Here are the servers of compose.yaml in place of Supabase, and no proxy.
-import { deepStrictEqual, match, ok, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
 import {
@@ -106,8 +106,8 @@ try {
 
   say('The button, twice');
   const first = await setUp();
-  match(first, /It has a new one\.[^]*Test accounts: 2, and 2 of them are new\.\nREADY\. /);
-  match(await setUp(), /It has it\.[^]*Test accounts: 2, and 0 of them are new\.\nREADY\. /);
+  match(first, /It has a new one\.[^]*: 2, and 2 of them are new\. Repaired: 0\.\nREADY\. /);
+  match(await setUp(), /It has it\.[^]*: 2, and 0 of them are new\. Repaired: 0\.\nREADY\. /);
   ok(!first.includes(password));
   // The API runs since before, and nobody has started it again.
   await waitFor('/ready', async () => (await statusOf(`${api}/ready`)) === 200);
@@ -122,7 +122,9 @@ try {
 
   say('The website, and what a stranger sees');
   strictEqual(await statusOf(`${web}/cards`), 200);
-  match(await (await fetch(web)).text(), /Coming soon/);
+  const home = await (await fetch(web)).text();
+  match(home, /<a [^>]*href="\/sign-in"[^>]*>Sign in<\/a>/);
+  doesNotMatch(home, /Coming soon|waitlist|\/sign-up/i);
   match(await (await fetch(`${web}/robots.txt`)).text(), /User-agent/i);
   const states = await run('docker', [
     'inspect',

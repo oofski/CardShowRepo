@@ -147,7 +147,10 @@ export function ByCode({
   }
   return (
     <div className="stack">
-      <p>Type the numbers that we sent to {hiddenText(to)}.</p>
+      <p>
+        {app.hasMailCodes ? 'Type the numbers that we sent to' : 'Type the code of'}{' '}
+        {hiddenText(to)}.
+      </p>
       <CodeField
         error={confirming.error ?? sending.error}
         isAdding={isAdding}
@@ -155,12 +158,15 @@ export function ByCode({
         onCode={(code) => tryCode(to, code)}
       />
       {proof.box}
-      <SendAgain
-        sentAt={sentAt}
-        isBusy={sending.isBusy}
-        isReady={proof.isReady}
-        onTap={() => sendTo(to, true)}
-      />
+      {/* In a test version it would be the same code. */}
+      {app.hasMailCodes && (
+        <SendAgain
+          sentAt={sentAt}
+          isBusy={sending.isBusy}
+          isReady={proof.isReady}
+          onTap={() => sendTo(to, true)}
+        />
+      )}
       <Button onTap={() => change({ to })}>
         {'email' in to ? 'Use another address' : 'Use another number'}
       </Button>
@@ -214,6 +220,7 @@ function AddressForm({
   box,
   children,
 }: AddressFormProps) {
+  const { hasMailCodes } = useServices().app;
   const [typed, setTyped] = useState(first);
   const [isWrong, setWrong] = useState(false);
   const place = useFirstFocus(isNext);
@@ -236,6 +243,12 @@ function AddressForm({
           return to && onSend(to);
         }}
       >
+        {!hasMailCodes && (
+          <Note
+            kind="info"
+            text={`This is a test version. ${isAdding ? 'Use' : 'Sign in with'} a test number and its code. No message is sent.`}
+          />
+        )}
         <Field
           label={isEmail ? 'Email' : 'Phone number'}
           type={isEmail ? 'text' : 'tel'}
@@ -254,13 +267,13 @@ function AddressForm({
         {error && problem === undefined && (
           <Note
             kind="bad"
-            text={authText(error, isAdding)}
+            text={authText(error, isAdding, hasMailCodes)}
             {...(mayHaveOne &&
               to && { action: { label: 'I have a code', onTap: () => onHasCode(to) } })}
           />
         )}
         <Button kind="main" isSubmit isBusy={isSending} isDisabled={!isReady}>
-          Send the code
+          {hasMailCodes ? 'Send the code' : 'Go on'}
         </Button>
         {children}
       </Form>

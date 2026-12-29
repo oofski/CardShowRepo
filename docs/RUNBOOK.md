@@ -679,6 +679,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `APP_URL` * | The address of the site, the same value as for the API. **Put it into `web.env` before the first deploy of M9,** or the web app does not start |
 | `FORMER_APP_URLS` | Addresses that the site had before, such as `https://<name>.onrender.com`, with a space between them. They lead to `APP_URL`: [A new address](#a-new-address) |
 | `WEBSITE` | `coming-soon` when it is missing: a waitlist, and no way into the app. `open`: everybody may come |
+| `MAIL_CODES` | `on` when it is missing. `off` is for a test version without a mail service: the sign-in only takes phone numbers, and says that these are test numbers with fixed codes and that nothing is sent. The website then has "Sign in" and no "Sign up". Not possible in production |
 | `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: they are let in at once, also while the website is coming soon: [The website](#the-website) |
 | `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
 | `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |

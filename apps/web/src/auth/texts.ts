@@ -42,9 +42,29 @@ const WHEN_ADDING = new Map(
     phone_provider_disabled: `${NO_TEXTS} Try again later.`,
   }),
 );
+/** A test version sends nothing. The numbers and their codes stand at the sign-in server. */
+const WHEN_TESTING = new Map(
+  Object.entries({
+    otp_expired:
+      'This code does not fit the number, or you waited too long. Type it again, or tap “Use another number”.',
+    over_sms_send_rate_limit: 'Somebody used this number a moment ago. Try again in a minute.',
+    too_soon: 'You used this number a moment ago. Type its code, or try again in a minute.',
+    // It wants to send a message only to the other ones, and has no service for that.
+    sms_send_failed: 'This is not a test number, or its time is over. Nothing was sent.',
+    phone_provider_disabled: 'Nobody can sign in with a phone number here yet.',
+  }),
+);
 
-/** For the person. `isAdding`: a second contact, and not the sign-in itself. */
-export function authText({ code }: Pick<AuthError, 'code'>, isAdding = false): string {
+/**
+ * For the person. `isAdding`: a second contact, and not the sign-in itself. `hasMailCodes`: as in the settings of the web
+ * server.
+ */
+export function authText(
+  { code }: Pick<AuthError, 'code'>,
+  isAdding = false,
+  hasMailCodes = true,
+): string {
+  const testing = hasMailCodes ? undefined : WHEN_TESTING.get(code);
   const adding = isAdding ? WHEN_ADDING.get(code) : undefined;
-  return adding ?? TEXTS.get(code) ?? 'That did not work. Try again.';
+  return testing ?? adding ?? TEXTS.get(code) ?? 'That did not work. Try again.';
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 
 import { describe } from '../../src/server/describe.ts';
@@ -26,5 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   await needOpen();
+  // In a test version everybody has a number already.
+  if (!webConfig().settings.hasMailCodes) redirect('/sign-in');
   return <SignUp known={await known()} />;
 }

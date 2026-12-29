@@ -71,6 +71,7 @@ const app = {
   supportEmail: 'help@example.com',
   terms: [],
   privacy: [],
+  hasMailCodes: true,
   turnstileKey: undefined,
   stripeKey: undefined,
 };

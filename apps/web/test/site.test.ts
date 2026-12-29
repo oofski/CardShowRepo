@@ -456,6 +456,43 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
   });
 });
 
+describe('a test version that sends no mails', () => {
+  beforeEach(() => vi.stubEnv('MAIL_CODES', 'off'));
+  const OPEN = EVERYWHERE.filter((one) => isOpen(one) && one.path !== '/sign-up');
+
+  it.each(OPEN)(`asks nobody for an email, and leads to the sign-in: ${NAME}`, async (where) => {
+    fillShow();
+    const { html, words } = await open(where);
+    expect(words).not.toMatch(
+      /sign up|(?:need an|with your|confirm your) email|we send|\bcodes? by\b/i,
+    );
+    expect(html).not.toContain('href="/sign-up"');
+    const [head = ''] = html.split('</header>');
+    expect(head.match(/<a [^>]*href="\/sign-in"[^>]*>Sign in<\/a>/g)).toHaveLength(1);
+    expect(head).toContain('href="/cards"');
+  });
+
+  it('says with what somebody signs in', async () => {
+    const said = async (path: Path) =>
+      (await open({ path, website: 'open', payments: false })).words;
+    const account =
+      'One account to buy and to sell. This is a test version: you sign in with a test number and its code.';
+    expect(await said('/')).toContain(account);
+    expect(await said('/pricing')).toContain(account);
+    expect(await said('/for-sellers')).toContain(
+      'You sign in with a test number, and tap “Open my shop”.',
+    );
+    expect(await said('/for-buyers')).toContain('For an offer you need a free account.');
+  });
+
+  it('has no page for signing up', async () => {
+    const opened = open({ path: '/sign-up', website: 'open', payments: false });
+    // As Next leads somebody on.
+    const error: unknown = await opened.catch((caught: unknown) => caught);
+    expect((error as { digest?: string }).digest).toMatch(/^NEXT_REDIRECT;.*;\/sign-in;307/);
+  });
+});
+
 describe('what the website is about', () => {
   const withoutMarks = (html: string) => plain(html.replaceAll(/<[^>]*>/g, ''));
   const headingsIn = (html: string, level: 1 | 2 | 3) =>

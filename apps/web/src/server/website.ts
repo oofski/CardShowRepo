@@ -11,6 +11,7 @@ export async function known(): Promise<Known> {
     appName: app.appName,
     supportEmail: app.supportEmail,
     isOpen: site.isOpen,
+    hasMailCodes: app.hasMailCodes,
     hasTerms: app.terms.length > 0,
     hasPrivacy: app.privacy.length > 0,
     payments: settings?.onlinePayments,

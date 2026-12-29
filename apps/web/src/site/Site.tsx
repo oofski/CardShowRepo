@@ -11,6 +11,8 @@ export interface Known {
   supportEmail: string;
   /** false: the app is coming soon. Then a page asks people to join the waitlist, and never leads into the app. */
   isOpen: boolean;
+  /** false: a test version. Whoever tries it has a test number, and nobody else can sign up. */
+  hasMailCodes: boolean;
   /** There is a text that holds, or one that is announced. */
   hasTerms: boolean;
   hasPrivacy: boolean;
@@ -33,6 +35,21 @@ const PAGES = [
   { href: '/pricing', label: 'Pricing' },
 ];
 const CARDS = { href: '/cards', label: 'Cards' };
+const SIGN_IN = { href: '/sign-in', label: 'Sign in' };
+
+/** The one thing that every page asks people to do. */
+export function joinOf({ isOpen, hasMailCodes }: Known): { href: string; label: string } {
+  if (!isOpen) return { href: '/waitlist', label: 'Join the waitlist' };
+  return hasMailCodes ? { href: '/sign-up', label: 'Sign up' } : SIGN_IN;
+}
+
+/** What an account is, and what somebody needs for it. */
+export const accountText = ({ hasMailCodes }: Known): string =>
+  `One account to buy and to sell. ${
+    hasMailCodes
+      ? 'You need an email address and a US phone number.'
+      : 'This is a test version: you sign in with a test number and its code.'
+  }`;
 
 /**
  * The frame of every page of the website. `here` is its address. It has no script of its own, and all links are plain
@@ -50,9 +67,7 @@ export function Site({
   children: ReactNode;
 }) {
   const { appName, supportEmail, isOpen, hasTerms, hasPrivacy } = known;
-  const join = isOpen
-    ? { href: '/sign-up', label: 'Sign up' }
-    : { href: '/waitlist', label: 'Join the waitlist' };
+  const join = joinOf(known);
   const foot = [
     ...(isOpen ? [CARDS, { href: '/shows', label: 'Shows' }] : []),
     ...PAGES,
@@ -74,9 +89,9 @@ export function Site({
               </a>
             ))}
           </nav>
-          {isOpen && (
-            <a className="head-in" href="/sign-in">
-              Sign in
+          {isOpen && join.href !== SIGN_IN.href && (
+            <a className="head-in" href={SIGN_IN.href}>
+              {SIGN_IN.label}
             </a>
           )}
           {here !== join.href && (

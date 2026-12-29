@@ -19,14 +19,18 @@ export default function SignIn() {
   const { app, auth } = useServices();
   const { query } = useAddress();
   const next = safePath(query.get('next'));
-  const [step, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
-  const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : 'email');
+  const [kept, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
+  const first = app.hasMailCodes ? 'email' : 'phone';
+  // An email address from before is good for nothing in a test version that sends no mails.
+  const isGood = app.hasMailCodes || kept.to === undefined || kindOf(kept.to) === 'phone';
+  const step = isGood ? kept : {};
+  const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : first);
   const [hasSwitched, setSwitched] = useState(false);
 
   const keep = ({ to, sentAt }: CodeStep) => {
     const wish = wishFor(next);
     // Nobody taps once more before a heart is set. With another address it can be the heart of somebody else.
-    const isOther = step.to && to && typedOf(step.to) !== typedOf(to);
+    const isOther = kept.to && to && typedOf(kept.to) !== typedOf(to);
     const stays = wish && !(isOther && wish.what === 'follow');
     saveSignIn({ next, ...(stays && { wish }), ...(to && { to }), ...(sentAt && { sentAt }) });
     setStep({ ...(to && { to }), ...(sentAt && { sentAt }) });
@@ -40,7 +44,7 @@ export default function SignIn() {
     <Frame title="Sign in or sign up" back="/cards">
       <div className="narrow stack">
         <WishNote next={next} />
-        {isFirst && <p>We send you a code. There is no password.</p>}
+        {isFirst && app.hasMailCodes && <p>We send you a code. There is no password.</p>}
         <ByCode
           key={kind}
           kind={kind}
@@ -53,9 +57,11 @@ export default function SignIn() {
           }}
           confirm={(to, code) => auth.confirmCode(to, code)} // the app goes on by itself
         >
-          <Button onTap={switchKind}>
-            {kind === 'email' ? 'Use my phone number' : 'Use my email'}
-          </Button>
+          {app.hasMailCodes && (
+            <Button onTap={switchKind}>
+              {kind === 'email' ? 'Use my phone number' : 'Use my email'}
+            </Button>
+          )}
           <Legal />
         </ByCode>
         {isFirst && (

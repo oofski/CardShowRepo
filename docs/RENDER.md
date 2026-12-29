@@ -10,7 +10,7 @@ For a version that you and a few people try on real phones, before the first sho
 | Supabase: database, sign-in, photos | Free is enough to try it. $25 a month (Pro) before real people use it, because of the backups |
 | Codes for the sign-in | Nothing: in a test they are fixed |
 
-**Whoever has the address can open it,** also the website with its waitlist. No search engine is let in. So give it only to people who try it.
+**Whoever has the address can open it,** the website and the app behind it. No search engine is let in. So give it only to people who try it.
 
 ## 1. Supabase
 
@@ -31,7 +31,7 @@ For a version that you and a few people try on real phones, before the first sho
 
 Nobody needs a service for mails or text messages to try it. At Supabase switch on the sign-in by phone. It asks for a company that sends the messages: choose Twilio and type anything. Under the test numbers write one for each person, with a code, such as `12025550101=123456,12025550102=123456`, and a day in a few weeks on which they end. Nothing is sent to them. **Whoever knows such a number and its code can sign in as that person.** In step 4 the same numbers, without the codes, go into `TEST_ACCOUNTS`. Then each one has an account with a confirmed number and a confirmed address (`tester-...@example.com`, which belongs to nobody), and can sell, make offers and write.
 
-Without a mail service, "Use my email" on the page for signing in does not work for them.
+So the page for signing in asks for a test number at once, and has no field for an email address (`MAIL_CODES` is `off` in `render.yaml`). Any other number gets the answer that it is not a test number.
 
 ## 3. The settings of the sign-in
 
@@ -51,16 +51,16 @@ Without a mail service of your own, Supabase refuses our texts for the mails on 
 
 1. Sign up with your GitHub account, and allow it this repository. **New, Blueprint**, choose the repository, and the branch `render-setup`.
 2. Render reads `render.yaml` and asks for the values: the six from step 1, `TEST_ACCOUNTS`, the numbers from step 2 with commas between them, and `SUPPORT_EMAIL`, an address that you read. Then **Deploy Blueprint**. The first build takes some minutes. The worker stops with an error, and that is right: there are no tables yet.
-3. **Open `dealt-cards-set-up`, Runs, Trigger Run.** It makes the tables, gives the app its password, makes the place for the photos, looks at Supabase, and makes the test accounts. At the end its log says `READY`. With `STOPPED` it also says what to correct. After a changed value click **Manual Deploy** first, and then **Trigger Run** again. It can run as often as you like.
+3. **Open `dealt-cards-set-up`, Runs, Trigger Run.** It makes the tables, gives the app its password, makes the place for the photos, looks at Supabase, and makes the test accounts. At the end its log says `READY`. Whoever signed in with a test number before that signs out and in again once. With `STOPPED` it also says what to correct. After a changed value click **Manual Deploy** first, and then **Trigger Run** again. It can run as often as you like.
 4. Open `dealt-cards-worker`, **Manual Deploy**, Deploy latest commit.
 5. In the settings of the Blueprint set **Auto Sync** to No. From then on nothing changes unless you click.
 
 ## 5. Look
 
-1. `dealt-cards` shows its address at the top, such as `https://dealt-cards.onrender.com`. That is the website, and `/cards` behind it is the app. When the name was taken, Render has added some letters, and everything works all the same.
+1. `dealt-cards` shows its address at the top, such as `https://dealt-cards.onrender.com`. That is the website. **"Cards" and "Sign in" at its top lead into the app.** When the name was taken, Render has added some letters, and everything works all the same.
 2. The address of `dealt-cards-api` with `/status` behind it says `ok` three times, two minutes after the worker has started.
-3. Sign in on your phone, and open a shop. Then make yourself an admin: [Accounts](RUNBOOK.md#accounts), in the SQL editor of Supabase. As an admin add a show that is open today.
-4. Go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show) with a second person and twenty real slabs.
+3. Sign in on your phone with a test number and its code, and open a shop. Then make yourself an admin: [Accounts](RUNBOOK.md#accounts), in the SQL editor of Supabase. As an admin add a show that is open today.
+4. Go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show) with a second person and twenty real slabs. Where it says email, take a test number, and leave out the line with "Confirm it".
 5. Look for `PhotoProcessNotLocked` in the logs of `dealt-cards-worker`. It means that photos of strangers are read with less protection there. For a test with people you know that is fine. Tell the builder.
 
 ## A new version
@@ -69,7 +69,7 @@ One after the other, and each with **Manual Deploy**, Deploy latest commit: `dea
 
 ## Before real people use it
 
-- A project of its own at Supabase on the plan Pro, with real text messages and a real mail service, and `APP_ENV` is `production`: [Set up the Supabase project](RUNBOOK.md#set-up-the-supabase-project). The test numbers must not be there, and `TEST_ACCOUNTS` neither: with it `dealt-cards-set-up` stops.
+- A project of its own at Supabase on the plan Pro, with real text messages and a real mail service, and `APP_ENV` is `production`. Take `MAIL_CODES` out, so that people can sign in with their email: [Set up the Supabase project](RUNBOOK.md#set-up-the-supabase-project). The test numbers must not be there, and `TEST_ACCOUNTS` neither: with it `dealt-cards-set-up` stops.
 - Two projects at Sentry, one for Node.js and one for the browser, and their addresses as `SENTRY_DSN`. Until then nobody hears of a mistake, and you have to look into the logs.
 - `1c-2g` for the API and the worker in `render.yaml` ($25 a month each). The load test ran with that much memory.
 - Backups at another company ([Backup](RUNBOOK.md#backup)), and somebody who is called when the site is down.
