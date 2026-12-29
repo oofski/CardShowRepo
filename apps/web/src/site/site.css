@@ -179,6 +179,9 @@
     margin-right: 0;
     font-size: 1.5rem;
   }
+  .brand .logo {
+    width: 9.75rem;
+  }
   .head-links {
     order: 0;
     width: auto;

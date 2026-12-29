@@ -2,6 +2,7 @@ import './site.css';
 import type { ReactNode } from 'react';
 
 import type { Answer } from '../api/call.ts';
+import { Brand } from '../look/Brand.tsx';
 import { VERSION } from '../version.ts';
 
 type Settings = Answer<'GET /v1/settings'>;
@@ -81,7 +82,7 @@ export function Site({
       <header className="head">
         <div className="in">
           <a className="brand" href="/">
-            {appName}
+            <Brand appName={appName} />
           </a>
           <nav className="head-links" aria-label="Main">
             {[...(isOpen ? [CARDS] : []), ...PAGES].map(({ href, label }) => (

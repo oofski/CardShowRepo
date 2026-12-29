@@ -362,6 +362,16 @@ main {
   height: var(--tap-main);
   border: 1px solid var(--field-line);
 }
+/* The logo in place of the name, whose letters stand beside it out of sight. */
+.logo {
+  display: block;
+  width: min(8.75rem, 36vw);
+  aspect-ratio: 774 / 134;
+  overflow: hidden;
+  background: url('../../logo/logo-black.svg') center / contain no-repeat;
+  text-indent: 110%;
+  white-space: nowrap;
+}
 /* On a computer the way through the app is on the left, and the page beside it. */
 .tabs .brand-app,
 .tabs .version-app,
