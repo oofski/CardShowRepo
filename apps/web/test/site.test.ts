@@ -504,6 +504,15 @@ describe('what the website is about', () => {
     },
   );
 
+  it.each(['/', '/for-sellers'] as const)(
+    'names the button of the inventory as the app does: %s',
+    async (path) => {
+      const { words } = await open({ website: 'open', payments: false, path });
+      expect(words).toContain('you tap “Sold at booth”');
+      expect(words).not.toContain('“Sold”');
+    },
+  );
+
   const ALL = [
     ...EVERYWHERE,
     { website: 'coming-soon', payments: true, path: '/waitlist' } as const,

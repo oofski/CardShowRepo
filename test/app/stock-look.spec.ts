@@ -82,7 +82,8 @@ test('above the list stand the number of unsold cards, very large, and a way to 
   await expect(main(page).getByText('3 of 50 cards published')).toBeVisible();
   await expect(main(page).getByText(/^As of \d+:\d\d [AP]M$/)).toBeVisible();
 
-  // A buyer often sees the screen: neither what a card has cost nor the profit is there, or on its way to here.
+  // A buyer often sees the screen: neither what a card has cost nor the profit stands on the page, and it does not ask for
+  // the reports. The phone of the owner knows the costs, see KEEPS_COST in copy.ts, and says them on the page of a card.
   expect(await page.content()).not.toMatch(/876,?543|87654321|\bcost\b|profit/i);
   expect(asked.filter((path) => /pnl|expenses/.test(path))).toEqual([]);
 

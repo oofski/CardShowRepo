@@ -40,7 +40,8 @@ export function Filters({
 
 /**
  * How many cards are not sold, large enough for one look. Nothing about money stands here: a buyer often sees the screen
- * too (D45). Without lines, and before the cards were ever loaded, nobody knows it, and the box keeps its place.
+ * too (D45). Without lines, which is also when the phone cannot read what waits, and before the cards were ever loaded
+ * nobody knows it, and the box keeps its place.
  */
 export function Unsold({
   copy: { loadedAt, isWhole },

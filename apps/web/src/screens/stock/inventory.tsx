@@ -173,7 +173,7 @@ export default function Inventory() {
           ))}
         <Refused by={bulk} />
         <div className="stock-top">
-          <Unsold copy={copy} lines={isKnown ? lines : undefined} />
+          <Unsold copy={copy} lines={isKnown && reading === 'done' ? lines : undefined} />
           <Button kind="second" icon="plus" href="/sell">
             Add item
           </Button>

@@ -42,7 +42,7 @@ export function FoundList({ found, list: { text, isGuessed }, sport }: FoundList
       {!hasPayments && hasShips(text) && (
         <Note
           kind="warn"
-          text="Cards with yes in the column Ships cannot be shown for sale while nobody can pay online. Write no, or leave the column out."
+          text="Cards with yes in the column Ships cannot be published while nobody can pay online. Write no, or leave the column out."
         />
       )}
       {names.length > 0 && (

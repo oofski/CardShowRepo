@@ -210,6 +210,16 @@ test('a refusal that has a way out names it', () => {
   expect(refuse('account_suspended', { status: 403 }).todo?.href).toBe('/account/notices');
 });
 
+test('a full plan has the word of the button in the inventory, also with its number', () => {
+  const error = new ApiError(ROUTE, 409, { code: 'plan_limit' });
+  expect(refusalText(ROUTE, error, { limit: 50 }).text).toBe(
+    'Your plan has room for 50 published cards. Take one down, or sell one.',
+  );
+  expect(refusalText(ROUTE, error).text).toBe(
+    'Your plan has no room for one more card. Take one down, or sell one.',
+  );
+});
+
 test('puts the text of each issue under its field', () => {
   const error = new ApiError('POST /v1/me', 400, {
     code: 'invalid_request',

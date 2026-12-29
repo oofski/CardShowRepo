@@ -1139,6 +1139,9 @@ test('a phone that cannot read what waits says so, and never that all is sent', 
   expect(await heard(page)).not.toContain('Nothing waits');
   await page.goto('/inventory');
   await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
+  // The card is there again, and nobody knows that it is sold. So the phone does not say how many are not.
+  await expect(rowOf(page, card.player)).toBeVisible();
+  await expect(page.getByText(/^Unsold cards/)).toHaveText('Unsold cards –');
   await page.evaluate(() => localStorage.removeItem('phone:reads'));
   await pass(page, () =>
     expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible({ timeout: 300 }),

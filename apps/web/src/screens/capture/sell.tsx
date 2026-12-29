@@ -48,7 +48,7 @@ function NoShop() {
     <div className="panel stack">
       <h2>Sell your cards</h2>
       <p>
-        It is free. {typeof free === 'number' && `You can show ${free} cards at the same time.`}
+        It is free. {typeof free === 'number' && `You can publish ${free} cards at the same time.`}
       </p>
       <Refused by={open} onAgain={send} />
       <Button kind="main" isBusy={open.isSending} onTap={send}>

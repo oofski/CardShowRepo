@@ -102,7 +102,7 @@
       }
     },
     "plan_limit": {
-      "text": "Your plan shows {limit} cards at the same time. Take one down, or sell one.",
+      "text": "Your plan has room for {limit} published cards. Take one down, or sell one.",
       "plain": "Your plan has no room for one more card. Take one down, or sell one.",
       "todo": {
         "label": "See the plan",
