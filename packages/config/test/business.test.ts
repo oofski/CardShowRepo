@@ -30,6 +30,7 @@ describe('business config', () => {
     ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['more pages than a sitemap can have', withChange((c) => (c.website.sitemapCards = 41_001))],
+    ['answers of PSA, which the table refuses', { ...businessConfig, graderAnswersKept: ['PSA'] }],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {
     expect(businessConfigSchema.safeParse(value).success).toBe(false);

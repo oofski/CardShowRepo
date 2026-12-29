@@ -239,10 +239,11 @@ export const businessConfigSchema = z.strictObject({
     reportNoteLength: z.int().positive(),
   }),
   /**
-   * The graders whose answers we may save. One is added only after it has allowed that in writing (Q3). For PSA the
-   * rule cert_lookups_no_psa of the table then has to go as well.
+   * The graders whose answers we may save. One is added only after it has allowed that in writing (Q3). PSA is not
+   * even possible here, because the table refuses its answers. It is added here only together with the migration
+   * that takes cert_lookups_no_psa away: Postgres writes each row that it refuses into its own log.
    */
-  graderAnswersKept: z.array(z.enum(['PSA', 'BGS', 'SGC', 'CGC', 'TAG'])),
+  graderAnswersKept: z.array(z.enum(['BGS', 'SGC', 'CGC', 'TAG'])),
   /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
   certLookupsPerDay: z.int().nonnegative(),
   photos: z.strictObject({
