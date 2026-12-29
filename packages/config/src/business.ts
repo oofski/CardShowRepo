@@ -238,6 +238,11 @@ export const businessConfigSchema = z.strictObject({
     maxLength: z.int().positive(),
     reportNoteLength: z.int().positive(),
   }),
+  /**
+   * The graders whose answers we may save. One is added only after it has allowed that in writing (Q3). For PSA the
+   * rule cert_lookups_no_psa of the table then has to go as well.
+   */
+  graderAnswersKept: z.array(z.enum(['PSA', 'BGS', 'SGC', 'CGC', 'TAG'])),
   /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
   certLookupsPerDay: z.int().nonnegative(),
   photos: z.strictObject({
@@ -445,6 +450,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   shipping: { signatureFromCents: null },
   disputes: { photosPerSide: 10, noteLength: 1_000 },
   ratings: { commentLength: 500 },
+  graderAnswersKept: [],
   certLookupsPerDay: 25,
   photos: {
     uploadBytes: 1_800_000,

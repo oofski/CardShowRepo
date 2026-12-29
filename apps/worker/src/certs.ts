@@ -5,15 +5,35 @@ import { and, desc, eq, isNotNull, lt, notExists, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 /**
+ * What is wrong when one of these graders is not among those whose answers we may save, or undefined. The worker
+ * does not start with it, and the job does nothing: no number, no call.
+ */
+export function findRefusal(
+  graders: readonly GraderProvider[],
+  answersKept: readonly Grader[],
+): Error | undefined {
+  const refused = graders.map(({ grader }) => grader).filter((one) => !answersKept.includes(one));
+  if (refused.length === 0) return undefined;
+  const who = refused.join(', ');
+  return Object.assign(
+    new Error(`No written permission to save the answers of ${who}. See graderAnswersKept`),
+    { name: 'GraderNotAllowed', code: 'grader_not_allowed' },
+  );
+}
+
+/**
  * Asks each grader about certificates in the inventory that have no answer yet, until all are done or the
  * day's calls are used up. The schedule starts it again.
  */
 export async function checkCerts(
   pool: Pool,
   graders: readonly GraderProvider[],
+  answersKept: readonly Grader[],
   callsPerDay: number,
   signal: AbortSignal,
 ): Promise<void> {
+  const refusal = findRefusal(graders, answersKept);
+  if (refusal !== undefined) throw refusal;
   const db = createDatabase(pool);
   for (const provider of graders) {
     const { grader } = provider;

@@ -40,6 +40,10 @@ describe('business config', () => {
     expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
   });
 
+  it('may save the answers of no grader yet (Q3)', () => {
+    expect(businessConfig.graderAnswersKept).toEqual([]);
+  });
+
   it('has the limits that the founder agrees to (D35, Q82)', () => {
     const [aMinute, anHour, aDay] = [60, 3_600, 86_400];
     const { conversations, messages, offers, payments } = businessConfig.limits.routes;
