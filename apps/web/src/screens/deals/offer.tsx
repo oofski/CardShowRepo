@@ -21,7 +21,7 @@ import { offerState, spanText } from '../../text/states.ts';
 import { useOwnCard } from '../capture/own-list.ts';
 import { collectionHref } from '../collection/words.ts';
 import { SoldSheet } from '../stock/SoldSheet.tsx';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { AcceptSheet } from './AcceptSheet.tsx';
 import { CounterSheet } from './CounterSheet.tsx';
 import {

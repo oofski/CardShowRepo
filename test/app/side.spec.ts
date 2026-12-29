@@ -299,6 +299,29 @@ test('without a connection the side changes too, and stays', async ({ people }) 
   await isBuyer(page);
 });
 
+test('the two sides are there with the first tap, also when the connection has just gone', async ({
+  people,
+}) => {
+  const page = await (await people.addPerson()).open('/cards');
+  await isBuyer(page);
+  await cutConnection(page);
+  /** What the first pictures after the tap show: the choices, and nothing in their place that is higher or lower. */
+  const found = await page.evaluate(async () => {
+    const seen = new Set<string>();
+    document.querySelector<HTMLElement>('.top .side-chip')?.click();
+    for (let count = 0; count < 30; count += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const open = document.querySelector<HTMLElement>('dialog[open]');
+      const choices = open?.querySelectorAll('.side-choice').length;
+      if (open) seen.add(`${choices} choices, ${open.offsetHeight} px`);
+    }
+    return [...seen];
+  });
+  expect(found).toEqual([expect.stringMatching(/^2 choices, /)]);
+  await choice(page, 'I sell').click();
+  await expect(chip(page)).toHaveText('Seller');
+});
+
 test('a second tab changes with the first, and the next person begins on a side of their own', async ({
   page,
   people,

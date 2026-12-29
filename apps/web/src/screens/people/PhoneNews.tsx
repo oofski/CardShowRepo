@@ -80,7 +80,7 @@ export function PhoneNews({ isShort = false }: { isShort?: boolean }) {
   );
 }
 
-interface AskForNewsProps {
+export interface AskForNewsProps {
   /** What the person has just done. Only then it is clear what the news is good for. */
   after: 'offer' | 'want' | 'item' | 'table' | 'collection';
 }

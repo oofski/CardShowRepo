@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
-import { mustReload } from '../offline/copy.ts';
+import { loadLater } from '../later.ts';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import { type Answer, ApiError, type Input, type ReadRoute, type Route } from './call.ts';
@@ -37,6 +37,9 @@ export interface Send<R extends Route> {
   /** For the body. It stays the same until there is a clear yes or no. The answer says what was saved under it first. */
   clientId: string;
 }
+
+/** Whoever has a copy has this file already. */
+const reloadCopy = async () => (await loadLater(() => import('../offline/copy.ts'))).mustReload();
 
 const idOf = (input: unknown) => (input as { body?: { clientId?: string } }).body?.clientId;
 const withId = <I>(input: I, clientId: string): I => {
@@ -88,7 +91,7 @@ export function useSend<R extends Route>(
     if (isClear && sentId) noteAnswered(sentId);
     setClientId(isClear || !sentId ? crypto.randomUUID() : sentId);
     const reload = () => loadChanged(queries, refresh);
-    if (refresh.includes('GET /v1/items')) mustReload();
+    if (refresh.includes('GET /v1/items')) run(reloadCopy);
     // Whoever has just got an account or a shop goes on to a page that is only for people who have one.
     if (refresh.includes('GET /v1/me') && result.error?.code !== 'offline') await reload();
     else run(reload);

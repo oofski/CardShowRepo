@@ -1,0 +1,42 @@
+{
+  "codes": {
+    "bad_search": {
+      "text": "We cannot search for that. Change it, or start again.",
+      "todo": {
+        "label": "Start again",
+        "href": ""
+      }
+    },
+    "offline": {
+      "text": "No connection. Try again when you are back online."
+    },
+    "not_found": {
+      "text": "This is not here any more."
+    },
+    "too_many_requests": {
+      "text": "That was a lot in a short time. You can go on at {time}.",
+      "plain": "That was a lot in a short time. Wait a moment and try again."
+    },
+    "unavailable": {
+      "text": "It still does not work. Try again."
+    },
+    "internal_error": {
+      "text": "Something went wrong on our side. Nothing was lost. Number for our support: {requestId}",
+      "plain": "Something went wrong on our side. Nothing was lost."
+    }
+  },
+  "waiting": {
+    "too_many_requests": {
+      "text": "Too many at once. We go on by ourselves in {seconds} s.",
+      "plain": "Too many at once. We go on by ourselves."
+    },
+    "offline": {
+      "text": "No connection. We try again in {seconds} s.",
+      "plain": "No connection. We try again."
+    },
+    "unavailable": {
+      "text": "The app is very busy. We try again in {seconds} s.",
+      "plain": "The app is very busy. We try again."
+    }
+  }
+}
