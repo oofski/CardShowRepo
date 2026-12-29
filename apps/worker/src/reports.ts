@@ -1,5 +1,12 @@
 import { businessConfig } from '@app/config';
-import { createDatabase, type Database, notices, type QueueWorker, reports } from '@app/db';
+import {
+  createDatabase,
+  type Database,
+  isInShownCollection,
+  notices,
+  type QueueWorker,
+  reports,
+} from '@app/db';
 import { eq, isNull, sql } from 'drizzle-orm';
 
 import { ALARM_HOUR } from './provider-check.ts';
@@ -30,15 +37,23 @@ export async function findReports(
   await findPhotosOfOthers(db);
 }
 
-/** The slabs that everyone can see, some without a number. A private one is in no case, also not as the other one. */
+/**
+ * The slabs that everyone can see, some without a number: for sale, or in a collection. A private one is in no case, also
+ * not as the other one.
+ */
 const shown = sql`shown as (
-  select i.id, i.seller_id, i.grader, i.cert_number, i.first_listed_at, u.id as owner_id
+  select i.id, i.seller_id, i.grader, i.cert_number, i.first_listed_at, u.id as owner_id,
+    app.is_listed(i.visibility, i.sale_state) as is_listed
   from app.items i
   join app.seller_accounts a on a.id = i.seller_id
   join app.users u on u.id = a.owner_user_id
-  where app.is_listed(i.visibility, i.sale_state) and i.grader is not null and u.status = 'active')`;
+  where (app.is_listed(i.visibility, i.sale_state) or ${isInShownCollection(sql`i`)})
+    and i.grader is not null and u.status = 'active')`;
 
-/** Two sellers have the same slab. The case is about the one that was published later. */
+/**
+ * Two sellers have the same slab. The case is about the one that was published later. Not when one of them only shows it
+ * in a collection: people forget to take out what they have sold, and nobody can buy it there.
+ */
 async function findSameCerts(db: Database): Promise<void> {
   await db.execute(sql`with ${shown}
     insert into app.reports (subject, subject_id, reported_user_id, reason, listing)
@@ -46,14 +61,14 @@ async function findSameCerts(db: Database): Promise<void> {
       jsonb_build_object('otherItemId', other.id)
     from shown mine
     join shown other using (grader, cert_number)
-    where other.seller_id <> mine.seller_id
+    where other.seller_id <> mine.seller_id and mine.is_listed and other.is_listed
       and (other.first_listed_at, other.id) < (mine.first_listed_at, mine.id)
     order by mine.id, other.first_listed_at, other.id
     on conflict do nothing`);
 }
 
 /**
- * A photo shows the number of a slab that someone else sells: it is probably their photo. Pictures are not compared,
+ * A photo shows the number of a slab that someone else sells or shows: it is probably their photo. Pictures are not compared,
  * because two honest copies of one card look as alike as a copy of a photo.
  *
  * A bare number is stored as the code has it. The graders print some with zeros in front, and SGC without the hyphen

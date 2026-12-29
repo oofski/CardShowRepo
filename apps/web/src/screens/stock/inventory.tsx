@@ -31,7 +31,17 @@ import {
 } from './ShowSheet.tsx';
 import type { Sellable } from './SoldForm.tsx';
 import { SoldSheet } from './SoldSheet.tsx';
-import { type Filter, fits, type Line, linesOf, readFilter, search } from './stock.ts';
+import { collectionOf } from '../collection/words.ts';
+import {
+  type Filter,
+  fits,
+  isSeenThere,
+  type Line,
+  linesOf,
+  readFilter,
+  search,
+  takenDownText,
+} from './stock.ts';
 import './stock.css';
 
 /** So many lines at once. 5,000 of them would stop an older phone for seconds. */
@@ -99,9 +109,11 @@ export default function Inventory() {
     if (next.refused.some(({ reason }) => reason === 'not_found')) mustReload();
   }
   async function takeDown() {
+    const stay = items.filter((item) => ids.includes(item.id) && isSeenThere(item)).length;
+    const seen = takenDownText(ids.length, stay, collectionOf(shop?.role === 'owner'));
     const isSure = await ask({
       title: `Take down ${ids.length} ${ids.length === 1 ? 'card' : 'cards'}?`,
-      text: 'Only your shop sees them then. They stay in your inventory. Open offers for them end.',
+      text: `${seen} They stay in your inventory. Open offers for them end.`,
       yes: 'Take them down',
       no: 'No',
     });

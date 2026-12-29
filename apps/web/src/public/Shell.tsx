@@ -36,7 +36,7 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
         </div>
         <ul>
           {menuOf().map((one) => (
-            <li key={one.tab}>
+            <li key={one.tab} className={one.only}>
               <a href={one.href} aria-current={one.tab === tab ? 'page' : undefined}>
                 <Icon name={one.icon} />
                 {one.label}

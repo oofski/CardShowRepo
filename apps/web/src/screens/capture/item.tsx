@@ -12,17 +12,22 @@ import { run } from '../../run.ts';
 import { formOf, writeUnsaved } from '../../unsaved.ts';
 import { ItemForm, shortOf } from './ItemForm.tsx';
 import { UnsentCard } from './UnsentCard.tsx';
+import { useOwnList } from './own-list.ts';
 
-/** One own card, also one that waits on this phone. That one has the id of what waits until the API has given it another. */
+/**
+ * One own card, of a shop or of a collection, also one that waits on this phone. That one has the id of what waits until
+ * the API has given it another.
+ */
 export default function OwnItem({ id }: { id: string }) {
+  const list = useOwnList();
   const waiting = useWaiting();
   const reading = useReading();
   const added = waiting.find((one): one is AddEntry => one.kind === 'add' && one.id === id);
   const itemId = added === undefined ? id : added.itemId;
   const isNew = itemId !== undefined && itemId !== id;
   useEffect(() => {
-    if (isNew) replace(`/inventory/${itemId}`);
-  }, [isNew, itemId]);
+    if (isNew) replace(`${list}/${itemId}`);
+  }, [isNew, list, itemId]);
 
   const sale = waiting.find(
     (one): one is SaleEntry =>
@@ -32,7 +37,7 @@ export default function OwnItem({ id }: { id: string }) {
   );
   if (reading === 'not yet' || isNew) {
     return (
-      <Frame title="My card" back="/inventory">
+      <Frame title="My card" back={list}>
         <Loading shapes="page" />
       </Frame>
     );
@@ -47,6 +52,7 @@ const LOOK_FOR_MS = 120_000;
 
 function Known({ itemId, sale }: { itemId: string; sale: SaleEntry | undefined }) {
   const { items } = useCopy();
+  const list = useOwnList();
   const [isMaking, setMaking] = useState(false);
   const [isLate, setLate] = useState(false);
   const asked = useAnswer(
@@ -81,7 +87,7 @@ function Known({ itemId, sale }: { itemId: string; sale: SaleEntry | undefined }
   }, [error, itemId]);
   if (item === undefined) {
     return (
-      <Frame title="My card" back="/inventory">
+      <Frame title="My card" back={list}>
         <Loaded by={asked} shapes="page">
           {() => null}
         </Loaded>

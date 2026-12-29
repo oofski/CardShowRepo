@@ -51,12 +51,18 @@ export const users = appSchema.table(
     providerCustomerId: text().unique('users_provider_customer_id_unique'),
     /** When they have signed out on all phones. A sign-in from before that does not count any more. */
     signedOutAt: moment(),
+    /** Since when everybody can look at their collection. null = only they can. */
+    collectionShownAt: moment(),
   },
   (table) => [
     // Few, and every search leaves out their items.
     index('users_suspended_index')
       .on(table.id)
       .where(sql`${table.status} = 'suspended'`),
+    /** The collections that everybody can see, for the list of pages. */
+    index('users_collection_index')
+      .on(table.handle)
+      .where(sql`${table.collectionShownAt} is not null`),
     /** Two handles that look the same, such as dallas_cards and da11as_cards. See app.handle_key(). */
     uniqueIndex('users_handle_key_index').on(sql`app.handle_key(${table.handle})`),
     check('users_handle_check', sql`${table.handle} ~ '^[a-z0-9_]{3,20}$'`),
@@ -73,6 +79,11 @@ export const sellerAccounts = appSchema.table(
       .notNull()
       .unique('seller_accounts_one_per_owner')
       .references(() => users.id),
+    /**
+     * false = it only keeps the collection of somebody who sells nothing. Then it is in no list of sellers, and
+     * nothing of it can be published. Once it is a shop it stays one, and createdAt is when it was opened as that.
+     */
+    isShop: boolean().notNull().default(true),
     /** Follows from grantedPlan and the subscription. Only updatePlan() writes it. */
     plan: text({ enum: PLANS }).notNull().default('free'),
     /** Given by an admin, without a payment. */

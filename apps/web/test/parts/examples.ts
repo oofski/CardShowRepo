@@ -184,6 +184,7 @@ export const me: Answer<'GET /v1/me'> = {
   isAdmin: false,
   hasSecondFactor: false,
   termsAgreed: null,
+  collection: null,
   sellers: [
     shop('owner', 'free', 'Northside Cards'),
     shop('staff', 'team', 'Lakeside Sports Cards and Collectibles'),

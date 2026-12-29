@@ -62,6 +62,8 @@ const itemOf = (number: number, more: Partial<FullItem> = {}): FullItem => ({
   visibility: 'live',
   saleState: 'available',
   ships: false,
+  inCollection: false,
+  isShownInCollection: false,
   photos: [photo('back'), photo('front')],
   flags: [],
   removal: null,

@@ -16,6 +16,8 @@ interface ReportSheetProps {
   about: { itemId: string } | { messageId: string } | { handle: string } | { ratingId: string };
   isOpen: boolean;
   onClose: () => void;
+  /** It is in a collection, and nobody has said that it is for sale. */
+  isShownOnly?: boolean;
 }
 
 const REASONS: Record<ReportReason, string> = {
@@ -37,15 +39,19 @@ function subjectOf(about: ReportSheetProps['about']): ReportSubject {
 }
 
 /** Tells us about something that is wrong. */
-export function ReportSheet({ about, isOpen, onClose }: ReportSheetProps) {
+export function ReportSheet({ about, isOpen, onClose, isShownOnly = false }: ReportSheetProps) {
   return (
     <Sheet title="Report" isOpen={isOpen} onClose={onClose}>
-      <ReportForm about={about} onDone={onClose} />
+      <ReportForm about={about} isShownOnly={isShownOnly} onDone={onClose} />
     </Sheet>
   );
 }
 
-function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDone: () => void }) {
+function ReportForm({
+  about,
+  isShownOnly,
+  onDone,
+}: Pick<ReportSheetProps, 'about'> & { isShownOnly: boolean; onDone: () => void }) {
   const [reason, setReason] = useState<ReportReason>();
   const [note, setNote] = useState('');
   const [tries, setTries] = useState(0);
@@ -71,7 +77,9 @@ function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDon
         legend="What is wrong?"
         value={reason}
         onValue={setReason}
-        options={REPORT_REASONS.filter((one) => isReasonFor(one, subject)).map((one) => ({
+        options={REPORT_REASONS.filter(
+          (one) => isReasonFor(one, subject) && !(isShownOnly && one === 'gone'),
+        ).map((one) => ({
           value: one,
           label: REASONS[one],
         }))}

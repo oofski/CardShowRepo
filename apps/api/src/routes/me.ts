@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import type { AuthProvider } from '@app/providers';
+import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -23,6 +24,7 @@ import {
   newNameSchema,
   publicSellerSchema,
 } from '../fields.ts';
+import { collectionIdOf, viewOwn } from '../own-collection.ts';
 import { refuse } from '../products.ts';
 
 export const membershipSchema = z
@@ -34,6 +36,14 @@ export const membershipSchema = z
     seller: publicSellerSchema.describe('The owner, whose name the shop has'),
   })
   .meta({ id: 'SellerMembership' });
+
+export const ownCollectionSchema = z
+  .object({
+    sellerId: idSchema.describe('What its cards belong to. A shop, when it stands in sellers too'),
+    isShown: z.boolean().describe('Everybody can look at it: GET /collections/{handle}'),
+    count: z.int().describe('Cards, also those that only the person sees'),
+  })
+  .meta({ id: 'OwnCollection' });
 
 const meSchema = z
   .object({
@@ -57,6 +67,9 @@ const meSchema = z
           'the code',
       ),
     sellers: z.array(membershipSchema).describe('The seller accounts they own or work for'),
+    collection: ownCollectionSchema
+      .nullable()
+      .describe('The cards that they keep. null = none yet, see POST /me/collection'),
     termsAgreed: z
       .string()
       .nullable()
@@ -82,19 +95,22 @@ function refuseReserved(names: Record<string, string>): void {
   refuse(reserved.map(([field]) => ({ path: `/${field}`, issue: 'reserved_name' })));
 }
 
-function toMe(
+const toMe = (
   user: LoadedAccount['user'],
   sellers: LoadedAccount['memberships'],
+  collection: z.input<typeof ownCollectionSchema> | null,
   { hasSecondFactor }: SignedIn['claims'],
-) {
-  return { ...user, sellers, hasSecondFactor };
-}
+) => ({ ...user, sellers, collection, hasSecondFactor });
 
 export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }> = async (
   app,
   { pool, auth },
 ) => {
   const db = createDatabase(pool);
+  const ownCollection = (req: FastifyRequest) => {
+    const me = accountOf(req);
+    return viewOwn(db, collectionIdOf(me), me.user);
+  };
 
   app.post(
     '/me',
@@ -139,7 +155,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
           contacts,
         }),
       );
-      return reply.code(201).send(toMe(user, [], claims));
+      return reply.code(201).send(toMe(user, [], null, claims));
     },
   );
 
@@ -159,11 +175,12 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
     async (req) => {
       const { token, claims } = signedInOf(req);
       const { id, user, memberships } = accountOf(req);
+      const collection = await ownCollection(req);
       if (claims.email === user.email && claims.phone === user.phone)
-        return toMe(user, memberships, claims);
+        return toMe(user, memberships, collection, claims);
       const contacts = await auth.fetchConfirmedContacts(token);
       const updated = await withTransaction(pool, (tx) => saveContacts(tx, id, contacts));
-      return toMe(updated, memberships, claims);
+      return toMe(updated, memberships, collection, claims);
     },
   );
 
@@ -184,7 +201,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       refuseReserved(req.body);
       const user = await renameUser(db, id, req.body.displayName);
       // Their own shop has the new name too.
-      return toMe(user, await loadMemberships(db, id), signedInOf(req).claims);
+      const shops = await loadMemberships(db, id);
+      return toMe(user, shops, await ownCollection(req), signedInOf(req).claims);
     },
   );
 
@@ -207,7 +225,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
     async (req) => {
       const { id, memberships } = accountOf(req);
       const user = await withTransaction(pool, (tx) => agreeToTerms(tx, id, req.body.version));
-      return toMe(user, memberships, signedInOf(req).claims);
+      return toMe(user, memberships, await ownCollection(req), signedInOf(req).claims);
     },
   );
 

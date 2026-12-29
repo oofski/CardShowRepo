@@ -78,7 +78,7 @@ export interface TestApi {
     account?: Partial<typeof users.$inferInsert>,
   ) => Promise<Person>;
   addSeller: (
-    owner: Person,
+    owner: Pick<Person, 'id'>,
     values?: Partial<typeof sellerAccounts.$inferInsert>,
   ) => Promise<string>;
   addStaff: (sellerId: string, person: Person) => Promise<void>;

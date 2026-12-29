@@ -128,6 +128,7 @@ describe('the thing in the path, for a stranger', () => {
 describe('an id that the phone of somebody else has made', () => {
   const operations = [
     'POST /v1/items',
+    'POST /v1/me/collection',
     'POST /v1/items/{itemId}/offers',
     'POST /v1/offers/{offerId}/counter',
     'POST /v1/bids',

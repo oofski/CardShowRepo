@@ -27,7 +27,8 @@ export const REASONS: Record<Notice['reason'], string> = {
 export function outcomeText(kind: Notice['kind'], isKept: boolean): string {
   if (isKept) return 'We have read your answer. It stays as it is.';
   const undone: Partial<typeof DONE> = {
-    item_removed: 'We have taken this back. Only your shop sees the card until you show it again.',
+    // Not who sees it: in a collection that is shown everybody does at once.
+    item_removed: 'We have taken this back. The card is for sale again only when you say so.',
     suspended: 'We have taken this back. Your account is open again.',
   };
   return undone[kind] ?? 'We have taken this back.';

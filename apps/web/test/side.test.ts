@@ -42,17 +42,26 @@ test('the choice belongs to one person, and goes when they sign out', () => {
 
 test.each<[string, Parameters<typeof menuOf>, string]>([
   ['a stranger', [], 'Cards, Booths, Sell, Watching, Deals'],
-  ['a buyer', ['buyer'], 'Cards, Booths, Watching, Deals, Sell'],
-  ['a buyer with a shop', ['buyer', { hasShop: true }], 'Cards, Booths, Watching, Deals, Sell'],
+  ['a buyer', ['buyer'], 'Cards, Booths, Watching, Deals, Collection'],
+  [
+    'a buyer with a shop',
+    ['buyer', { hasShop: true }],
+    'Cards, Booths, Watching, Deals, Collection',
+  ],
   ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Tables, Deals, Cards'],
   ['a seller without a shop', ['seller'], 'Sell, Deals, Booths, Watching, Cards'],
 ])('the menu of %s has five entries, and one more for an admin', (_who, [side, more], entries) => {
-  const labels = (isAdmin: boolean) =>
+  const labels = (isAdmin: boolean, isPhone = false) =>
     menuOf(side, { ...more, isAdmin })
+      .filter(({ only }) => !isPhone || only === undefined)
       .map(({ label }) => label)
       .join(', ');
-  expect(labels(false)).toBe(entries);
-  expect(labels(true)).toBe(`${entries}, Dashboard`);
+  // A phone has room for five. A computer also has the collection when it is none of them.
+  const all = entries.includes('Collection') ? entries : `${entries}, Collection`;
+  expect(labels(false, true)).toBe(entries);
+  expect(labels(true, true)).toBe(entries);
+  expect(labels(false)).toBe(all);
+  expect(labels(true)).toBe(`${all}, Dashboard`);
 });
 
 test('each entry is marked on its own page, and each side begins at one of its entries', () => {

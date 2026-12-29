@@ -7,6 +7,7 @@ import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema, idSchema, textSchema } from '../fields.ts';
+import { hasCollectionSchema } from '../public-collections.ts';
 import { addRating, listRatings } from '../ratings.ts';
 import { findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
@@ -84,6 +85,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           200: z.object({
             average: z.number().nullable().describe('With one decimal. null = nobody has rated'),
             count: z.int(),
+            hasCollection: hasCollectionSchema,
             ratings: z.array(
               z.object({
                 id: idSchema.describe('Only to report it. It says nothing about the sale'),

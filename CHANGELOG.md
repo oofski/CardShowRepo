@@ -2,6 +2,14 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.10 (2026-12-29)
+
+- My collection: keep your cards with clean studio pictures. You need no shop for it.
+- Show your collection to everyone with one button, send the link to friends, and hide it again whenever you want.
+- It shows no price, nobody sees what you paid, and nobody can buy a card there.
+- You want to sell one of these cards? Open a shop, and your collection comes along.
+- Sellers can show cards of their inventory in their collection too.
+
 ## 1.0.9 (2026-12-29)
 
 - A small chip says whether you are a buyer or a seller now: blue for buying, green for selling.

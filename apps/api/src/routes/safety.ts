@@ -99,8 +99,8 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       schema: {
         summary: 'Report an item, a message, a person or a rating',
         description:
-          'Name one of itemId, messageId, handle and ratingId: an item that is public, a message that the ' +
-          'other side wrote to you, a person, or a rating that is about a seller or about you. An admin looks at ' +
+          'Name one of itemId, messageId, handle and ratingId: an item that is public or a card of a collection ' +
+          'that everybody sees, a message that the other side wrote to you, a person, or a rating that is about a seller or about you. An admin looks at ' +
           'every report, and nothing happens by itself. The reported person is not told, and you do not hear what ' +
           'came of it: say so once. wrong_card and gone are only for an item, impersonation only for a person. A ' +
           '409 is own_content (it is yours, or of the seller you work for), or too_many_reports: they can report ' +

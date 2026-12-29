@@ -178,6 +178,38 @@ describe('a photo with the number of another slab', () => {
     ]);
   });
 
+  it('is found in a collection too, on both sides, and only while everybody sees it', async () => {
+    const [collector, thief, hidden] = [await addSeller(), await addSeller(), await addSeller()];
+    const isShown = { collectionShownAt: new Date() };
+    for (const { ownerId } of [collector, thief]) {
+      await inventory.db.update(users).set(isShown).where(eq(users.id, ownerId));
+    }
+    const kept = {
+      visibility: 'private',
+      firstListedAt: null,
+      inCollectionSince: new Date(),
+    } as const;
+    // Somebody sells a card with the photo from a collection.
+    const other = await collector.list(kept);
+    const stolen = await thief.list({ certNumber: '11111111' });
+    // Nobody can have copied the photo of this one, and an admin must not hear of it.
+    await hidden.list({ ...kept, certNumber: '10000002' });
+    await addPhoto(stolen, [{}, { number: '10000002' }]);
+    // And somebody shows the photo of a card that is for sale as their own.
+    const forSale = await hidden.list({ certNumber: '10000009' });
+    const copied = await thief.list({ ...kept, certNumber: '22222222' });
+    await addPhoto(copied, [{ number: '10000009' }]);
+    // People forget to take out what they have sold.
+    await collector.list({ ...kept, certNumber: '10000009' });
+    await find();
+    const CASE = { reason: 'photo_of_other', about: thief.ownerId };
+    const all = await found();
+    expect(all).toHaveLength(2);
+    expect(all).toContainEqual({ ...CASE, itemId: stolen, other });
+    // The one that is for sale comes first of the two with this number.
+    expect(all).toContainEqual({ ...CASE, itemId: copied, other: forSale });
+  });
+
   it('is found in every form in which a code can have it', async () => {
     const [victim, thief] = [await addSeller(), await addSeller()];
     const slabs = [

@@ -34,6 +34,13 @@ const DRAWINGS = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  /** Two cards, one behind the other. */
+  collection: (
+    <>
+      <rect x="9" y="6" width="11" height="15" rx="2" />
+      <path d="M9 18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1" />
+    </>
+  ),
   copy: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2" />

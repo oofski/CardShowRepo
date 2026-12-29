@@ -10,6 +10,7 @@ import {
   contentsOf,
   createScene,
   type Expected,
+  itsOwners,
   outcomeOf,
   prepare,
   removeAll,
@@ -17,7 +18,6 @@ import {
   ROLES,
   type Route,
   type Scene,
-  theseMembers,
   verified,
 } from './permission-table.ts';
 import { giveCard } from './purchase-scene.ts';
@@ -111,7 +111,7 @@ const REFUSED: [what: string, operation: string, route: Route][] = [
     {
       params: async ({ itemId }) => ({ itemId }),
       body: { version: 1, visibility: 'live', ships: true },
-      expected: change(theseMembers(0), (one) => one || OFF),
+      expected: change(itsOwners(0), (one) => one || OFF),
     },
   ],
 ];

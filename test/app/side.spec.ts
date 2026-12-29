@@ -24,14 +24,20 @@ const sheet = (page: Page) =>
 const choice = (page: Page, name: 'I buy' | 'I sell') =>
   sheet(page).getByRole('button', { name: new RegExp(`^${name}`) });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-const entries = (page: Page) => menu(page).locator('li a');
+const entries = (page: Page) => menu(page).locator('li a').filter({ visible: true });
 const says = (page: Page, text: string) =>
   expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
 
 const STRANGER = ['Cards', 'Booths', 'Sell', 'Watching', 'Deals'];
-const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Sell'];
+const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
 const SELLER = ['Sell', 'Inventory', 'Tables', 'Deals', 'Cards'];
 const WITHOUT_SHOP = ['Sell', 'Deals', 'Booths', 'Watching', 'Cards'];
+
+/** A phone has room for five. A computer also has the collection when it is none of them. */
+const withMore = (page: Page, five: string[]) =>
+  (page.viewportSize()?.width ?? 0) < 900 || five.includes('Collection')
+    ? five
+    : [...five, 'Collection'];
 
 async function isBuyer(page: Page): Promise<void> {
   await expect(chip(page)).toHaveText('Buyer');
@@ -39,7 +45,7 @@ async function isBuyer(page: Page): Promise<void> {
 }
 async function isSeller(page: Page, menuIs = SELLER): Promise<void> {
   await expect(chip(page)).toHaveText('Seller');
-  await expect(entries(page)).toHaveText(menuIs);
+  await expect(entries(page)).toHaveText(withMore(page, menuIs));
 }
 /** Two taps. */
 async function change(page: Page, name: 'I buy' | 'I sell'): Promise<void> {
@@ -73,7 +79,7 @@ test('somebody new says that they sell, and opens their shop', async ({
   phoneNumber,
 }) => {
   await page.goto('/cards');
-  await expect(entries(page)).toHaveText(STRANGER);
+  await expect(entries(page)).toHaveText(withMore(page, STRANGER));
   await expect(chip(page)).toHaveCount(0);
   await page.getByRole('link', { name: 'Sign in, or your account' }).click();
   await signIn(page, newAddress());
@@ -219,7 +225,7 @@ test('a buyer who opens their shop is a seller, also when the answer gets lost',
   await isSeller(page, WITHOUT_SHOP);
   await change(page, 'I buy');
   await isBuyer(page);
-  await menu(page).getByRole('link', { name: 'Sell' }).click();
+  await page.goto('/sell');
   await expect(heading(page)).toHaveText('Sell');
   await isBuyer(page); // to look at the page changes nothing
   const { done } = await loseAnswer(page, 'POST /v1/seller');
@@ -320,7 +326,7 @@ test('a second tab changes with the first, and the next person begins on a side 
   for (const tab of [page, other]) {
     await expect(tab.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
     await expect(chip(tab)).toHaveCount(0);
-    await expect(entries(tab)).toHaveText(STRANGER);
+    await expect(entries(tab)).toHaveText(withMore(tab, STRANGER));
   }
   const kept = await page.evaluate(() => Object.keys(localStorage));
   expect(kept.filter((key) => key.endsWith(':side'))).toEqual([]);
@@ -523,7 +529,7 @@ test('an admin has the dashboard in the menu of a computer on both sides', async
   await page.setViewportSize({ width: 1_440, height: 900 });
   await expect(entries(page)).toHaveText([...BUYER, 'Dashboard']);
   await change(page, 'I sell');
-  await expect(entries(page)).toHaveText([...WITHOUT_SHOP, 'Dashboard']);
+  await expect(entries(page)).toHaveText([...WITHOUT_SHOP, 'Collection', 'Dashboard']);
   await menu(page).getByRole('link', { name: 'Dashboard' }).click();
   await expect(heading(page)).toHaveText('Dashboard');
   await takePicture(page, 'side-admin');

@@ -8,6 +8,7 @@ export {
   isBidShown,
   settleBids,
 } from './bids.ts';
+export { isInShownCollection } from './collections.ts';
 export {
   closeOffers,
   endHold,

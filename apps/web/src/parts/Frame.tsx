@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
@@ -14,7 +15,7 @@ import { stepFor } from '../auth/steps.ts';
 import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop, useSide, useWho } from '../person.tsx';
+import { useCollection, useMe, useShop, useSide, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
@@ -115,11 +116,29 @@ export function Frame({
 /** The tab that the present screen belongs to, from screens.ts. */
 export const CurrentTab = createContext<Tab | undefined>(undefined);
 
+/** As in components.css. */
+const WIDE = '(min-width: 900px)';
+function watchWidth(listener: () => void): () => void {
+  const query = matchMedia(WIDE);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+const useIsWide = (): boolean =>
+  useSyncExternalStore(
+    watchWidth,
+    () => matchMedia(WIDE).matches,
+    () => false,
+  );
+
 function Tabs() {
-  const current = use(CurrentTab);
+  const tab = use(CurrentTab);
+  const isWide = useIsWide();
   const hasShop = useShop() !== undefined;
   const isAdmin = useMe()?.isAdmin === true;
   const tabs = menuOf(useSide(), { hasShop, isAdmin });
+  // Where the bar of a phone has no place for it, the own collection is a part of the page Watching.
+  const isAway = !isWide && tabs.some((one) => one.tab === tab && one.only !== undefined);
+  const current = tab === 'collection' && isAway ? 'watching' : tab;
   const waiting = useDealsCount();
   const isLocked = useWho().state === 'suspended';
   const { app } = useServices();
@@ -133,12 +152,12 @@ function Tabs() {
         <SideChip />
       </div>
       <ul>
-        {tabs.map(({ tab, label, icon, href }) => (
-          <li key={tab} className={tab === 'dashboard' ? 'only-wide' : undefined}>
-            <Link href={href} aria-current={tab === current ? 'page' : undefined}>
+        {tabs.map(({ tab: one, label, icon, href, only }) => (
+          <li key={one} className={only}>
+            <Link href={href} aria-current={one === current ? 'page' : undefined}>
               <Icon name={icon} />
               {label}
-              {tab === 'deals' && waiting > 0 && (
+              {one === 'deals' && waiting > 0 && (
                 <>
                   <span className="count" aria-hidden="true">
                     {waiting > 99 ? '99+' : waiting}
@@ -248,10 +267,14 @@ function SignInToSend() {
 function NoConnection() {
   const isOffline = useIsOffline();
   const hasShop = useShop() !== undefined;
+  const hasCollection = useCollection() !== undefined;
   if (!isOffline) return null;
   return (
     <p className="no-connection" role="status">
-      No connection. {hasShop && 'You can scan, add and sell. The rest needs a connection.'}
+      No connection.{' '}
+      {hasShop
+        ? 'You can scan, add and sell. The rest needs a connection.'
+        : hasCollection && 'You can add cards to your collection. The rest needs a connection.'}
     </p>
   );
 }

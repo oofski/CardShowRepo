@@ -35,11 +35,11 @@ afterEach(() => {
 afterAll(() => api.close());
 
 type Item = Partial<typeof items.$inferInsert>;
-type Sitemap = Record<'cards' | 'boxes', string[]>;
+type Sitemap = Record<'cards' | 'boxes' | 'collections', string[]>;
 const PSA_9 = { grader: 'PSA', grade: '9', certNumber: '84512277' } as const;
-const { sitemapMinutes, sitemapCards, sitemapBoxes } = businessConfig.website;
+const { sitemapMinutes, sitemapCards, sitemapBoxes, sitemapCollections } = businessConfig.website;
 const NO_LOG = { warn: () => {} };
-const load = () => loadSitemap(api.db, { sitemapCards, sitemapBoxes }, NO_LOG);
+const load = () => loadSitemap(api.db, { sitemapCards, sitemapBoxes, sitemapCollections }, NO_LOG);
 
 const addSeller = async () => {
   const owner = await api.addPerson({}, { verificationLevel: 2 });
@@ -146,14 +146,33 @@ async function readPages(): Promise<Sitemap> {
     for (const { id } of rows) if (await isWorthIt(`/${kind}/${id}`)) found.push(id);
     return found;
   };
-  return { cards: await pick('cards', allCards), boxes: await pick('boxes', allBoxes) };
+  const collections = [];
+  for (const { handle } of await api.db.select().from(users).orderBy(users.handle)) {
+    const page = await api.call(undefined, 'GET', `/v1/collections/${handle}`);
+    if (page.statusCode === 200 && page.json<{ total: number }>().total > 0) {
+      collections.push(handle);
+    }
+  }
+  return {
+    cards: await pick('cards', allCards),
+    boxes: await pick('boxes', allBoxes),
+    collections,
+  };
+}
+
+/** Somebody who has a card in their collection. */
+async function addCollection(values: Partial<typeof users.$inferInsert>, item: Item = {}) {
+  const { owner, sellerId } = await addSeller();
+  await api.addItem(sellerId, { inCollectionSince: new Date(), ...item });
+  await api.db.update(users).set(values).where(eq(users.id, owner.id));
+  return owner.handle;
 }
 
 const namesOf = (all: Record<string, string>, found: string[]) =>
   Object.keys(all).filter((name) => found.includes(all[name] ?? ''));
 
 describe('the list for search engines', () => {
-  it('has exactly the cards and boxes whose page has a copy or a public sale', async () => {
+  it('has exactly the cards and boxes whose page has a copy or a public sale, and the collections that are shown', async () => {
     const oneOfEach = await addOneOfEach(
       (values) => api.addCard(values),
       (cardId) => ({ cardId, ...PSA_9 }),
@@ -182,7 +201,19 @@ describe('the list for search engines', () => {
       visibility: 'live',
     });
 
+    const collectionShownAt = new Date();
+    const shown = await addCollection({ collectionShownAt });
+    const unseen = [
+      await addCollection({ collectionShownAt: null }),
+      await addCollection({ collectionShownAt, status: 'suspended' }),
+      await addCollection({ collectionShownAt }, { inCollectionSince: null }),
+      await addCollection({ collectionShownAt }, { removedAt: new Date() }),
+      await addCollection({ collectionShownAt }, { saleState: 'completed' }),
+    ];
+
     const sitemap = await load();
+    expect(sitemap.collections).toEqual([shown]);
+    expect(unseen).toHaveLength(5);
     const isYes = (name: string) => name.startsWith('yes');
     expect(namesOf(oneOfEach, sitemap.cards)).toEqual(Object.keys(oneOfEach).filter(isYes));
     expect(namesOf(someBoxes, sitemap.boxes)).toEqual(Object.keys(someBoxes).filter(isYes));
@@ -193,7 +224,7 @@ describe('the list for search engines', () => {
     expect(sitemap).toEqual(await readPages());
   });
 
-  it('is the same for everybody, and has nothing but ids', async () => {
+  it('is the same for everybody, and has nothing but ids and names', async () => {
     const seller = await addSeller();
     await api.addItem(seller.sellerId, { visibility: 'live' });
     const expected = await load();
@@ -208,18 +239,29 @@ describe('the list for search engines', () => {
   });
 
   it('is cut at its end, and says so in the log', async () => {
-    const { cards: all, boxes } = await load();
+    for (let n = 0; n < 2; n += 1) await addCollection({ collectionShownAt: new Date() });
+    const { cards: all, boxes, collections } = await load();
     const warn = vi.fn<FastifyBaseLogger['warn']>();
-    const cut = await loadSitemap(api.db, { sitemapCards: 2, sitemapBoxes: 1 }, { warn });
-    expect(cut).toEqual({ cards: all.slice(0, 2), boxes: boxes.slice(0, 1) });
+    const few = { sitemapCards: 2, sitemapBoxes: 1, sitemapCollections: 1 };
+    const cut = await loadSitemap(api.db, few, { warn });
+    expect(cut).toEqual({
+      cards: all.slice(0, 2),
+      boxes: boxes.slice(0, 1),
+      collections: collections.slice(0, 1),
+    });
     expect(warn.mock.calls).toEqual([
       [{ kind: 'cards', most: 2 }, 'the sitemap is cut'],
       [{ kind: 'boxes', most: 1 }, 'the sitemap is cut'],
+      [{ kind: 'collections', most: 1 }, 'the sitemap is cut'],
     ]);
     // As many as there is room for is not too many.
     warn.mockClear();
-    const most = { sitemapCards: all.length, sitemapBoxes: boxes.length };
-    expect(await loadSitemap(api.db, most, { warn })).toEqual({ cards: all, boxes });
+    const most = {
+      sitemapCards: all.length,
+      sitemapBoxes: boxes.length,
+      sitemapCollections: collections.length,
+    };
+    expect(await loadSitemap(api.db, most, { warn })).toEqual({ cards: all, boxes, collections });
     expect(warn).not.toHaveBeenCalled();
   });
 });

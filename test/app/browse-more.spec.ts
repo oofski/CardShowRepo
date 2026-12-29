@@ -472,6 +472,7 @@ test('what buyers have written is behind the stars, as text', async ({ people })
   const comment = '<b>Fast</b> & well packed.\nAs in the photo: https://example.com';
   const ratings: Answer<'GET /v1/sellers/{handle}/ratings'> = {
     average: 4.5,
+    hasCollection: false,
     count: 2,
     ratings: [
       { id: crypto.randomUUID(), stars: 5, comment, month: '2026-12' },

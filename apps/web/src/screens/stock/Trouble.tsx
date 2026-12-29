@@ -9,7 +9,10 @@ import { Held, SaleTrouble } from './SaleTrouble.tsx';
 
 /** What only the person can answer about something that this phone wanted to send, and the ways to go on. */
 export function Trouble({ entry, onDone }: TroubleProps) {
-  const isMember = useMe()?.sellers.some(({ sellerId }) => sellerId === entry.sellerId) ?? true;
+  const me = useMe();
+  const isShop = me?.sellers.some(({ sellerId }) => sellerId === entry.sellerId) ?? true;
+  // It is empty when the collection had not begun yet.
+  const isMember = isShop || ['', me?.collection?.sellerId].includes(entry.sellerId);
   if (entry.kind === 'sale' && entry.heldFor) return <Held entry={entry} onDone={onDone} />;
   if (entry.state !== 'stuck' && entry.state !== 'draft') return null;
   if (!isMember) {
@@ -27,8 +30,10 @@ export function Trouble({ entry, onDone }: TroubleProps) {
 
 function PhotoTrouble({ entry, onDone }: TroubleProps<PhotoEntry>) {
   const { path } = useAddress();
+  const isShop = useMe()?.sellers.some(({ sellerId }) => sellerId === entry.sellerId) ?? true;
   const { status = 0, code = '' } = entry.problem ?? {};
-  const card = 'itemId' in entry.item ? `/inventory/${entry.item.itemId}` : path;
+  const list = isShop ? '/inventory' : '/collection';
+  const card = 'itemId' in entry.item ? `${list}/${entry.item.itemId}` : path;
   if (code === 'not_uploaded') {
     // Nothing is wrong with it.
     const text = 'This photo did not get through. It is still on this phone.';

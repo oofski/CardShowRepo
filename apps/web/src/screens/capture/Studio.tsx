@@ -15,7 +15,7 @@ interface StudioProps {
   width?: number;
 }
 
-/** How buyers will see it. The server makes the picture itself, with the same place, edge and shadow. */
+/** How others will see it. The server makes the picture itself, with the same place, edge and shadow. */
 export function Studio({ photo, size, corners, shape, width = 230 }: StudioProps) {
   const scale = width / STAGE.width;
   const px = (value: number) => `${value * scale}px`;
@@ -26,7 +26,7 @@ export function Studio({ photo, size, corners, shape, width = 230 }: StudioProps
     <div
       className="studio"
       role="img"
-      aria-label="The finished picture, as buyers will see it"
+      aria-label="The finished picture, as others will see it"
       style={{ width, height: px(STAGE.height) }}
     >
       <div

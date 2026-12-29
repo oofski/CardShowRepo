@@ -21,10 +21,13 @@ export function ItemNotes({
   item,
   sale,
   isOwner,
+  isCollector = false,
 }: {
   item: Item;
   sale: SaleEntry | undefined;
   isOwner: boolean;
+  /** It is in the collection of somebody without a shop. */
+  isCollector?: boolean;
 }) {
   const { holds } = useCopy();
   const { id, removal, saleState, flags } = item;
@@ -37,7 +40,8 @@ export function ItemNotes({
           kind="bad"
           text={
             <>
-              We have taken this card down, and only your shop sees it. {REASONS[removal.reason]}
+              We have taken this card down, and only {isCollector ? 'you see' : 'your shop sees'}{' '}
+              it. {REASONS[removal.reason]}
               {removal.note !== '' && <span className="as-written"> {removal.note}</span>}
             </>
           }

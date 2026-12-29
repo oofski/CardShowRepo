@@ -30,12 +30,17 @@ export const sitemapRoutes: FastifyPluginAsync<{ pool: Pool }> = async (app, { p
         description:
           'For the website, which makes its sitemap.xml of it. The ids of all cards and boxes whose page has a ' +
           'copy, held ones and teasers included, or a sale: what GET /cards/{id}/market counts as asks and sales. ' +
-          `By id, at most ${website.sitemapCards} cards and ${website.sitemapBoxes} boxes. It can be ` +
+          `By id, at most ${website.sitemapCards} cards and ${website.sitemapBoxes} boxes. And the handles of ` +
+          `those who show a collection, at most ${website.sitemapCollections}. It can be ` +
           `${website.sitemapMinutes} minutes old, so a page can be gone by then.`,
         tags: ['Market'],
         response: {
           200: z
-            .object({ cards: z.array(idSchema), boxes: z.array(idSchema) })
+            .object({
+              cards: z.array(idSchema),
+              boxes: z.array(idSchema),
+              collections: z.array(z.string()),
+            })
             .meta({ id: 'Sitemap' }),
         },
       },

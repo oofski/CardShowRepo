@@ -6,7 +6,7 @@ const NOBODY = { handle: '', displayName: '' };
 
 /**
  * What may go to the app inside of a page. That page can stay in a search engine or an archive for years, so it never says
- * who sells or bids.
+ * who sells or bids. Only a collection says whose it is, because its owner shows it under that name.
  */
 const CLEAN = {
   'GET /v1/listings': (list: Answer<'GET /v1/listings'>) => ({
@@ -15,6 +15,8 @@ const CLEAN = {
   }),
   'GET /v1/cards/{cardId}/market': withoutBids,
   'GET /v1/boxes/{boxId}/market': withoutBids,
+  'GET /v1/collections/{handle}': (collection: Answer<'GET /v1/collections/{handle}'>) =>
+    collection,
   'GET /v1/shows': (list: Answer<'GET /v1/shows'>) => list,
   'GET /v1/shows/{showId}': (show: Answer<'GET /v1/shows/{showId}'>) => show,
 };
@@ -39,7 +41,11 @@ type Handed = {
   };
 }[HandedRoute];
 
-const LISTS: readonly HandedRoute[] = ['GET /v1/listings', 'GET /v1/shows'];
+const LISTS: readonly HandedRoute[] = [
+  'GET /v1/collections/{handle}',
+  'GET /v1/listings',
+  'GET /v1/shows',
+];
 
 /** The page that somebody opens, for the app. What the API did not say in time is not in it, and the app asks. */
 export function handOver(path: string, title: string, answers: readonly Handed[]): FirstPage {

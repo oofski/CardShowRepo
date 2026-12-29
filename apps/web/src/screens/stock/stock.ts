@@ -131,10 +131,14 @@ export const FILTERS = [
   { name: 'next_show', label: 'Next show' },
   { name: 'teaser', label: 'Coming soon' },
   { name: 'private', label: 'Only my shop' },
+  { name: 'collection', label: 'Shown in the collection' },
 ] as const;
 export type Filter = (typeof FILTERS)[number]['name'];
 export const readFilter = (text: string | null): Filter =>
   FILTERS.find(({ name }) => name === text)?.name ?? 'all';
+
+/** Everybody sees it in the collection of the owner, also when nobody can buy it. A copy of an older app does not say it. */
+export const isSeenThere = ({ isShownInCollection }: Item): boolean => Boolean(isShownInCollection);
 
 /** Something about it is wrong, or we have asked something. */
 const needsLook = ({ flags, removal, photos }: Item) =>
@@ -149,7 +153,17 @@ export function fits({ item, sale, isUnnamed, isHeld }: Line, filter: Filter): b
   if (item === undefined) return filter === 'private'; // new, so nobody else sees it
   if (filter === 'look') return needsLook(item);
   if (filter === 'hold') return isHeld;
+  if (filter === 'collection') return isSeenThere(item);
+  if (filter === 'private' && isSeenThere(item)) return false;
   return item.visibility === filter;
+}
+
+/** Who sees cards that somebody takes down. `stay`: so many of them are shown in a collection, for example in yours. */
+export function takenDownText(count: number, stay: number, collection: string): string {
+  if (stay === 0) return 'Only your shop sees them then.';
+  if (stay === count)
+    return `Nobody can buy them then, but everyone still sees them in ${collection}.`;
+  return `Only your shop sees them then, but everyone still sees ${stay} of them in ${collection}.`;
 }
 
 /** Without accents, so that Doncic finds Dončić. */

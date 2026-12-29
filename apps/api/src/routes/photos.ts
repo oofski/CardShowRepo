@@ -115,7 +115,10 @@ const TOO_MANY =
   'yet: use the links that are left, delete photos whose upload has failed, or wait a minute)';
 const tags = ['Photos'];
 const { photos: limits } = businessConfig.limits.routes;
-const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
+/** Also for somebody without a shop, and the cards of their own collection. */
+const itemOwner = {
+  access: { who: 'seller_member', minLevel: 1, evenCollector: true },
+} as const;
 const ofItem = z.object({ itemId: idSchema });
 const ofPhoto = z.object({ itemId: idSchema, photoId: idSchema });
 
@@ -143,7 +146,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos',
     {
-      config: { ...member, limit: 'photos' },
+      config: { ...itemOwner, limit: 'photos' },
       schema: {
         summary: 'Add a photo',
         description:
@@ -193,7 +196,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos/:photoId/uploaded',
     {
-      config: { ...member, limit: 'photos' },
+      config: { ...itemOwner, limit: 'photos' },
       schema: {
         summary: 'Say that a photo is uploaded',
         description:
@@ -222,7 +225,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.patch(
     '/items/:itemId/photos/:photoId',
     {
-      config: { ...member, limit: 'photos' },
+      config: { ...itemOwner, limit: 'photos' },
       schema: {
         summary: 'Set the corners of a card or slab, or change its studio picture',
         description:
@@ -251,7 +254,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos/:photoId/confirm',
     {
-      config: member,
+      config: itemOwner,
       schema: {
         summary: 'Confirm the certificate number in a photo',
         description:
@@ -281,7 +284,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.delete(
     '/items/:itemId/photos/:photoId',
     {
-      config: member,
+      config: itemOwner,
       schema: {
         summary: 'Delete a photo',
         description:

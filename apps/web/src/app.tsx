@@ -29,7 +29,15 @@ import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
-import { admit, useSettings, useShop, useSide, useWho, WhoIsHere } from './person.tsx';
+import {
+  admit,
+  useCollection,
+  useSettings,
+  useShop,
+  useSide,
+  useWho,
+  WhoIsHere,
+} from './person.tsx';
 import { startReports } from './report.ts';
 import {
   type Address,
@@ -434,7 +442,7 @@ function InBackground() {
   const { call } = useServices();
   const queries = useQueryClient();
   const isIn = useWho().state === 'account';
-  const hasShop = useShop() !== undefined;
+  const [hasShop, hasCollection] = [useShop() !== undefined, useCollection() !== undefined];
   const unread = useNewsCount()?.unread;
   const known = useRef(unread);
   useSettings(); // so that the first screen that needs them has them
@@ -450,8 +458,8 @@ function InBackground() {
   }, [unread, queries]);
 
   useEffect(() => {
-    if (hasShop) keepReader();
-  }, [hasShop]);
+    if (hasShop || hasCollection) keepReader();
+  }, [hasShop, hasCollection]);
 
   useEffect(() => {
     const wish = isIn ? takeWish('follow') : undefined;

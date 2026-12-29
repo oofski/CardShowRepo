@@ -44,7 +44,7 @@ export const certCheckSchema = z
       'copy real numbers. inactive: the grader has withdrawn it. Nothing is checked at the moment',
   );
 
-const itemSchema = z
+export const itemSchema = z
   .object({
     id: idSchema,
     sellerId: idSchema,
@@ -68,6 +68,17 @@ const itemSchema = z
     visibility,
     saleState: z.enum(SALE_STATES),
     ships: z.boolean().describe('Sold online too, and not only at the booth'),
+    inCollection: z
+      .boolean()
+      .describe(
+        'Its owner has it in their collection. Everybody sees it there while they show that, also when it is private',
+      ),
+    isShownInCollection: z
+      .boolean()
+      .describe(
+        'Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is ' +
+          'only as private as that. Say it to whoever takes one down, and to staff too',
+      ),
     photos: z.array(photoSchema),
     flags: z
       .array(z.enum(ITEM_FLAGS))
@@ -98,7 +109,7 @@ const itemSchema = z
 const sellerId = idSchema
   .optional()
   .describe('Required for someone who belongs to several sellers');
-const product = {
+export const productInput = {
   cardId: idSchema
     .optional()
     .describe(
@@ -127,6 +138,12 @@ const params = z.object({ itemId: idSchema });
 const tags = ['Inventory'];
 const OWNER_ONLY = 'A 403 is also owner_only: whoever works there cannot send costCents.';
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
+/** Also for somebody without a shop, and the cards of their own collection. */
+const itemOwner = {
+  access: { who: 'seller_member', minLevel: 1, evenCollector: true },
+} as const;
+const ALSO_COLLECTORS =
+  'Also for the cards of the own collection, when somebody has no shop: see POST /me/collection.';
 
 export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -156,7 +173,12 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
           `Ask the person whether it is that one, and send the id, or else a variation. ${OWNER_ONLY}`,
         tags,
-        body: z.strictObject({ clientId: idSchema.optional(), sellerId, ...product, ...terms }),
+        body: z.strictObject({
+          clientId: idSchema.optional(),
+          sellerId,
+          ...productInput,
+          ...terms,
+        }),
         response: {
           200: itemSchema,
           201: itemSchema,
@@ -213,9 +235,10 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.get(
     '/items/:itemId',
     {
-      config: member,
+      config: itemOwner,
       schema: {
         summary: 'Show an item',
+        description: ALSO_COLLECTORS,
         tags,
         params,
         response: { 200: itemSchema, 404: errorBodySchema },
@@ -230,7 +253,7 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.patch(
     '/items/:itemId',
     {
-      config: member,
+      config: itemOwner,
       schema: {
         summary: 'Change, publish or take down an item',
         description:
@@ -241,14 +264,23 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), ' +
           'photo_required, payouts_required. removed: we have taken it down, so show its "removal". With details, ' +
           '/itemId is another item of this seller with the same certificate that we have taken down: load that one, ' +
-          `and show its "removal". ${OWNER_ONLY}`,
+          'and show its "removal". The same with inCollection, and for the slab of an item that is in the ' +
+          'collection. collection_full: with inCollection, their collection has as many cards as it can ' +
+          'have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or ' +
+          'they want to take it out of their collection: without a shop it would be nowhere, so delete it. A ' +
+          '403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the ' +
+          `collection is that of the owner. ${ALSO_COLLECTORS}`,
         tags,
         params,
         body: z.strictObject({
           version: z.int().positive(),
-          ...product,
+          ...productInput,
           ...terms,
           visibility: visibility.optional(),
+          inCollection: z
+            .boolean()
+            .optional()
+            .describe('Only the owner can change it, also for a reserved item'),
         }),
         response: { 200: itemSchema, 404: errorBodySchema, 409: errorBodySchema },
       },
@@ -257,6 +289,13 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const { itemId } = req.params;
       const { sellerId: id, role } = await membershipForItem(db, req, itemId);
       refuseCostFromStaff(role, req.body.costCents);
+      if (role !== 'owner' && req.body.inCollection !== undefined) {
+        throw new HttpError(
+          403,
+          'owner_only',
+          'Only the owner decides what is in their collection',
+        );
+      }
       const author = { sellerId: id, userId: accountOf(req).id };
       await withTransaction(pool, (tx) =>
         changeItem(tx, { jobs, payments }, author, itemId, req.body),
@@ -268,13 +307,13 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.delete(
     '/items/:itemId',
     {
-      config: member,
+      config: itemOwner,
       schema: {
         summary: 'Delete an item',
         description:
           'Not possible once it is reserved or sold (not_available), nor once someone has made an offer for ' +
           'it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down ' +
-          'stays too (removed).',
+          `stays too (removed). ${ALSO_COLLECTORS}`,
         tags,
         params,
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },

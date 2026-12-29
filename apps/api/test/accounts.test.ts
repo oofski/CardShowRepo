@@ -51,6 +51,7 @@ describe('creating an account', () => {
       isAdmin: false,
       hasSecondFactor: false,
       sellers: [],
+      collection: null,
       termsAgreed: null,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) as string,
     });

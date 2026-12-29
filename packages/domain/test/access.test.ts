@@ -6,6 +6,7 @@ import {
   type AccessRule,
   type Caller,
   chooseMembership,
+  ownedSellerId,
 } from '../src/index.ts';
 
 const USER: Account = {
@@ -93,6 +94,28 @@ it('lets a suspended person read why, and nothing else about the rule changes', 
     'suspendedAdmin',
   ]);
   expect(accessDenial(rule, CALLERS.anonymous)).toBe('sign_in_required');
+});
+
+describe('somebody who only keeps a collection', () => {
+  const collector: Account = { ...USER, collector: { sellerId: 'collection' } };
+  const denial = (rule: AccessRule, account = collector) =>
+    accessDenial(rule, { signedIn: true, account });
+
+  it('gets to their own cards, and to nothing else of a shop', () => {
+    expect(denial({ who: 'seller_member', evenCollector: true })).toBeUndefined();
+    expect(denial({ who: 'seller_member' })).toBe('forbidden');
+    expect(denial({ who: 'seller_owner' })).toBe('forbidden');
+    expect(denial({ who: 'seller_owner', evenCollector: true })).toBe('forbidden');
+    expect(denial({ who: 'admin', evenCollector: true })).toBe('forbidden');
+    expect(ownedSellerId(collector)).toBeUndefined();
+  });
+
+  it('has to have one, must not be suspended, and is asked for the same level', () => {
+    const rule: AccessRule = { who: 'seller_member', evenCollector: true };
+    expect(denial(rule, USER)).toBe('forbidden');
+    expect(denial(rule, { ...collector, status: 'suspended' })).toBe('account_suspended');
+    expect(denial({ ...rule, minLevel: 2 })).toBe('verification_required');
+  });
 });
 
 describe('the seller that a request is for', () => {

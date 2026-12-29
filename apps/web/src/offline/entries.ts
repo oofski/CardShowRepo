@@ -44,6 +44,11 @@ interface Common {
 export type AddEntry = Common & {
   kind: 'add';
   body: AddBody;
+  /**
+   * For the own collection, without a price. Then sellerId is empty while the collection has not begun: the API makes it
+   * with the first card, and knows whose it is.
+   */
+  isForCollection?: true;
   /** Of a draft: the digits of its barcode. */
   upc?: string;
   itemId?: string;

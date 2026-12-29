@@ -9,6 +9,8 @@ export interface Account {
   isAdmin: boolean;
   /** Only sellers that may trade: not those whose owner is suspended. */
   memberships: readonly { sellerId: string; role: SellerRole }[];
+  /** What keeps the collection of somebody without a shop. It is no shop, so it is in none of the memberships. */
+  collector?: { sellerId: string } | undefined;
 }
 
 /** Someone can be signed in and have no account yet: they still have to confirm their age. */
@@ -25,6 +27,8 @@ export interface AccessRule {
   minLevel?: VerificationLevel;
   /** Only for reading why, for answering it, and for signing out. */
   evenSuspended?: true;
+  /** With 'seller_member': also somebody without a shop, for the cards of their own collection. */
+  evenCollector?: true;
 }
 
 export type AccessDenial =
@@ -44,7 +48,9 @@ export function accessDenial(rule: AccessRule, caller: Caller): AccessDenial | u
   if (account === undefined) return 'account_required';
   if (rule.who === 'admin' && !account.isAdmin) return 'forbidden';
   if (rule.who === 'seller_owner' && ownedSellerId(account) === undefined) return 'forbidden';
-  if (rule.who === 'seller_member' && account.memberships.length === 0) return 'forbidden';
+  if (rule.who === 'seller_member' && account.memberships.length === 0) {
+    if (rule.evenCollector !== true || account.collector === undefined) return 'forbidden';
+  }
   if (account.verificationLevel < (rule.minLevel ?? 0)) return 'verification_required';
   return undefined;
 }
