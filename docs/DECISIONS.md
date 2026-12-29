@@ -1085,3 +1085,10 @@ From the founder's list of eight features. It shows the data of D63.
 - The app shows an answer only when it was compared with the grade on the page. Otherwise it loads the card again. Below each answer it says that a real number can be on a fake slab, and a number that fits has no green tick.
 - API 1.11.0, no migration.
 - **Before it is switched on:** the written yes of PSA, an adapter for its API, a look at the privacy page because the number goes to PSA, and a limit for each shop or a smaller one for each person, because three people can use up the 25 of everybody.
+
+### D68. The website without small print (2026-12-29)
+
+- The founder asked to take the small print off the website. Gone are the lines at the foot of every page about the pictures ("The six cards in our pictures are our own ..."), the version, and the grey notes on the pages for sellers and for buyers. The foot is one row of links.
+- "Open the app" is one of these links while the website says "coming soon", for whoever tests the app. The version stands in the app, under "What is new".
+- What stays: that the prices are planned and that paying online comes later, because people read the prices as an offer. On the waitlist: what we do with the email address, for how long, and the age.
+- **For the lawyer:** whether the pictures need a line again that no player, team or company on a card is a partner of ours (Q113).

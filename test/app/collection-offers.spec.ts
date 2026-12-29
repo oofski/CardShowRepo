@@ -499,9 +499,25 @@ test('a shop reads that "It is done" is not in its books, and finds the offer af
   await expect(page.getByText('Done. Robin Vale has the card.')).toBeVisible();
 
   // Whoever works there reads whose collection it is.
-  const second = await staff.open(await held(seller, robin, other.id, 300));
+  const second = await staff.open('/deals');
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await second.route(`**/v1/items/${other.id}`, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  const answer = second.waitForResponse(`**/v1/items/${other.id}`);
+  await second.goto(await held(seller, robin, other.id, 300));
+  // The card says whose it is. Whoever is faster than that reads nothing wrong.
   await button(second, 'It is done').click();
-  await expect(sheet(second)).toContainText('It then leaves the collection of the owner for good.');
+  await expect(sheet(second)).toContainText('It then leaves the collection for good.');
+  await button(sheet(second), 'Not yet').click();
+  resolve();
+  await answer;
+  await expect(async () => {
+    await button(second, 'It is done').click();
+    const words = sheet(second).getByText('It then leaves the collection of the owner for good.');
+    await expect(words).toBeVisible({ timeout: 500 });
+  }).toPass();
 });
 
 test('whoever works in a shop makes no offers there, and cannot take a card out', async ({

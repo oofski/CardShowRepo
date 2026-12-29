@@ -830,19 +830,19 @@
   flex-wrap: wrap;
   gap: 0 var(--s5);
 }
+.foot li {
+  max-width: 100%;
+}
 .foot li a {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   min-height: var(--tap);
   min-width: var(--tap);
   color: inherit;
   font-weight: 600;
+  overflow-wrap: anywhere; /* a long email address */
   text-decoration: none;
-}
-.foot p {
-  color: var(--ink-2);
-  max-width: 46rem;
-  text-wrap: pretty;
 }
 .foot a:hover,
 .head-links a:hover {
