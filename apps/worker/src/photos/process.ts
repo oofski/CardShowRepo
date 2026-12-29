@@ -10,7 +10,7 @@ import {
   type Transaction,
   withTransaction,
 } from '@app/db';
-import { DEFAULT_STUDIO_SETTINGS, photoKeys, uploadKey } from '@app/domain';
+import { DEFAULT_STUDIO_SETTINGS, knownCorners, photoKeys, uploadKey } from '@app/domain';
 import type { PhotoStorage } from '@app/providers';
 import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
@@ -28,7 +28,7 @@ export interface PhotoDependencies {
 export type Made = Awaited<ReturnType<typeof runPictures>>;
 
 /** The slowest photo that we accept takes a few seconds. */
-const TIMEOUT_MS = 20_000;
+export const TIMEOUT_MS = 20_000;
 
 /**
  * Checks an upload and makes its pictures, or makes them again from the original of a slab. The job can
@@ -149,14 +149,6 @@ export async function storePictures(
   ]);
 }
 
-/** Only a person who asks for it starts a new search. Another backdrop must not lose the slab. */
-function knownCorners({ corners, checks }: typeof itemPhotos.$inferSelect) {
-  if (corners !== null) return { state: 'set', corners } as const;
-  return checks?.cornerState === 'found' && checks.foundCorners !== null
-    ? ({ state: 'found', corners: checks.foundCorners } as const)
-    : null;
-}
-
 /**
  * A photo process that ends by itself is not the fault of the storage, and trying it for minutes would
  * keep all other photos waiting. After the second time the file is to blame.
@@ -260,6 +252,7 @@ export async function cleanPhotos({
   await cleanEvidence(db, storage);
 
   await cleanUploads(db, storage);
+  await cleanWhite(storage);
 
   const rejectedMs = businessConfig.photos.showRejectedMinutes * MINUTE_MS;
   const isOld = and(eq(itemPhotos.status, 'rejected'), before(rejectedMs));
@@ -291,11 +284,22 @@ async function cleanEvidence(db: Database, storage: PhotoStorage): Promise<void>
   );
 }
 
+const PAGE = 1_000;
+const isOldFile = (file: { createdAt: Date }) => file.createdAt.getTime() < Date.now() - UPLOAD_MS;
+
+/** The pictures on white for other stores. Whoever has asked for one has saved it by then, or asks again. */
+async function cleanWhite(storage: PhotoStorage): Promise<void> {
+  for (;;) {
+    const old = (await storage.list('white', PAGE)).filter(isOldFile); // the oldest come first
+    await storage.remove(old.map((file) => file.key));
+    if (old.length < PAGE) return;
+  }
+}
+
 async function cleanUploads(db: Database, storage: PhotoStorage): Promise<void> {
-  const PAGE = 1_000;
   for (;;) {
     const files = await storage.list('incoming', PAGE);
-    const old = files.filter((file) => file.createdAt.getTime() < Date.now() - UPLOAD_MS);
+    const old = files.filter(isOldFile);
     // Even now a photo can still be waiting for its turn.
     const waiting = [
       ...(await db

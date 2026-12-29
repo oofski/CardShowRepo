@@ -22,7 +22,7 @@ import {
 } from '@app/slab';
 
 import { decodePhoto, type DecodedPhoto } from './decode.ts';
-import { encode, MOST_BYTES } from './encode.ts';
+import { encode, MOST_BYTES, WHITE_BYTES } from './encode.ts';
 import { barePhotoFile } from './photo-file.ts';
 import { readPhoto, readPlate } from './slab/check-plate.ts';
 import { findSlab } from './slab/find-slab.ts';
@@ -117,6 +117,25 @@ export async function makePictures(
     const upright: Corners = [c, d, a, b];
     await render(straighten(photo, upright, 'slab'), upright);
   }
+}
+
+/** For the picture of a card on white, from the original that we have kept. */
+export interface WhiteRequest {
+  file: Buffer;
+  white: {
+    shape: Shape;
+    /** In pixels of the file. */
+    corners: Corners;
+  };
+}
+
+/** Other stores want a JPEG on white. Nothing else in it is new: it is the studio picture that buyers see here. */
+export async function drawWhite({ file, white }: WhiteRequest): Promise<Buffer> {
+  const { shape, corners } = white;
+  const plate = straighten(await decodePhoto(file, ORIGINAL_SIDE), corners, shape);
+  const settings = { backdrop: 'white', shadowIntensity: 1, bevelHighlight: true } as const;
+  const picture = present(plate, settings, shape);
+  return (await encode(picture, { quality: 88, mostBytes: WHITE_BYTES, type: 'jpeg' })).file;
 }
 
 type Located =

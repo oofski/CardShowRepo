@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import {
   type Database,
+  hasNoJob,
   itemPhotos,
   items,
   type JobSender,
@@ -11,9 +12,11 @@ import {
 import {
   checkSide,
   type Corners,
+  knownCorners,
   PHOTO_KINDS,
   type PhotoKind,
   type StudioSettings,
+  whiteKey,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
 import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
@@ -92,7 +95,7 @@ export interface PictureChange {
   settings?: StudioSettings | undefined;
 }
 
-async function findPhoto(tx: Transaction, itemId: string, photoId: string): Promise<PhotoRow> {
+async function findPhoto(tx: Reader, itemId: string, photoId: string): Promise<PhotoRow> {
   const [photo] = await tx
     .select()
     .from(itemPhotos)
@@ -118,16 +121,7 @@ export async function finishUpload(
   await startProcessing(tx, jobs, photo, change, await countUnderWay(tx, sellerId));
 }
 
-/** Makes the studio picture of a card again, with other corners or settings. */
-export async function changePicture(
-  tx: Transaction,
-  jobs: JobSender,
-  itemId: string,
-  photoId: string,
-  change: PictureChange,
-): Promise<void> {
-  const { sellerId, sealedProductId } = await lockFreeItem(tx, itemId);
-  const photo = await findPhoto(tx, itemId, photoId);
+function refuseWithoutStudio(photo: PhotoRow, sealedProductId: string | null): void {
   if (photo.status === 'processing') {
     throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
   }
@@ -138,9 +132,54 @@ export async function changePicture(
       'Only the front and back of a card have a studio picture',
     );
   }
+}
+
+/** Makes the studio picture of a card again, with other corners or settings. */
+export async function changePicture(
+  tx: Transaction,
+  jobs: JobSender,
+  itemId: string,
+  photoId: string,
+  change: PictureChange,
+): Promise<void> {
+  const { sellerId, sealedProductId } = await lockFreeItem(tx, itemId);
+  const photo = await findPhoto(tx, itemId, photoId);
+  refuseWithoutStudio(photo, sealedProductId);
   const underWay = await countUnderWay(tx, sellerId);
   refuseTooMany(underWay);
   await startProcessing(tx, jobs, photo, change, underWay);
+}
+
+/**
+ * The name of the file with the studio picture on white, for other stores. Nothing about the photo changes for it, so a
+ * card that is on hold or sold can have one too.
+ */
+export async function findWhiteKey(db: Reader, itemId: string, photoId: string): Promise<string> {
+  const photo = await findPhoto(db, itemId, photoId);
+  const [item] = await db
+    .select({ sealedProductId: items.sealedProductId })
+    .from(items)
+    .where(eq(items.id, itemId));
+  refuseWithoutStudio(photo, item?.sealedProductId ?? null);
+  if (knownCorners(photo) === null) {
+    throw new HttpError(409, 'no_studio_picture', 'Set the corners of the card first');
+  }
+  return whiteKey(photoId, photo.rendering);
+}
+
+/** The app asks again and again until the file is there. One job is enough for that. */
+export async function startWhite(
+  tx: Transaction,
+  jobs: JobSender,
+  itemId: string,
+  photoId: string,
+): Promise<void> {
+  await lockItem(tx, itemId); // so that two requests at once see the job of each other
+  const isIdle = and(
+    eq(itemPhotos.id, photoId),
+    hasNoJob('photos.white', 'photoId', itemPhotos.id),
+  );
+  if ((await tx.$count(itemPhotos, isIdle)) > 0) await jobs.send(tx, 'photos.white', { photoId });
 }
 
 /**
