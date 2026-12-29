@@ -88,6 +88,12 @@ test('the page of a card shows who else has the same one, the cheapest first', a
   expect((await here.ask('GET /v1/listings/{itemId}', { path: { itemId: cheap } })).ships).toBe(
     true,
   );
+  const buyer = await people.addPerson();
+  const offer = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: middle },
+    body: { channel: 'booth', amountCents: 44_000 },
+  });
+  await far.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: offer.id } });
 
   const asked = searchesOf(page);
   await page.goto(`/items/${id}`);
@@ -100,7 +106,10 @@ test('the page of a card shows who else has the same one, the cheapest first', a
   await expect(rows(page)).toHaveCount(4);
   expect(await pathsIn(page)).toEqual([cheap, middle, dear, soon].map((one) => `/items/${one}`));
   await expect(rows(page).nth(0)).toHaveText(`Northside Cards@${near.handle}Table 214$380`);
-  await expect(rows(page).nth(1)).toHaveText(`No photo yetLone Star Breaks@${far.handle}Lobby$450`);
+  // Nobody has to walk to a table for one that somebody else gets.
+  await expect(rows(page).nth(1)).toHaveText(
+    `No photo yetLone Star Breaks@${far.handle}LobbyOn hold$450`,
+  );
   await expect(rows(page).nth(2)).toContainText('$12,500.50');
   // One that is not for sale yet never says what it will cost.
   await expect(rows(page).nth(3)).toContainText('Coming soon');
@@ -142,6 +151,49 @@ test('the page of a card shows who else has the same one, the cheapest first', a
   await readOn(page);
   await expect(rows(page)).toHaveCount(4);
   expect(await pathsIn(page)).toEqual([id, middle, dear, soon].map((one) => `/items/${one}`));
+});
+
+test('a tap on the button that moves down for them opens none of them', async ({
+  people,
+  page,
+}) => {
+  const { here, near } = await addSellers(people);
+  const card = golfCard();
+  const id = await addCopy(here, { card, priceCents: 42_000 });
+  for (const priceCents of [38_000, 39_000, 45_000]) await addCopy(near, { card, priceCents });
+  // Somebody who wants no movement gets them just as suddenly.
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(`/items/${id}`);
+    await expect(others(page)).toBeVisible();
+    // The finger is on its way to the lower part of the button when the rows come.
+    const { x, y, row, opens } = await others(page).evaluate(async (button) => {
+      scrollTo(0, document.body.scrollHeight);
+      const { left, width, bottom } = button.getBoundingClientRect();
+      const [x, y] = [left + width / 2, bottom - 4];
+      const list = () => document.querySelectorAll('.buy-from li a');
+      while (list().length === 0) await new Promise(requestAnimationFrame);
+      const row = Array.from(list()).find((one) => {
+        const box = one.getBoundingClientRect();
+        return box.top <= y && y <= box.bottom;
+      });
+      const hit = document.elementFromPoint(x, y)?.closest('a');
+      return { x, y, row: row?.getAttribute('href'), opens: hit?.getAttribute('href') };
+    });
+    expect(row).toMatch(/^\/items\//);
+    expect(opens, reducedMotion).toBeUndefined();
+    // Whoever has seen them opens one with the same tap.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          ([x = 0, y = 0]) => document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href'),
+          [x, y],
+        ),
+      )
+      .toBe(row);
+    await page.touchscreen.tap(x, y);
+    await expect(page).toHaveURL(row ?? '');
+  }
 });
 
 test('for a card without a slab and for a box it shows five at most', async ({ people, page }) => {
@@ -335,8 +387,43 @@ test('on a computer the photo stands on the left and stays there, and on a phone
   );
   expect([side, shop, last]).toEqual([side, shop, last].toSorted((a = 0, b = 0) => a - b));
   expect(side).toBeGreaterThanOrEqual(0);
+  // The line around the photo is there on all four sides.
+  await photo.getByRole('button', { name: 'Front', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const large = photo.getByRole('button', { name: 'Front, show it large' });
+  await expect(large).toBeFocused();
+  await expect(front).toBeInViewport({ ratio: 0.99 });
+  await expect
+    .poll(() =>
+      large.evaluate((one) => {
+        const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(one);
+        const around = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
+        const [own, seen] = [one, one.parentElement ?? one].map((of) => of.getBoundingClientRect());
+        if (outlineStyle !== 'solid' || own === undefined || seen === undefined) return undefined;
+        return {
+          left: own.left - around >= seen.left,
+          right: own.right + around <= seen.right,
+          top: own.top - around >= seen.top,
+          bottom: own.bottom + around <= seen.bottom,
+        };
+      }),
+    )
+    .toEqual({ left: true, right: true, top: true, bottom: true });
+
   for (const width of [390, 1_280]) {
     await page.setViewportSize({ width, height: 844 });
     await takePicture(page, 'buy-from-columns');
+  }
+
+  // Half an amount reads as another one, so the longest one fits beside the photo with large text too.
+  await page.goto(`/items/${ids[3]}`);
+  await expect(page.getByRole('main').getByText('$1,289,999.50', { exact: true })).toBeVisible();
+  for (const width of [1_100, 1_280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await check(page);
   }
 });

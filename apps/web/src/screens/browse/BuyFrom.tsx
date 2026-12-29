@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Answer, Input } from '../../api/call.ts';
 import { useAnswer } from '../../api/use-answer.ts';
+import { Badge } from '../../parts/Badge.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { cameBack } from '../../router.tsx';
@@ -78,6 +79,11 @@ export default function BuyFrom({ listing, placeOf }: BuyFromProps) {
               >
                 <span className="muted">@{other.seller.handle}</span>
                 <span>{placeOf(other)}</span>
+                {other.isOnHold && (
+                  <span className="badges">
+                    <Badge kind="warn">On hold</Badge>
+                  </span>
+                )}
                 <Price price={other.price} />
               </CardRow>
             ))}
