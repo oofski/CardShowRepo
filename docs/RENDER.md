@@ -88,7 +88,7 @@ Until it says `READY`, the worker only writes `the database does not let the wor
 ## A new version
 
 1. Has `render.yaml` changed? The builder tells you. Then open the Blueprint and click **Manual sync**, or the change never arrives.
-2. One after the other, and each with **Manual Deploy**, Deploy latest commit: `dealt-cards-set-up` and then its **Trigger Run** until it says `READY`, `dealt-cards-api`, `dealt-cards-worker`, `dealt-cards`.
+2. One after the other, and each with **Manual Deploy**, Deploy latest commit: `dealt-cards-set-up` and then its **Trigger Run** until it says `READY`, `dealt-cards-api`, `dealt-cards-worker`, `dealt-cards`. **Before the last one, wait until the log of `dealt-cards-worker` says `shutdown complete`:** for two minutes the worker of the version before runs next to the new one and makes photos in the old way.
 
 For a way back each service has **Rollback**. The tables stay as they are, and the version before can work with them.
 
