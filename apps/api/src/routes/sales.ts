@@ -110,7 +110,7 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Mark an item as sold at the booth',
         description:
-          'The buyer has paid at the table. Also for a private item, and for one that is on hold: the ' +
+          'The buyer has paid at the booth. Also for a private item, and for one that is on hold: the ' +
           'answer then says for whom it was. An app that was offline sends the time of the sale and its ' +
           'own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the ' +
           'person before you send it. A 409 is one of already_sold (its details have the id of the other ' +
@@ -129,7 +129,7 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             .optional()
             .describe(
               'The accepted offer of the buyer. The only way to say who bought it. An online one only when this ' +
-                'sale ends it: the buyer pays at the table after all',
+                'sale ends it: the buyer pays at the booth after all',
             ),
           soldAt: z.iso
             .datetime({ offset: true })

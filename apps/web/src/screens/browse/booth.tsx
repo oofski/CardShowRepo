@@ -28,10 +28,10 @@ export default function Booth({ id }: { id: string }) {
   useAtShow(data?.show.isOn ? data.show.id : undefined);
   if (error?.status === 404 || error?.status === 400) {
     return (
-      <Frame title="Table" back="/shows">
-        <Empty text="This table is not here any more. The show can be over, or the seller has left.">
+      <Frame title="Booth" back="/shows">
+        <Empty text="This booth is not here any more. The show can be over, or the seller has left.">
           <Button kind="main" href="/shows">
-            All tables
+            All booths
           </Button>
           <Button href="/cards">All cards</Button>
         </Empty>
@@ -41,7 +41,7 @@ export default function Booth({ id }: { id: string }) {
   const { tableNumber = null } = data ?? {};
   return (
     <Frame
-      title={tableNumber === null ? 'Table' : tableText(tableNumber)}
+      title={tableNumber === null ? 'Booth' : tableText(tableNumber)}
       back="/shows"
       icons={
         data &&
@@ -61,7 +61,7 @@ export default function Booth({ id }: { id: string }) {
               <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
                 <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
               </PersonLine>
-              {tableNumber === null && <p>The number of the table is not known yet.</p>}
+              {tableNumber === null && <p>The number of the booth is not known yet.</p>}
               {!isConfirmed && <p className="muted">{NOT_CONFIRMED}</p>}
               <h2>
                 <Link className="out plain" href={`/shows/${show.id}`}>
@@ -84,12 +84,12 @@ function Cards({ id }: { id: string }) {
     <Loaded by={list} shapes="tiles">
       {([page]) =>
         !page || page.total.count === 0 ? (
-          <Empty text="No cards are at this table yet." />
+          <Empty text="No cards are at this booth yet." />
         ) : (
           <div className="stack tight">
             <div className="line">
               <p role="status">
-                <b>{countText(page.total)}</b> <span className="muted">at this table</span>
+                <b>{countText(page.total)}</b> <span className="muted">at this booth</span>
               </p>
               <Button icon="search" href={`/cards?boothId=${id}`}>
                 Search them

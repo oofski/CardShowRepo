@@ -228,7 +228,7 @@ async function refuseTakenTable(tx: Transaction, booth: Booth, tableNumber: stri
     );
   const wanted = tablesIn(tableNumber);
   if (confirmed.some((other) => tablesClash(tablesIn(other.tableNumber), wanted))) {
-    throw new HttpError(409, 'table_taken', 'The show has given this table to another seller');
+    throw new HttpError(409, 'table_taken', 'The show has given this booth to another seller');
   }
 }
 

@@ -100,7 +100,7 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (
       schema: {
         summary: 'Count your unread news',
         description:
-          'Cheap enough to ask every half minute while the app is open, because an offer at the table lasts only ' +
+          'Cheap enough to ask every half minute while the app is open, because an offer at the booth lasts only ' +
           `${businessConfig.windows.boothOfferMinutes} minutes. While it is closed, see POST /me/devices.`,
         tags,
         response: {

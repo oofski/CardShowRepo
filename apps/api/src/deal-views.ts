@@ -67,7 +67,7 @@ export const offerSchema = z
     channel: z
       .enum(OFFER_CHANNELS)
       .describe(
-        'booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table',
+        'booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none',
       ),
     inCollection: z
       .boolean()

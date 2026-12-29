@@ -48,7 +48,7 @@ test.each<[string, Parameters<typeof menuOf>, string]>([
     ['buyer', { hasShop: true }],
     'Cards, Booths, Watching, Deals, Collection',
   ],
-  ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Tables, Deals, Cards'],
+  ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Booths, Deals, Cards'],
   ['a seller without a shop', ['seller'], 'Sell, Deals, Booths, Watching, Cards'],
 ])('the menu of %s has five entries, and one more for an admin', (_who, [side, more], entries) => {
   const labels = (isAdmin: boolean, isPhone = false) =>

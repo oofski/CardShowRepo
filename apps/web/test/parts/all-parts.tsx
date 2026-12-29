@@ -247,7 +247,7 @@ function Cards() {
       <PersonLine person={{ handle: 'northern_lakes_cards', displayName: LONG }} href="/sellers/x">
         <Button>See all cards</Button>
       </PersonLine>
-      <Steps steps={['Sent', 'Accepted', 'Sold at the table']} done={2} />
+      <Steps steps={['Sent', 'Accepted', 'Sold at the booth']} done={2} />
       <TimeLeft until={new Date(NOW + 100_000).toISOString()} />
       <Photos photos={[]} name="Marcus Vale" />
       <CardSearch first="marcus" onPick={() => toast('Chosen')} onMissing={() => {}} />

@@ -70,7 +70,7 @@ test('names one slab after the other: found in the list, the same as the last on
   // Nobody sees it unless somebody says so.
   await expect(seenBy(page, /^Only my shop/)).toBeChecked();
   await seenBy(page, /^Everyone, for sale now/).check();
-  await expect(page.getByText(/^Table 214 at Card Show/).first()).toBeVisible();
+  await expect(page.getByText(/^Booth 214 at Card Show/).first()).toBeVisible();
   await button(page, 'Save, and the next one').click();
 
   await expect(page).toHaveURL(`/inventory/${second.id}`);
@@ -268,8 +268,8 @@ test('a card that others cannot see says why, and the rest is saved', async ({ p
 
   // Without a table there is no next show.
   await seenBy(page, /^At my next show/).check();
-  await expect(page.getByText('You have no table at a show that is still to come.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Add my table' })).toHaveAttribute(
+  await expect(page.getByText('You have no booth at a show that is still to come.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add my booth' })).toHaveAttribute(
     'href',
     '/seller/tables',
   );
@@ -281,9 +281,9 @@ test('a card that others cannot see says why, and the rest is saved', async ({ p
   await seenBy(page, /^Everyone/).check();
   await save(page).click();
   await expect(
-    page.getByText('Nobody can buy online at the moment. Publish it for the table only?'),
+    page.getByText('Nobody can buy online at the moment. Publish it for the booth only?'),
   ).toBeVisible();
-  await button(page, 'Yes, for the table only').click();
+  await button(page, 'Yes, for the booth only').click();
   await expect.poll(async () => (await get(seller, sent)).visibility).toBe('live');
   expect((await get(seller, sent)).ships).toBe(false);
   await expect(page.getByText('Nobody can buy online')).toHaveCount(0);
@@ -450,7 +450,7 @@ test('somebody who works for two shops reads where the card of each one is', asy
   );
   const { id } = await addScanned(other, '10000051');
   const page = await seller.open(`/inventory/${id}`);
-  await expect(page.getByText(/^Table B7 at Card Show/).first()).toBeVisible();
+  await expect(page.getByText(/^Booth B7 at Card Show/).first()).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('214');
   // Nor are the cards of the own shop offered, which the other one cannot take.
   await expect(page.getByRole('heading', { name: 'Which card is it?' })).toBeVisible();
@@ -1272,7 +1272,7 @@ test.describe('while people can pay online', () => {
       'href',
       '/seller/payouts',
     );
-    await button(page, 'Yes, for the table only').click();
+    await button(page, 'Yes, for the booth only').click();
     await expect.poll(async () => (await get(seller, item.id)).visibility).toBe('live');
     expect((await get(seller, item.id)).ships).toBe(false);
 
@@ -1288,7 +1288,7 @@ test.describe('while people can pay online', () => {
     ).toBeVisible();
   });
 
-  test('"for the table only" that fails after its seller has left the page is said on the next one', async ({
+  test('"for the booth only" that fails after its seller has left the page is said on the next one', async ({
     people,
   }) => {
     const seller = await people.addSeller();
@@ -1307,7 +1307,7 @@ test.describe('while people can pay online', () => {
       const error = { code: 'internal', message: 'Refused by the test', requestId: 'r' };
       return route.fulfill({ status: 500, headers, json: { error } });
     });
-    await button(page, 'Yes, for the table only').click();
+    await button(page, 'Yes, for the booth only').click();
     await isOut;
     await button(page, 'Back').click();
     await page.getByRole('link', { name: 'Deals' }).click();

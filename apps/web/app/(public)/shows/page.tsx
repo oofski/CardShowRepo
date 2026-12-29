@@ -11,7 +11,7 @@ import { handOver } from '../../../src/server/hand-over.ts';
 import { lookUp, sendRobotsAway } from '../../../src/server/public-api.ts';
 import { webConfig } from '../../../src/server/settings.ts';
 
-const TITLE = 'Card shows and their tables';
+const TITLE = 'Card shows and their booths';
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();

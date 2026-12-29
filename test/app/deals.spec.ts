@@ -112,7 +112,7 @@ test('an offer from both sides until it is sold', { tag: '@iphone' }, async ({ p
   // The page of the buyer is still open, and nobody has touched it.
   await button(page, 'Accept $380').click(SOON);
   await expect(
-    page.getByText(/^It is yours until .+ Pay \$380 at Table 214 and show this page\.$/),
+    page.getByText(/^It is yours until .+ Pay \$380 at Booth 214 and show this page\.$/),
   ).toBeVisible();
   await takePicture(page, 'hold-buyer');
 

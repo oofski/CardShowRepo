@@ -138,7 +138,7 @@ function OfferForm({ listing: given, typed }: Pick<OfferSheetProps, 'listing' | 
               {
                 value: 'booth',
                 label: 'I am at the show',
-                hint: 'You pay the seller at the table',
+                hint: 'You pay the seller at the booth',
               },
               { value: 'online', label: 'Send it to me', hint: 'You pay with your card' },
             ]}
@@ -171,7 +171,7 @@ function OfferForm({ listing: given, typed }: Pick<OfferSheetProps, 'listing' | 
       <p className="muted">
         {isOnline
           ? `Nothing is charged until the seller says yes. They have ${spanText(times?.onlineOfferMinutes)}.`
-          : `You pay the seller at the table. Nothing is held until they say yes. They have ${spanText(times?.boothOfferMinutes)}.`}
+          : `You pay the seller at the booth. Nothing is held until they say yes. They have ${spanText(times?.boothOfferMinutes)}.`}
       </p>
       {isOnline && card && total !== undefined && (
         <p>

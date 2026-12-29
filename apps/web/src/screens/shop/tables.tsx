@@ -25,7 +25,7 @@ export default function Tables() {
   const shop = useShop();
   const isInMenu = useSide() === 'seller';
   return (
-    <Frame title="My tables" {...(!isInMenu && { back: '/account' })}>
+    <Frame title="My booths" {...(!isInMenu && { back: '/account' })}>
       <div className="narrow stack">
         <WorkingFor />
         {shop && <Places key={shop.sellerId} shop={shop} />}
@@ -87,7 +87,7 @@ function OtherTable({ typed, booth }: { typed: string; booth: SellerBooth }) {
   const { show, tableNumber } = booth;
   const [theirs] = useState(tableNumber);
   if (tableNumber !== theirs || isSameTable(typed, theirs)) return null;
-  const table = theirs === null ? 'Table not known yet' : tableText(theirs);
+  const table = theirs === null ? 'Booth not known yet' : tableText(theirs);
   return (
     <Note
       kind="warn"
