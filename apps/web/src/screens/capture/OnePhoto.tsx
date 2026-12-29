@@ -41,6 +41,8 @@ export function OnePhoto({
   const notes = notesOf(photo, slab);
   const ways = new Set([...notes.flatMap((note) => note.ways), ...waysOf(photo)]);
   const name = SIDE_NAMES[photo.kind];
+  /** Another one after each change. What comes after the ? is only about the link. */
+  const picture = photo.links?.large.split('?')[0];
   return (
     <div className="stack tight" role="group" aria-label={name}>
       <div className="line">
@@ -68,7 +70,7 @@ export function OnePhoto({
         </div>
       )}
       {(state === 'set' || state === 'found') && (
-        <WhitePicture itemId={itemId} photoId={photo.id} />
+        <WhitePicture key={picture} itemId={itemId} photoId={photo.id} />
       )}
     </div>
   );
@@ -86,12 +88,13 @@ function WhitePicture({ itemId, photoId }: { itemId: string; photoId: string }) 
   async function make(): Promise<void> {
     setStep('making');
     const until = Date.now() + ASK_FOR_MS;
-    while (isHere.current && Date.now() < until) {
+    while (isHere.current) {
+      const isLast = Date.now() >= until; // also after an hour in a pocket it asks once more
       const { answer } = await white.send({ path: { itemId, photoId } });
       if (answer?.state !== 'making') return setStep(answer);
+      if (isLast) return setStep('late');
       await new Promise((resolve) => setTimeout(resolve, ASK_EVERY_MS));
     }
-    setStep('late');
   }
   return (
     <>
@@ -108,7 +111,7 @@ function WhitePicture({ itemId, photoId }: { itemId: string; photoId: string }) 
             Open the white picture
           </a>
           <p className="hint" role="status">
-            Hold the picture to save it. The link works for an hour.
+            Hold the picture to save it. The link works for up to an hour.
           </p>
         </div>
       )}

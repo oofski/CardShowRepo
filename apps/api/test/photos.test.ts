@@ -307,6 +307,28 @@ describe('the picture on white for other stores', () => {
     expect(after).toEqual(before);
   });
 
+  it('of somebody who asks for many lets the first ones of others pass', async () => {
+    const [many, few] = [await createScene(), await createScene()];
+    const [item] = await api.db.select().from(items).where(eq(items.id, many.itemId));
+
+    const asked: string[] = [];
+    for (let count = 0; count < 12; count += 1) {
+      const itemId = await api.addItem(item?.sellerId ?? '');
+      const id = await api.addPhoto(itemId, STUDIO);
+      expect((await askFor(many.owner, itemId, id)).statusCode).toBe(202);
+      asked.push(id);
+    }
+    const first = await api.addPhoto(few.itemId, STUDIO);
+    await askFor(few.owner, few.itemId, first);
+    const inTurn = await api.database.query(
+      `select data ->> 'photoId' as id from pgboss.job where data ->> 'photoId' = any($1)
+         order by priority desc, created_on`,
+      [[...asked, first]],
+    );
+    // The first ten photos of everybody come before the eleventh of anybody.
+    expect(inTurn.map(({ id }) => id)).toEqual([...asked.slice(0, 10), first, ...asked.slice(10)]);
+  });
+
   it('is there for a card on hold too, whose photos nobody can change', async () => {
     const { owner, itemId } = await createScene();
     const id = await api.addPhoto(itemId, { ...STUDIO, kind: 'back', corners: found.foundCorners });

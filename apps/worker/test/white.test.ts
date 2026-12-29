@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest';
 
-import { cleanPhotos, processPhoto } from '../src/photos/process.ts';
+import { cleanPhotos, processPhoto, removePhotos } from '../src/photos/process.ts';
 import { runPictures, runWhite } from '../src/photos/run.ts';
 import { makeWhite } from '../src/photos/white.ts';
 import { cornersAt, photograph, psaLabel, rawCard, slab, toJpeg } from './slab/draw.ts';
@@ -62,10 +62,11 @@ async function addPhoto(
     .insert(itemPhotos)
     .values({ id, itemId, kind: 'front', status: 'processing', ...values });
   await storage.upload(`incoming/${id}`, new Uint8Array(await toJpeg(picture)), 'image/jpeg');
-  const jobs = { send: async () => {} };
-  await processPhoto({ pool: inventory.pool, storage, jobs }, id, signal);
+  await makePictures(id);
   return { id, itemId };
 }
+const makePictures = (id: string) =>
+  processPhoto({ pool: inventory.pool, storage, jobs: { send: async () => {} } }, id, signal);
 
 /** The picture itself, with the least of the three colours at a place, 0 to 255. */
 async function open(file: Buffer) {
@@ -176,6 +177,24 @@ it('leaves no file of a photo that is gone or made again in the meantime', async
   await inventory.db.update(itemPhotos).set({ rendering: 2 }).where(eq(itemPhotos.id, again.id));
   await running;
   expect(whiteFiles()).toEqual([]);
+});
+
+it('goes at once when the picture is made again, and with the photo', async () => {
+  const picture = await photograph(rawCard(300, 300));
+  const [mine, other] = [await addPhoto(RAW, picture), await addPhoto(RAW, picture)];
+  await white(mine.id);
+  await white(other.id);
+  await inventory.db
+    .update(itemPhotos)
+    .set({ status: 'processing' })
+    .where(eq(itemPhotos.id, mine.id));
+  await makePictures(mine.id);
+  expect(whiteFiles()).toEqual([`white/${other.id}-1.jpg`]);
+
+  await white(mine.id);
+  expect(whiteFiles()).toEqual([`white/${other.id}-1.jpg`, `white/${mine.id}-2.jpg`]);
+  await removePhotos(storage, [mine.id]);
+  expect(whiteFiles()).toEqual([`white/${other.id}-1.jpg`]);
 });
 
 it('is cleaned up after three hours', async () => {

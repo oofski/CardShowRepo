@@ -19,7 +19,7 @@ import {
   whiteKey,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, not, sql } from 'drizzle-orm';
 
 import { HttpError } from './errors.ts';
 import { makeLinks, type PhotoLinks } from './photo-links.ts';
@@ -174,12 +174,16 @@ export async function startWhite(
   itemId: string,
   photoId: string,
 ): Promise<void> {
-  await lockItem(tx, itemId); // so that two requests at once see the job of each other
-  const isIdle = and(
-    eq(itemPhotos.id, photoId),
-    hasNoJob('photos.white', 'photoId', itemPhotos.id),
-  );
-  if ((await tx.$count(itemPhotos, isIdle)) > 0) await jobs.send(tx, 'photos.white', { photoId });
+  const item = await lockItem(tx, itemId); // so that two requests at once see the job of each other
+  const isIdle = hasNoJob('photos.white', 'photoId', itemPhotos.id);
+  const mayStart = and(eq(itemPhotos.id, photoId), isIdle);
+  if (item === undefined || (await tx.$count(itemPhotos, mayStart)) === 0) return;
+  const [open] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(itemPhotos)
+    .innerJoin(items, eq(items.id, itemPhotos.itemId))
+    .where(and(eq(items.sellerId, item.sellerId), not(isIdle)));
+  await jobs.send(tx, 'photos.white', { photoId }, { priority: priorityAfter(open?.count ?? 0) });
 }
 
 /**
@@ -240,10 +244,12 @@ async function startProcessing(
       ...(settings === undefined ? {} : { settings }),
     })
     .where(eq(itemPhotos.id, photo.id));
-  // The first ten photos of everybody come before the eleventh of anybody.
-  const priority = -Math.floor(processing / 10);
+  const priority = priorityAfter(processing);
   await jobs.send(tx, 'photos.process', { photoId: photo.id }, { priority });
 }
+
+/** The first ten photos of everybody come before the eleventh of anybody. `open`: how many of the same seller wait. */
+const priorityAfter = (open: number) => -Math.floor(open / 10);
 
 /** Deletes a photo and its files. An item that is sold online keeps its front. */
 export async function deletePhoto(

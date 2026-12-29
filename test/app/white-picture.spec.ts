@@ -70,7 +70,7 @@ test('a seller gets a picture on white of the front and the back, also of a card
   await expect(link(page, 'Front')).toBeVisible({ timeout: 30_000 });
   await expect(side(page, 'Front').getByText('One moment.')).toHaveCount(0);
   await expect(
-    side(page, 'Front').getByText('Hold the picture to save it. The link works for an hour.'),
+    side(page, 'Front').getByText('Hold the picture to save it. The link works for up to an hour.'),
   ).toBeVisible();
   await expect(link(page, 'Front')).toHaveAttribute('target', '_blank');
   const picture = await fetch((await link(page, 'Front').getAttribute('href')) ?? '');
@@ -131,7 +131,7 @@ test('it asks every 2 seconds, for a minute at most, and then says so', async ({
   while (!(await late.isVisible())) await page.clock.runFor(250);
   const seconds = ((await now()) - start) / 1_000;
   expect([seconds >= 60, seconds < 65]).toEqual([true, true]);
-  expect([asked > 15, asked <= 30]).toEqual([true, true]);
+  expect([asked > 15, asked <= 31]).toEqual([true, true]);
   const before = asked;
   await page.clock.runFor(10_000);
   expect(asked).toBe(before);
@@ -141,6 +141,70 @@ test('it asks every 2 seconds, for a minute at most, and then says so', async ({
   await page.unroute(ROUTE);
   await ask(page, 'Front').click();
   await expect(link(page, 'Front')).toBeVisible();
+});
+
+test('a phone that was locked for a while asks once more before it gives up', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { slab: null });
+  await addPhoto(seller, id, 'front', await drawCard());
+  const page = await seller.open(`/inventory/${id}`);
+  await expect(ask(page, 'Front')).toBeVisible();
+  await page.clock.install();
+  await stopTime(page);
+  let asked = 0;
+  await page.route(ROUTE, async (route) => {
+    asked += 1;
+    if (asked > 1) return route.continue();
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, status: 202, json: { state: 'making' } });
+  });
+  await ask(page, 'Front').click();
+  await expect.poll(() => asked).toBe(1);
+  await expect(side(page, 'Front').getByText('One moment.')).toBeVisible();
+  const [photo] = await photosOf(seller, id);
+  const path = { itemId: id, photoId: photo?.id ?? '' };
+  const isThere = async () =>
+    (await seller.ask('POST /v1/items/{itemId}/photos/{photoId}/white', { path })).state;
+  await expect.poll(isThere, { timeout: 30_000 }).toBe('ready');
+  await page.clock.fastForward(120_000);
+  await page.clock.resume();
+  await expect(link(page, 'Front')).toBeVisible();
+  await expect(side(page, 'Front').getByText('It is not ready yet.')).toHaveCount(0);
+});
+
+test('the link goes when the picture on the page is another one', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { slab: null });
+  await addPhoto(seller, id, 'front', await drawCard());
+  const page = await seller.open(`/inventory/${id}`);
+  const picture = page.getByRole('region', { name: 'Photos' }).getByRole('img').first();
+  await ask(page, 'Front').click();
+  await expect(link(page, 'Front')).toHaveAttribute('href', /-1\.jpg\?/, { timeout: 30_000 });
+
+  // Somebody else in the shop turns the card, and this phone only sees how it is afterwards.
+  const [photo] = await photosOf(seller, id);
+  const [a, b, c, d] = photo?.checks?.foundCorners ?? [];
+  if (!a || !b || !c || !d) throw new Error('No corners');
+  await seller.ask('PATCH /v1/items/{itemId}/photos/{photoId}', {
+    path: { itemId: id, photoId: photo?.id ?? '' },
+    body: { corners: [c, d, a, b] },
+  });
+  await expect
+    .poll(async () => (await photosOf(seller, id))[0]?.status, { timeout: 30_000 })
+    .toBe('ready');
+  await expect(picture).toHaveAttribute('src', /\/1-large\.webp/);
+  await expect(link(page, 'Front')).toBeVisible();
+  await page.evaluate(() => {
+    const { now } = Date;
+    Date.now = () => now() + 60_000;
+    dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(picture).toHaveAttribute('src', /\/2-large\.webp/);
+  await expect(link(page, 'Front')).toHaveCount(0);
+  await ask(page, 'Front').click();
+  await expect(link(page, 'Front')).toHaveAttribute('href', /-2\.jpg\?/, { timeout: 30_000 });
 });
 
 test('there is no button without a studio picture', async ({ people }) => {

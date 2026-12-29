@@ -10,7 +10,7 @@ import {
   type Transaction,
   withTransaction,
 } from '@app/db';
-import { DEFAULT_STUDIO_SETTINGS, knownCorners, photoKeys, uploadKey } from '@app/domain';
+import { DEFAULT_STUDIO_SETTINGS, knownCorners, photoKeys, uploadKey, whiteKey } from '@app/domain';
 import type { PhotoStorage } from '@app/providers';
 import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
@@ -117,7 +117,8 @@ export async function processPhoto(
     return true;
   });
   if (isSaved) {
-    const replaced = photo.rendering === 0 ? [] : [old.large, old.thumbnail];
+    const white = whiteKey(photoId, photo.rendering);
+    const replaced = photo.rendering === 0 ? [] : [old.large, old.thumbnail, white];
     await storage.remove([uploadKey(photoId), ...replaced]);
   } else if ((await db.$count(itemPhotos, eq(itemPhotos.id, photoId))) === 0) {
     await removePhotos(storage, [photoId]); // deleted in the meantime, or a newer one is shown
@@ -212,15 +213,19 @@ async function reject(db: Database, photoId: string, problem: PhotoProblem): Pro
     .where(isWaiting);
 }
 
-/** Deletes every file of these photos. */
+/** Deletes every file of these photos, also their pictures on white. */
 export async function removePhotos(
   storage: PhotoStorage,
   photoIds: readonly string[],
 ): Promise<void> {
   for (const photoId of photoIds) {
     // More than this many pictures of one photo do not exist: old ones are removed as we go.
-    const files = await storage.list(photoKeys(photoId, 0).folder, 100);
-    await storage.remove([uploadKey(photoId), ...files.map((file) => file.key)]);
+    const files = (await storage.list(photoKeys(photoId, 0).folder, 100)).map((file) => file.key);
+    const white = files.flatMap((key) => {
+      const rendering = /(\d+)-large\.webp$/.exec(key)?.[1];
+      return rendering === undefined ? [] : [whiteKey(photoId, Number(rendering))];
+    });
+    await storage.remove([uploadKey(photoId), ...files, ...white]);
   }
 }
 
