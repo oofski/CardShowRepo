@@ -1,6 +1,6 @@
 # Card Show Marketplace
 
-The marketplace for card shows: one place where sellers and buyers have their inventory, deals, want lists and payments. The name is Dealt Cards, a setting.
+The convenient marketplace for card shows: one place where sellers and buyers have their inventory, deals, want lists and payments. The name is Dealt Cards, a setting.
 
 - What we build: [docs/PRD.md](docs/PRD.md)
 - How we build it, for people and AI agents: [AGENTS.md](AGENTS.md)
@@ -35,6 +35,7 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run app:check` | Uses the app in a browser, on the real API, worker, sign-in and photo servers. Needs `npm run app:build` first, and the containers of `npm run dev`. For one file: `npx playwright test browse.spec.ts` |
 | `npx vite apps/web/test/parts` | All buttons, fields and cards of the app on one page |
 | `npm run client` | Updates what the app knows of the API, after `npm run openapi` |
+| `npm run icons` | Draws the icons again, after a change of the sign in `apps/web/logo` |
 | `npm run push:key` | Makes the key with which we send news to phones, see [the RUNBOOK](docs/RUNBOOK.md#settings) |
 | `npm run image:check` | Runs the API, the worker and the app from their images, with the settings of production. Needs `docker build -t card-show .` and `docker build -f apps/web/Dockerfile -t card-show-web .` first |
 | `npm run restore:check` | Makes a backup, brings it back into an empty project and signs in there. Needs `docker build -t card-show-backup backup` too |
