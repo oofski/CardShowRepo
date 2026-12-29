@@ -34,6 +34,7 @@ import { startReports } from './report.ts';
 import {
   type Address,
   AddressContext,
+  cameBack,
   replace,
   restorePosition,
   useAddressBar,
@@ -235,6 +236,11 @@ function useShown(): Shown | undefined {
       clearTimeout(timer);
     };
   }, [address, id, screen, isHere]);
+
+  useEffect(() => {
+    // The app once began at "/", and a phone can still have that step. The web server has another page there now.
+    if (address.path !== '' && screen === undefined && cameBack()) location.reload();
+  }, [address, screen]);
 
   const isReady =
     shown !== undefined && (shown.screen === undefined || shown.Content !== undefined);

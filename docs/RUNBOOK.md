@@ -139,7 +139,8 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
 | `28P01` | The password in `DATABASE_URL` is wrong |
 | `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
-| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page while the API was away. It got a 500 on purpose and comes again |
+| `The website asks the API as often as it may` there, once a minute at most | 100 times in 5 seconds, of which robots may use 70. The API is well. Mostly a search engine opens more than 10 cards a second. It gets a 500 for some, comes again, and goes slower by itself, so there is nothing to do. When it stays for hours and people miss the text of the pages, somebody opens made-up addresses: [Someone floods us](#someone-floods-us), step 3 |
+| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page, and got a 500 on purpose. It comes again. Either the API was away, or robots had used up their share: then the line above is there too. Or more than 200 pages were on their way at the same moment |
 | `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). Which ones are missing is chance. Nothing breaks |
 | Many 503 for reads, none for sales | Somebody asks for a lot and does not read the answers: [Someone floods us](#someone-floods-us), step 3 |
 | `too many people join the waitlist` | [The waitlist](#the-waitlist) |
@@ -167,6 +168,13 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
 4. **Honest people are refused:** they read "That was a lot in a short time", and from when on they can go on. A hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
 5. **Somebody uses up the mails or the text messages of the sign-in:** both have a limit for all people together and an hour. Without mails nobody can sign in for the rest of it, and without text messages nobody new can confirm a phone number, which an offer needs. Whoever is signed in goes on. Switch on [The check against bots](#the-check-against-bots).
+6. **The website goes away again and again, and the API is well:** then it is about the web app. It does not count callers and writes no line about them, so ask Docker how often it had to start it again:
+
+   ```bash
+   docker inspect --format '{{.RestartCount}}' web-<version>
+   ```
+
+   A number that grows means that its memory was full, when `docker logs` ends without an error or with `heap out of memory`. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 1,000 people who open the same link, 200 requests that send a lot and never end, or 2,000 readers who never read (tried with 512 MB). With 3,500 of those it was gone. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
 
 ## Deploy
 
@@ -894,7 +902,7 @@ curl http://127.0.0.1:$webport/health
 ```
 
 - **The proxy has to pass on the `Host` header,** and `www.<domain>` and each former address have to lead to the web app too: it sends them on to `APP_URL`.
-- The API ends a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request.
+- The API and the web app end a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request. A proxy has to let go of a kept one sooner than that, or now and then it uses one that we are just closing, and somebody gets a 502.
 - **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
 - Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
 - **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.
@@ -1582,7 +1590,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 **What people have on their phones is older than what you write.** So the queue of an old app and the one of a new app have to read the same things.
 
 - **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
-- **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
+- **The app starts with what the API has said last:** the person, the settings and the inventory. A new version is often opened for the first time without reception, so it has to live with the answers that the version before has kept. Let it do without a new field, as it does without `termsAgreed`. When that is impossible, raise `KEPT_SINCE` in `apps/web/src/kept.ts`, or `SHAPE` in `apps/web/src/offline/copy.ts` for the inventory alone. **Then every phone has to be online once before somebody can sell with it,** so do it days before the next show, and tell the sellers.
 - **Before a change of `apps/web/src/offline` or of the page of a card (`apps/web/src/screens/capture/ItemForm.tsx`) goes out,** let the random tests run for longer than CI does. They need the containers of `npm run dev`:
 
   ```bash
@@ -1608,7 +1616,7 @@ When the check names a break, do not change the old way. Add a new one next to i
 
 What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
 
-1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
+1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0. That changes nothing on the phones. `KEPT_SINCE` is a number of its own ([Change the app](#change-the-app)).
 2. Freeze it. This refuses a break:
 
    ```bash
