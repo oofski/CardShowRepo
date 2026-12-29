@@ -90,7 +90,7 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   await findFakes();
   const listFor = async (who: Person) =>
     (await send<{ cases: Line[] }>(who, 'GET', '/admin/reports')).cases;
-  const title = '2024 Topps Chrome #1 Zebedee Quokka (base) PSA 10';
+  const title = '2024 Topps Chrome Zebedee Quokka #1, PSA 10';
   const [line, ...others] = await listFor(admin);
   expect(others).toEqual([]);
   expect(line).toMatchObject({ title, reasons: ['fake', 'same_cert'], people: 1, isYours: false });

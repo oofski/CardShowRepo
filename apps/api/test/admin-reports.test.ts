@@ -130,7 +130,7 @@ describe('the list of reports', () => {
       foundByUs: false,
       since,
       about: { handle: owner.handle, displayName: 'The Shop', status: 'active' },
-      title: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+      title: '2024 Topps Chrome Shohei Ohtani #1',
       isYours: false,
     });
     expect(found[0]).toMatchObject({ subject: 'message', about: { handle: staff.handle } });
@@ -642,7 +642,7 @@ describe('the conversation of a reported message', () => {
     };
     await write(buyer, 'A secret of tomorrow');
     expect(await read()).toEqual({
-      about: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+      about: '2024 Topps Chrome Shohei Ohtani #1',
       messages: [
         {
           number: 1,

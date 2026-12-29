@@ -126,7 +126,7 @@ describe('marking an item as sold', () => {
       you: 'seller',
       item: {
         id: itemId,
-        title: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+        title: '2024 Topps Chrome Shohei Ohtani #1',
         photo: expect.stringMatching(/^http/) as string,
       },
       other: null,

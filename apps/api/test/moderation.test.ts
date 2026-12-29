@@ -477,7 +477,7 @@ describe('a notice', () => {
           id: text,
           kind: 'item_removed',
           ...WORDS,
-          item: { id: itemId, title: '2024 Topps Chrome #1 Shohei Ohtani (base) PSA 9' },
+          item: { id: itemId, title: '2024 Topps Chrome Shohei Ohtani #1, PSA 9' },
           rating: null,
           createdAt: text,
           canAnswer: true,
@@ -685,7 +685,7 @@ describe('a rating', () => {
     const rating = {
       stars: 1,
       comment: 'Call him at home',
-      itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+      itemTitle: '2024 Topps Chrome Shohei Ohtani #1',
     };
     const mine = [{ id: noticeId, kind: 'rating_removed', item: null, rating }];
     expect(await noticesOf(buyer)).toMatchObject(mine);

@@ -61,7 +61,7 @@ describe('an offer', () => {
       status: 'open',
       madeBy: 'buyer',
       hold: null,
-      title: '2024 Topps Chrome #1 Test Player (base)',
+      title: '2024 Topps Chrome Test Player #1',
     };
     expect(await lookOne(buyer, offerId)).toMatchObject({
       ...both,
