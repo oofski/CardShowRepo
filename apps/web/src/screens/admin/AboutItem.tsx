@@ -25,12 +25,16 @@ export function AboutItem({ item, sameCert, onBroken }: AboutItemProps) {
   const payments = usePayments();
   const { title, removal, photos, flags, slab, serial, visibility, saleState, priceCents } = item;
   const { line1, line2, line3, spoken } = cardName(item);
+  const seenBy =
+    item.isInCollection && visibility === 'private'
+      ? 'Everyone, in the collection of its owner'
+      : SEEN_BY[visibility];
   const hasPrice = visibility === 'live' || visibility === 'next_show';
   const facts = [
     ['Number of the slab', slab?.certNumber],
     ['Serial number', serial],
     ['Price', hasPrice && priceText(askingPrice(priceCents))],
-    ['Who can see it', SEEN_BY[visibility]],
+    ['Who can see it', seenBy],
     ['Sale', SALE_STATES[saleState]],
     ['Ships', payments && (item.ships ? 'Yes' : 'No')],
     ['First shown', item.firstListedAt && dayText(item.firstListedAt)],

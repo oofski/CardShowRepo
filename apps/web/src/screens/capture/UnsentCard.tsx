@@ -13,12 +13,14 @@ import { money } from '../../text/money.ts';
 import { nameOf } from '../stock/stock.ts';
 import './capture.css';
 import { useStockParts } from './later-parts.ts';
+import { useOwnList } from './own-list.ts';
 import { photosOfNew } from './photo-text.ts';
 import { TakePhotos } from './TakePhotos.tsx';
 
 /** A card that only this phone knows. As soon as it is sent, its real page takes the place of this one. */
 export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry | undefined }) {
-  const { id, title, sellerId, body, state, isUnclear } = entry;
+  const { id, title, sellerId, body, state, isUnclear, isForCollection } = entry;
+  const list = useOwnList();
   const waiting = useWaiting();
   const parts = useStockParts();
   const [isTaking, setTaking] = useState(false);
@@ -31,14 +33,16 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
   return (
     <Frame
       title="My card"
-      back="/inventory"
+      back={list}
       bar={
         !sale &&
         !isSent && (
           <>
-            <Button kind="main" onTap={() => setSelling(true)}>
-              Sold
-            </Button>
+            {!isForCollection && (
+              <Button kind="main" onTap={() => setSelling(true)}>
+                Sold
+              </Button>
+            )}
             <Button kind="second" icon="camera" onTap={() => setTaking(true)}>
               Photos{photos.count > 0 && ` (${photos.count})`}
             </Button>
@@ -52,19 +56,21 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
           text={
             sale
               ? `You have sold it for ${money(sale.body.priceCents)}. That is not sent yet.`
-              : 'It is saved on this phone, and nobody else sees it yet. As soon as it is sent, you can show it to others here.'
+              : isForCollection
+                ? 'It is saved on this phone, and nobody else sees it yet. It goes into your collection when there is a connection.'
+                : 'It is saved on this phone, and nobody else sees it yet. As soon as it is sent, you can show it to others here.'
           }
           action={{ label: 'See what waits', href: '/waiting' }}
         />
         <ul className="rows">
           <CardRow item={name} hasBadges>
-            <Price price={askingPrice(body.priceCents ?? null)} />
+            {!isForCollection && <Price price={askingPrice(body.priceCents ?? null)} />}
           </CardRow>
         </ul>
         {state === 'waiting' && !isUnclear && parts && (
           <div className="two">
             <parts.Change entry={entry} label="Change it" />
-            <parts.Delete entry={entry} onDone={() => replace('/inventory')} />
+            <parts.Delete entry={entry} onDone={() => replace(list)} />
           </div>
         )}
         {parts && <parts.Trouble entry={entry} />}

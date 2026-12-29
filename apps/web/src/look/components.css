@@ -488,9 +488,15 @@ main {
   }
   .tabs .only-wide {
     display: block;
+  }
+  .tabs .apart {
     margin-top: var(--s2);
     padding-top: var(--s3);
     border-top: 1px solid var(--line);
+  }
+  /* What stands in the menu on the left there. */
+  .only-narrow {
+    display: none;
   }
   .tabs li a {
     flex-direction: row;

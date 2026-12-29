@@ -100,9 +100,9 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at collection_shown_at',
   seller_accounts:
-    '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at',
+    '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at is_shop',
   seller_members: '| id created_at updated_at seller_id user_id role',
   seller_invites: '| id created_at updated_at seller_id email expires_at accepted_at revoked_at',
   cards:
@@ -111,7 +111,7 @@ const COLUMNS: Record<string, string> = {
     'id upc sport brand year name box_type | created_at updated_at seller_id search_words source created_by',
   // The price of a teaser and the number of a slab in a list have tests of their own below.
   items:
-    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version removed_at',
+    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version removed_at in_collection_since',
   item_photos:
     'id kind rendering item_id | created_at updated_at status problem corners settings checks confirmed_cert original_type stored_bytes',
   item_imports: '| id created_at updated_at seller_id user_id file_hash item_count',
@@ -184,6 +184,7 @@ describe('what a listing never tells', () => {
       termsAgreed: '1970-02-03',
       termsAgreedAt: at(1969),
       signedOutAt: at(1990),
+      collectionShownAt: at(1989),
     });
     const { owner, sellerId } = seller;
     const staff = await api.addPerson({}, { displayName: 'Hidden Helper' });
@@ -207,6 +208,7 @@ describe('what a listing never tells', () => {
       ships: true,
       priceCents: 12_345,
       serial: '12/99',
+      inCollectionSince: at(1988),
       ...SLAB,
     });
     await add({ visibility: 'next_show', serial: '/50' });

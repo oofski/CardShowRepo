@@ -22,8 +22,8 @@ test('any card: a picture first, then what it is, and buyers see it on the clean
   };
   await pick();
   // They see at once what buyers will see, and can still put a corner right.
-  const studio = page.getByRole('img', { name: 'The finished picture, as buyers will see it' });
-  await expect(sheet.getByText('This is how buyers will see it.')).toBeVisible();
+  const studio = page.getByRole('img', { name: 'The finished picture, as others will see it' });
+  await expect(sheet.getByText('This is how others will see it.')).toBeVisible();
   await check(page);
   await takePicture(page, 'studio');
   await sheet.getByRole('button', { name: 'Set the corners' }).click();

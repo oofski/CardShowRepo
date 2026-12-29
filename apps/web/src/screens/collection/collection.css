@@ -1,0 +1,57 @@
+/* The collection of somebody: only pictures and names, so the pictures are what somebody looks at. */
+
+.collection-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+}
+.collection-state > div:first-child {
+  display: flex;
+  gap: var(--s3);
+  flex: 1 1 14rem;
+}
+.collection-state .collection-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+@media (max-width: 699px) {
+  .collection-state .collection-ways {
+    width: 100%;
+  }
+  .collection-ways .button {
+    flex: 1;
+  }
+}
+
+/* Nothing about buying stands below the name, so the last line needs no room for a heart. */
+.collected .body {
+  padding-bottom: var(--s4);
+}
+
+/* The large look at one card */
+.collected-large .sides + .chips {
+  justify-content: center;
+}
+
+.collection-seen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.collection-seen li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+.collection-seen .icon {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.collection-seen.never .icon {
+  color: var(--ink-2);
+}

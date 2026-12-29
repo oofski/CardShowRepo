@@ -108,7 +108,13 @@ async function readTarget(tx: Transaction, account: Account, target: Target): Pr
       .select({ id: sellerAccounts.id })
       .from(sellerAccounts)
       .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-      .where(and(eq(users.handle, sellerHandle), eq(users.status, 'active')));
+      .where(
+        and(
+          eq(users.handle, sellerHandle),
+          eq(users.status, 'active'),
+          eq(sellerAccounts.isShop, true),
+        ),
+      );
     if (seller === undefined) throw new HttpError(404, 'not_found', 'There is no such seller');
     refuseOwn(seller.id);
     return { sellerId: seller.id };

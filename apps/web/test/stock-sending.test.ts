@@ -441,6 +441,34 @@ test('a new card gets its id from the answer, and then its sale goes out with it
   expect(kept(card.id)).toMatchObject({ state: 'done', itemId: 'new' });
 });
 
+test('the first card of a collection goes out without a shop and a price, and is the same after a lost answer', async () => {
+  const tab = await openTab();
+  // Nobody knows the id of a shop, because there is none.
+  const card = addOf({
+    sellerId: '',
+    isForCollection: true,
+    body: { serial: '4/25', priceCents: 42_000, costCents: 30_000, ships: true },
+  });
+  const api = pretendApi({
+    'POST /v1/me/collection': (_, tries) => (tries === 1 ? refusal(0) : { id: 'new' }),
+  });
+  await tab.keep(card);
+  const sender = tab.createSender('sam', api.call);
+  await sender.send();
+  expect(kept(card.id)).toMatchObject({ state: 'waiting', isUnclear: true });
+  await vi.advanceTimersByTimeAsync(60_000);
+  await sender.send();
+  const sent = api.asked.filter(({ route }) => route !== 'GET /v1/settings');
+  const once = {
+    route: 'POST /v1/me/collection',
+    input: { body: { serial: '4/25', clientId: card.id } },
+  };
+  expect(sent).toEqual([once, once]);
+  expect(kept(card.id)).toMatchObject({ state: 'done', itemId: 'new' });
+  // The person has a collection now, and that is all that is new.
+  expect(await outOfDate()).toEqual(['GET /v1/me']);
+});
+
 test('nothing of somebody else goes out or is shown', async () => {
   const tab = await openTab();
   await tab.keep(saleOf({ itemId: 'a' }, { userId: 'kim' }));

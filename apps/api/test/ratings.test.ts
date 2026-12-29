@@ -180,7 +180,13 @@ describe('what everyone reads about a seller', () => {
       expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
       const page = response.json<PublicRatings>();
       expect(page).toMatchObject({ average: 4.7, count: 3 });
-      expect(Object.keys(page).toSorted()).toEqual(['average', 'count', 'next', 'ratings']);
+      expect(Object.keys(page).toSorted()).toEqual([
+        'average',
+        'count',
+        'hasCollection',
+        'next',
+        'ratings',
+      ]);
       found.push(...page.ratings);
       const next = page.next ?? '';
       pages.push(response.body, Buffer.from(next, 'base64url').toString());
@@ -245,19 +251,19 @@ describe('what everyone reads about a seller', () => {
     const seller = async () =>
       (await api.call(undefined, 'GET', `/v1/listings/${itemId}`)).json<{ seller: object }>()
         .seller;
-    const { handle, displayName } = { handle: owner.handle, displayName: 'Buys and sells' };
-    expect(await seller()).toEqual({ handle, displayName, rating: null });
+    const about = { handle: owner.handle, displayName: 'Buys and sells', hasCollection: false };
+    expect(await seller()).toEqual({ ...about, rating: null });
 
     // They bought something once, and that seller did not like them.
     const other = await deals.addDeal('completed', { buyerId: owner.id });
     await rate(other.owner, other.saleId, { stars: 1, comment: 'Never again' });
     await rate(owner, other.saleId, { stars: 5 });
-    expect(await seller()).toEqual({ handle, displayName, rating: null });
+    expect(await seller()).toEqual({ ...about, rating: null });
     expect(await publicOf(owner)).toMatchObject({ average: null, count: 0, ratings: [] });
 
     await addVisible(owner, sellerId, 4, new Date());
     await addVisible(owner, sellerId, 3, new Date());
-    expect(await seller()).toEqual({ handle, displayName, rating: { average: 3.5, count: 2 } });
+    expect(await seller()).toEqual({ ...about, rating: { average: 3.5, count: 2 } });
 
     // For a seller who deals with them.
     const ids = [owner.id, other.owner.id, other.buyer.id];

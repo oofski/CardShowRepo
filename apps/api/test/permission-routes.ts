@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { rows as adminRows } from './permission-rows/admin.ts';
 import { rows as aftercareRows } from './permission-rows/aftercare.ts';
 import { rows as bidRows } from './permission-rows/bids.ts';
+import { rows as collectionRows } from './permission-rows/collections.ts';
 import { rows as dashboardRows } from './permission-rows/dashboard.ts';
 import { rows as marketRows } from './permission-rows/market.ts';
 import { rows as moneyRows } from './permission-rows/money.ts';
@@ -20,6 +21,7 @@ import {
   evenSuspended,
   everyone,
   type Expected,
+  itsOwners,
   LOCKED_OUT,
   members,
   owners,
@@ -203,6 +205,7 @@ export const ROUTES: Record<string, Route> = {
   ...planRows,
   ...webhookRows,
   ...bidRows,
+  ...collectionRows,
   ...marketRows,
   ...newsRows,
   ...adminRows,
@@ -273,13 +276,13 @@ export const ROUTES: Record<string, Route> = {
     },
     expected: members(201),
   },
-  'GET /v1/items/{itemId}': { params: item, expected: theseMembers(200) },
+  'GET /v1/items/{itemId}': { params: item, expected: itsOwners(200) },
   'PATCH /v1/items/{itemId}': {
     params: item,
     body: { version: 1, visibility: 'next_show' },
-    expected: theseMembers(200),
+    expected: itsOwners(200),
   },
-  'DELETE /v1/items/{itemId}': { params: item, expected: theseMembers(204) },
+  'DELETE /v1/items/{itemId}': { params: item, expected: itsOwners(204) },
   'POST /v1/items/bulk': {
     body: { itemIds: ['00000000-0000-4000-8000-000000000000'], visibility: 'private' },
     expected: members(200),
@@ -288,7 +291,7 @@ export const ROUTES: Record<string, Route> = {
   'POST /v1/items/{itemId}/photos': {
     params: item,
     body: { kind: 'front', contentType: 'image/webp', bytes: 1_000 },
-    expected: theseMembers(201),
+    expected: itsOwners(201),
   },
   'POST /v1/items/{itemId}/photos/{photoId}/uploaded': {
     params: async (scene) => ({
@@ -296,7 +299,7 @@ export const ROUTES: Record<string, Route> = {
       photoId: await scene.api.addPhoto(scene.itemId, { status: 'waiting', rendering: 0 }),
     }),
     body: {},
-    expected: theseMembers(200),
+    expected: itsOwners(200),
   },
   'PATCH /v1/items/{itemId}/photos/{photoId}': {
     params: async (scene) => {
@@ -305,7 +308,7 @@ export const ROUTES: Record<string, Route> = {
       return { itemId: scene.itemId, photoId };
     },
     body: { corners: null },
-    expected: theseMembers(200),
+    expected: itsOwners(200),
   },
   'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
     params: async (scene) => {
@@ -322,14 +325,14 @@ export const ROUTES: Record<string, Route> = {
       return { itemId: scene.itemId, photoId };
     },
     body: { certNumber: '84512277' },
-    expected: theseMembers(200),
+    expected: itsOwners(200),
   },
   'DELETE /v1/items/{itemId}/photos/{photoId}': {
     params: async (scene) => ({
       itemId: scene.itemId,
       photoId: await scene.api.addPhoto(scene.itemId),
     }),
-    expected: theseMembers(204),
+    expected: itsOwners(204),
   },
 
   'POST /v1/scan/cert': {

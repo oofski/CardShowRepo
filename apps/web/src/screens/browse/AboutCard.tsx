@@ -9,7 +9,9 @@ import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { usePayments } from '../../person.tsx';
+import { Link } from '../../router.tsx';
 import { cardName, gradeText } from '../../text/card-name.ts';
+import { collectionHref } from '../collection/words.ts';
 import { offerNote } from './card-state.ts';
 import { HighBid } from './HighBid.tsx';
 import { Place } from './Place.tsx';
@@ -51,6 +53,11 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
         <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
           <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
         </PersonLine>
+        {seller.hasCollection && (
+          <Link className="out" href={collectionHref(seller.handle)}>
+            See the collection of this seller
+          </Link>
+        )}
       </section>
       {card && <Details listing={listing} />}
       {card && (

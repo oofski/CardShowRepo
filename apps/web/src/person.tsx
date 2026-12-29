@@ -110,6 +110,10 @@ export function useSide(): Side | undefined {
 export const chooseSide = (side: Side, hasShop: boolean): void =>
   writeOwn('side', toKeep(side, hasShop));
 
+/** The cards that this person keeps. undefined: there is none yet, or this phone knows only what an older app has kept. */
+export const useCollection = (): NonNullable<Me['collection']> | undefined =>
+  useMe()?.collection ?? undefined;
+
 /** Undefined until the API has answered once on this phone. */
 export function useSettings(): Settings | undefined {
   return useAnswer('GET /v1/settings', {}).data;

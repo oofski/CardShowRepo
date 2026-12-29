@@ -110,8 +110,16 @@ export async function fillMarket(
   await tenOf(s2);
   await addCopy(s2, trout, { visibility: 'teaser' });
   await addCopy(s2, ohtani, { grade: '9', visibility: 'private' });
-  await addCopy(watcher, trout, { ...ten, visibility: 'private' });
-  await addCopy(watcher, ohtani, { grade: '9', visibility: 'next_show' });
+  const kept = [
+    await addCopy(watcher, trout, { ...ten, visibility: 'private' }),
+    await addCopy(watcher, ohtani, { grade: '9', visibility: 'next_show' }),
+  ];
+  // Everybody sees these two in the collection of their owner, also the one that nobody can buy.
+  for (const { itemId } of kept) {
+    const { version } = await must<{ version: number }>(watcher.owner, 'GET', `/items/${itemId}`);
+    await must(watcher.owner, 'PATCH', `/items/${itemId}`, { version, inCollection: true });
+  }
+  await must(watcher.owner, 'POST', '/me/collection/show');
   await addCopy(watcher, box, { priceCents: null });
 
   const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);

@@ -95,8 +95,10 @@ for (const website of ['coming-soon', 'open']) {
     }).toPass();
     const all = Array.from(map.matchAll(/<loc>([^<]+)<\/loc>/g), ([, url = '']) => new URL(url));
     expect(new Set(all.map(({ origin }) => origin))).toEqual(new Set([host.front.url]));
-    // Cards, boxes and shows belong to the other tests, which sell them meanwhile. public.spec.ts looks at those.
-    const pages = all.filter(({ pathname }) => !/^\/(cards|boxes|shows)\//.test(pathname));
+    // Cards, boxes, collections and shows belong to the other tests, which sell or hide them meanwhile. public.spec.ts looks at those.
+    const pages = all.filter(
+      ({ pathname }) => !/^\/(cards|boxes|collections|shows)\//.test(pathname),
+    );
     expect(pages.map(({ pathname }) => pathname).toSorted()).toEqual(
       [
         '/',

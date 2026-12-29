@@ -46,6 +46,7 @@ const itemOf = (id: string, saleState: FullItem['saleState'] = 'available'): Ful
   visibility: 'live',
   saleState,
   ships: false,
+  inCollection: false,
   photos: [],
   flags: [],
   removal: null,

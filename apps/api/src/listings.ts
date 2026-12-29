@@ -17,6 +17,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { ViewDependencies } from './deal-views.ts';
 import { HttpError } from './errors.ts';
 import { loadPublicPhotos } from './photos.ts';
+import { hasShownCollection } from './public-collections.ts';
 import { loadRatings } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -71,9 +72,10 @@ export async function loadListing(db: Reader, itemId: string) {
   if (found === undefined) throw new HttpError(404, 'not_found', 'There is no such listing');
   const { certNumber, ownerId, ...listed } = found;
   const rating = (await loadRatings(db, [ownerId], 'seller')).get(ownerId) ?? null;
+  const hasCollection = await hasShownCollection(db, ownerId);
   return {
     ...listed,
-    seller: { ...listed.seller, rating },
+    seller: { ...listed.seller, rating, hasCollection },
     slab: listed.slab && { ...listed.slab, certNumber },
   };
 }

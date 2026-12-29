@@ -2,6 +2,7 @@ import {
   auditLog,
   cards,
   type Database,
+  isInShownCollection,
   items,
   notices,
   ratings,
@@ -31,6 +32,7 @@ import { cardSchema, centsSchema, idSchema, sealedProductSchema } from './fields
 import { type ItemView, ITEM_FLAGS, loadItem, noSuchItem, withPhotos } from './items.ts';
 import { adminPerson, adminPersonSchema, findListedItem, noSuchRating } from './moderation.ts';
 import { isRemovalNotice } from './notices.ts';
+import { findShownCard } from './public-collections.ts';
 import { CERT_CHECKS, type PhotoView } from './photos.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
@@ -45,7 +47,9 @@ const sameCertSchema = z
   .meta({ id: 'SameCertificate' });
 export const sameCertsSchema = z
   .array(sameCertSchema)
-  .describe('What is published with the same certificate, or with a number that a photo shows');
+  .describe(
+    'What is published, or shown in a collection, with the same certificate or with a number that a photo shows',
+  );
 
 const removalSchema = z
   .object({
@@ -83,6 +87,9 @@ export const adminItemSchema = z
     visibility: z.enum(VISIBILITIES),
     saleState: z.enum(SALE_STATES),
     firstListedAt: z.date().nullable(),
+    isInCollection: z
+      .boolean()
+      .describe('Everybody sees it in the collection of its owner now, also when it is private'),
     removal: removalSchema,
     flags: z.array(z.enum(ITEM_FLAGS).exclude(['duplicate_cert'])),
     photos: z.array(
@@ -123,6 +130,7 @@ export async function loadAdminItem(
   return {
     ...item,
     ...seen,
+    isInCollection: (await findShownCard(db, itemId)) !== undefined,
     owner,
     priceCents: ['next_show', 'live'].includes(item.visibility) ? item.priceCents : null,
     // Another item with this number can be a private one, and then nobody is told (D34).
@@ -157,8 +165,13 @@ async function readSeen(db: Reader, item: Item): Promise<Seen> {
   if (item.visibility !== 'private') {
     return { ...item, title: (await loadTitle(db, item.id)) ?? null };
   }
+  if ((await findShownCard(db, item.id)) !== undefined) {
+    return { ...item, ...inCollection(item), title: (await loadTitle(db, item.id)) ?? null };
+  }
   const down = await findTakenDown(db, item.id);
-  if (down === undefined || down.visibility === 'private') return NOTHING;
+  if (down === undefined) return NOTHING;
+  const wasShown = down.wasInCollection && down.visibility === 'private';
+  if (down.visibility === 'private' && !wasShown) return NOTHING;
   const { title, card, sealedProduct, serial, grader, certNumber, grade } = down;
   const isAsThen = (text: string) => title?.startsWith(text) === true;
   const seen = {
@@ -171,12 +184,22 @@ async function readSeen(db: Reader, item: Item): Promise<Seen> {
     slab: grader === null ? null : { grader, certNumber, grade },
   };
   const photos = item.photos.filter(({ createdAt }) => createdAt <= down.at);
+  if (wasShown) return { ...seen, ...inCollection({ slab: seen.slab, photos }) };
   const isSameSlab =
     grader === item.grader && certNumber === item.certNumber && grade === item.grade;
   if (isSameSlab) return { ...seen, photos, flags: item.flags };
   // The checks are about the slab that it is now.
   return { ...seen, photos: photos.map((photo) => ({ ...photo, certCheck: null })), flags: [] };
 }
+
+/** In a collection nobody sees the number of a slab, what we noticed about it, or another photo than these two. */
+const inCollection = ({ slab, photos }: Pick<Seen, 'slab' | 'photos'>) => ({
+  slab: slab && { ...slab, certNumber: null },
+  photos: photos
+    .filter(({ kind }) => kind !== 'other')
+    .map((photo) => ({ ...photo, certCheck: null })),
+  flags: [],
+});
 
 /** What an item was when it was taken down. Its owner can have made another card of it since. */
 async function findTakenDown(db: Reader, itemId: string) {
@@ -185,6 +208,7 @@ async function findTakenDown(db: Reader, itemId: string) {
     .select({
       at: createdAt,
       visibility: sql<string>`${before} ->> 'visibility'`,
+      wasInCollection: sql<boolean>`${before} ->> 'inCollection' is not distinct from 'true'`,
       title: notices.about,
       card: cards,
       sealedProduct: sealedProducts,
@@ -232,7 +256,7 @@ async function findSameCerts(
       and(
         or(...isOne),
         ne(items.id, id),
-        sql`app.is_listed(${items.visibility}, ${items.saleState})`,
+        or(sql`app.is_listed(${items.visibility}, ${items.saleState})`, isInShownCollection()),
         eq(users.status, 'active'),
       ),
     )

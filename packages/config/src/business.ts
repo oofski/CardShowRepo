@@ -255,6 +255,10 @@ export const businessConfigSchema = z.strictObject({
     /** Each row takes a step for each column. */
     importColumns: z.int().positive(),
   }),
+  collections: z.strictObject({
+    /** So many cards somebody can have in theirs. */
+    cards: z.int().positive(),
+  }),
   shows: z.strictObject({
     /** More is probably a mistake: a show that comes every month is a show of its own each time. */
     maxDays: z.int().positive(),
@@ -275,8 +279,9 @@ export const businessConfigSchema = z.strictObject({
       sitemapMinutes: minutes,
       sitemapCards: z.int().positive(),
       sitemapBoxes: z.int().positive(),
+      sitemapCollections: z.int().positive(),
     })
-    .refine((list) => list.sitemapCards + list.sitemapBoxes <= 49_000, {
+    .refine((list) => list.sitemapCards + list.sitemapBoxes + list.sitemapCollections <= 49_000, {
       message: 'A sitemap has room for 50,000 addresses, and shows and other pages are in it too',
     }),
 });
@@ -449,8 +454,14 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     importBytes: 2 * 1024 * 1024,
     importColumns: 300,
   },
+  collections: { cards: 1_000 },
   shows: { maxDays: 14 },
   waitlist: { keepDays: 365 },
   search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
-  website: { sitemapMinutes: 10, sitemapCards: 45_000, sitemapBoxes: 4_000 },
+  website: {
+    sitemapMinutes: 10,
+    sitemapCards: 41_000,
+    sitemapBoxes: 4_000,
+    sitemapCollections: 4_000,
+  },
 });

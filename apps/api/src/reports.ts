@@ -18,6 +18,7 @@ import { conflict } from './aftercare.ts';
 import { HttpError } from './errors.ts';
 import { loadListing } from './listings.ts';
 import { findPublicItem, isPartOfThread, noSuchListing } from './messages.ts';
+import { findShownCard } from './public-collections.ts';
 import { isVisible } from './ratings.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
@@ -86,10 +87,20 @@ export async function addReport(
 /** With what everyone sees of it at this moment, because the seller can change or delete it. */
 async function aboutItem(db: Reader, account: Account, itemId: string): Promise<Subject> {
   const item = await findPublicItem(db, itemId);
-  if (item === undefined) throw noSuchListing();
+  if (item === undefined) return aboutShownCard(db, account, itemId);
   if (account.memberships.some(({ sellerId }) => sellerId === item.sellerId)) throw ownContent();
   const listing = await loadListing(db, itemId);
   return { subject: 'item', subjectId: item.id, reportedUserId: item.ownerId, listing };
+}
+
+/** One that is not for sale, and that everybody sees in a collection. */
+async function aboutShownCard(db: Reader, account: Account, itemId: string): Promise<Subject> {
+  const shown = await findShownCard(db, itemId);
+  if (shown === undefined) throw noSuchListing();
+  const { sellerId, ownerId, card } = shown;
+  const worksThere = account.memberships.some((one) => one.sellerId === sellerId);
+  if (ownerId === account.id || worksThere) throw ownContent();
+  return { subject: 'item', subjectId: card.id, reportedUserId: ownerId, listing: card };
 }
 
 /** Only one that the other side wrote to them. */

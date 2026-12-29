@@ -466,12 +466,13 @@ test('every screen opens without a server, once the app is there', async ({
     if (request.url().startsWith(APP)) asked.push(request.url());
   });
   for (const name of ['Booths', 'Sell', 'Watching', 'Deals', 'Cards']) {
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+    const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+    await link.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       name === 'Cards' ? 'All cards' : name,
     );
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-    await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+    await expect(link).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Dealt Cards`);
   }
   await page.getByRole('link', { name: 'Your account' }).click();

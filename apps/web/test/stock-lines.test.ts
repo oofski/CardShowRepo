@@ -45,6 +45,7 @@ const itemOf = (id: string, more: Partial<Item> = {}): Item => ({
   visibility: 'live',
   saleState: 'available',
   ships: true,
+  inCollection: false,
   photos: [],
   flags: [],
   removal: null,
@@ -228,18 +229,26 @@ test('whoever is too late to change something reads that a sale is final, and wh
   const sale = saleOf({ itemId: 'a' });
   const card = addOf({ body: { priceCents: 6_000 } });
   const photo = photoOf({ itemId: 'a' }, { side: 'back' });
+  const collected = addOf({ isForCollection: true });
   const sent = (entry: Entry) => lateText({ ...entry, state: 'done' }).text;
   expect(sent(sale)).toMatch(/^It cannot be changed any more\. Sold for \$380/);
   expect(sent(card)).toBe(
     'You can change or delete it on its page in your inventory. New card · $60',
   );
   expect(sent(photo)).toBe('You can delete it on the page of its card. Photo of the back');
+  // No price, because nobody has asked for one.
+  expect(sent(collected)).toBe(
+    'You can change or delete it on its page in your collection. New card for your collection',
+  );
   const underWay = (entry: Entry) => lateText({ ...entry, isUnclear: true }).text;
   expect(underWay(sale)).toBe(
     'It cannot be changed any more. We know in a moment whether it has arrived.',
   );
   expect(underWay(card)).toBe(
     'You can change or delete it in your inventory as soon as it has arrived.',
+  );
+  expect(underWay(collected)).toBe(
+    'You can change or delete it in your collection as soon as it has arrived.',
   );
   expect(underWay(photo)).toBe(
     'You can delete it on the page of its card as soon as it has arrived.',

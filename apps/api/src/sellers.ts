@@ -28,18 +28,24 @@ const pendingInvite = () =>
     gt(sellerInvites.expiresAt, sql`now()`),
   );
 
+/**
+ * What has kept the collection of this person until now becomes their shop, with all its cards. It was opened today
+ * then: the lists and the numbers of shops go by that.
+ */
 export async function openSellerAccount(tx: Transaction, ownerUserId: string) {
   const [seller] = await tx
     .insert(sellerAccounts)
     .values({ ownerUserId })
-    .onConflictDoNothing({ target: sellerAccounts.ownerUserId })
+    .onConflictDoUpdate({
+      target: sellerAccounts.ownerUserId,
+      set: { isShop: true, createdAt: sql`now()` },
+      setWhere: eq(sellerAccounts.isShop, false),
+    })
     .returning();
   if (seller === undefined) {
     throw new HttpError(409, 'seller_exists', 'You already have a seller account');
   }
-  await tx
-    .insert(sellerMembers)
-    .values({ sellerId: seller.id, userId: ownerUserId, role: 'owner' });
+  await addOwner(tx, seller.id, ownerUserId);
   await writeAudit(tx, {
     actorId: ownerUserId,
     action: 'seller.opened',
@@ -49,6 +55,13 @@ export async function openSellerAccount(tx: Transaction, ownerUserId: string) {
   });
   return seller;
 }
+
+/** Not twice: whoever had a collection is there already. */
+export const addOwner = (tx: Transaction, sellerId: string, userId: string) =>
+  tx
+    .insert(sellerMembers)
+    .values({ sellerId, userId, role: 'owner' })
+    .onConflictDoNothing({ target: [sellerMembers.sellerId, sellerMembers.userId] });
 
 /** A seller, and what the provider needs to know about the owner. */
 export async function loadSeller(db: Reader, sellerId: string) {
@@ -136,7 +149,7 @@ export async function grantPlan(
   { handle, grantedPlan, actorId }: PlanGrant,
 ): Promise<string> {
   const owner = await findByHandle(tx, handle);
-  const isTheirs = eq(sellerAccounts.ownerUserId, owner.id);
+  const isTheirs = and(eq(sellerAccounts.ownerUserId, owner.id), eq(sellerAccounts.isShop, true));
   const [seller] = await tx.select().from(sellerAccounts).where(isTheirs).for('no key update');
   if (seller === undefined) {
     throw new HttpError(404, 'not_found', 'This person has no seller account');

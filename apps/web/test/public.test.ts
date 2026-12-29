@@ -105,6 +105,22 @@ describe('what the web server hands to the app', () => {
     expect({ list, market }).toEqual(before); // every visitor gets the same object
   });
 
+  it('says whose a collection is, because its owner shows it under that name', () => {
+    const collection: Answer<'GET /v1/collections/{handle}'> = {
+      owner: { handle: 'casey_fox', displayName: 'Casey Fox' },
+      total: 0,
+      cards: [],
+      next: null,
+    };
+    const input = { path: { handle: 'casey_fox' } };
+    const { answers } = handOver('/collections/casey_fox', "Casey Fox's collection", [
+      { route: 'GET /v1/collections/{handle}', input, found: found(collection) },
+    ]);
+    expect(answers).toEqual([
+      { route: 'GET /v1/collections/{handle}', input, isList: true, data: collection },
+    ]);
+  });
+
   it('is only what has arrived, as old as the oldest of it, and says when that was', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-02T10:00:04Z') });
     const page = handOver('/shows', 'Shows', [
@@ -269,7 +285,7 @@ describe('the sitemap', () => {
     answers = {
       '/v1/shows': { shows: [show('s-1'), show('s-2')], next: 'a b' },
       '/v1/shows?after=a%20b': { shows: [show('s-3')], next: null },
-      '/v1/sitemap': { cards: ['c-1', 'c-2'], boxes: ['b-1'] },
+      '/v1/sitemap': { cards: ['c-1', 'c-2'], boxes: ['b-1'], collections: ['casey_fox'] },
     };
     api = createServer(({ url = '' }, response) => {
       asked.push(url);
@@ -297,13 +313,14 @@ describe('the sitemap', () => {
       ([, loc]) => loc?.replace(appUrl, ''),
     );
 
-  it('has the website, then all shows, cards and boxes, and the texts of the lawyer once they hold', async () => {
+  it('has the website, then all shows, cards, boxes and collections, and the texts of the lawyer once they hold', async () => {
     const website = ['/', '/for-sellers', '/for-buyers', '/pricing', '/sign-up'];
     const app = ['/shows', '/shows/s-1', '/shows/s-2', '/shows/s-3', '/cards/c-1', '/cards/c-2'];
-    expect(await read(await open())).toEqual([...website, ...app, '/boxes/b-1']);
+    const last = ['/boxes/b-1', '/collections/casey_fox'];
+    expect(await read(await open())).toEqual([...website, ...app, ...last]);
     vi.resetModules();
     Object.assign(legal, { terms: ['2026-01-01'], privacy: ['2999-01-01'] });
-    expect(await read(await open())).toEqual([...website, '/terms', ...app, '/boxes/b-1']);
+    expect(await read(await open())).toEqual([...website, '/terms', ...app, ...last]);
   });
 
   it('has only the website while the app is coming soon, and then nobody asks the API', async () => {

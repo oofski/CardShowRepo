@@ -169,6 +169,12 @@ export function startSending(
 
 /** What is different on the pages after a new card, which only its shop sees. */
 const ABOUT_NEW: ReadRoute[] = ['GET /v1/seller/bids', 'GET /v1/seller/pnl'];
+/** And after one for the collection, which can be the first: then the person has one from now on. */
+const ABOUT_COLLECTED: ReadRoute[] = [
+  'GET /v1/me',
+  'GET /v1/me/collection',
+  'GET /v1/collections/{handle}',
+];
 
 export function createSender(userId: string, plainCall: Call, queries: QueryClient) {
   const call = noticing(plainCall, queries);
@@ -299,6 +305,10 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   function request(entry: Entry, itemId: string): Promise<unknown> {
     const { id: clientId, sellerId } = entry;
     if (entry.kind === 'photo') return sendPhoto(entry, itemId);
+    if (entry.kind === 'add' && entry.isForCollection) {
+      const { priceCents: _price, costCents: _cost, ships: _ships, ...body } = entry.body;
+      return call('POST /v1/me/collection', { body: { ...body, clientId } }, SMALL);
+    }
     if (entry.kind === 'add') {
       return call('POST /v1/items', { body: { ...entry.body, sellerId, clientId } }, SMALL);
     }
@@ -385,9 +395,11 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
         // The list comes first. When the phone is switched off in between, the same request goes out again at the next
         // start, and the API makes nothing twice. The other way round nobody would ever correct the list.
         if (entry.kind === 'add') {
-          for (const route of ABOUT_NEW) changed.add(route);
+          for (const route of entry.isForCollection ? ABOUT_COLLECTED : ABOUT_NEW)
+            changed.add(route);
           await putItem(result as Answer<'POST /v1/items'>);
         }
+        if (entry.kind === 'photo') changed.add('GET /v1/me/collection'); // its picture is being made
         if (entry.kind === 'sale') {
           for (const route of ABOUT_SALES) changed.add(route);
           await dropItem(itemId);

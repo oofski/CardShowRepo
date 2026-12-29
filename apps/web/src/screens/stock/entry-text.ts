@@ -21,13 +21,14 @@ const SIDES = { front: 'Photo of the front', back: 'Photo of the back', other: '
 export function entryText(entry: Entry): string {
   if (entry.kind === 'sale') return saleText(entry);
   if (entry.kind === 'photo') return SIDES[entry.side];
+  if (entry.isForCollection) return 'New card for your collection';
   const { sealedProduct, sealedProductId, priceCents } = entry.body;
   const isBox = [entry.upc, sealedProduct, sealedProductId].some((one) => one !== undefined);
   return `${isBox ? 'New box' : 'New card'} · ${asked(priceCents)}`;
 }
 
 /** A sale is final. Everything else can still be changed where it has arrived. */
-const LATE: Record<Entry['kind'], { sent: string; underWay: string }> = {
+const LATE: Record<Entry['kind'] | 'collected', { sent: string; underWay: string }> = {
   sale: {
     sent: 'It cannot be changed any more.',
     underWay: 'It cannot be changed any more. We know in a moment whether it has arrived.',
@@ -35,6 +36,10 @@ const LATE: Record<Entry['kind'], { sent: string; underWay: string }> = {
   add: {
     sent: 'You can change or delete it on its page in your inventory.',
     underWay: 'You can change or delete it in your inventory as soon as it has arrived.',
+  },
+  collected: {
+    sent: 'You can change or delete it on its page in your collection.',
+    underWay: 'You can change or delete it in your collection as soon as it has arrived.',
   },
   photo: {
     sent: 'You can delete it on the page of its card.',
@@ -50,7 +55,8 @@ export function lateText(entry: Entry | undefined): { title: string; text: strin
       text: 'It was changed or deleted in another window of the app.',
     };
   }
-  const { sent, underWay } = LATE[entry.kind];
+  const isCollected = entry.kind === 'add' && entry.isForCollection;
+  const { sent, underWay } = LATE[isCollected ? 'collected' : entry.kind];
   if (entry.state === 'done') {
     return { title: 'It is sent already', text: `${sent} ${entryText(entry)}` };
   }
@@ -69,8 +75,13 @@ export function problemText(entry: Entry, problem: Problem): Refusal {
 
 /** For the parts that show a refusal. */
 export const errorOf = (entry: Entry, { status, ...body }: Problem): ApiError =>
-  new ApiError(ROUTES[entry.kind], status, body);
+  new ApiError(
+    entry.kind === 'add' && entry.isForCollection ? ROUTES.collected : ROUTES[entry.kind],
+    status,
+    body,
+  );
 const ROUTES = {
+  collected: 'POST /v1/me/collection',
   add: 'POST /v1/items',
   photo: 'POST /v1/items/{itemId}/photos',
   sale: 'POST /v1/items/{itemId}/mark-sold',

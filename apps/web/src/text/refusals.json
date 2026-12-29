@@ -159,6 +159,19 @@
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."
     },
+    "collection_full": {
+      "text": "Your collection has as many cards as it can have. Take one out first."
+    },
+    "collection_empty": {
+      "text": "Add a card to your collection first."
+    },
+    "not_a_shop": {
+      "text": "Open your shop first. It is free, and your cards stay as they are.",
+      "todo": {
+        "label": "Open my shop",
+        "href": "/sell"
+      }
+    },
     "too_many_photos": {
       "text": "This card has as many photos as it can have. Delete one first."
     },

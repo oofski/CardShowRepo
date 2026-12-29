@@ -4,10 +4,12 @@ import type { ReadRoute } from './call.ts';
 export const ABOUT_ITEMS = [
   'GET /v1/boxes/{boxId}/market',
   'GET /v1/cards/{cardId}/market',
+  'GET /v1/collections/{handle}',
   'GET /v1/deals', // offers end when a card is taken down, sold, or costs less than they are
   'GET /v1/items/{itemId}',
   'GET /v1/listings',
   'GET /v1/listings/{itemId}',
+  'GET /v1/me/collection',
   'GET /v1/offers/{offerId}',
   'GET /v1/seller/bids',
   'GET /v1/seller/pnl',

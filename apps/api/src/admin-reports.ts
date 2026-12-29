@@ -1,5 +1,6 @@
 import {
   type Database,
+  isInShownCollection,
   items,
   type JobSender,
   messages,
@@ -19,7 +20,7 @@ import {
   REPORT_SUBJECTS,
   type ReportDecision,
 } from '@app/domain';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { findSuspension, moderateUser } from './accounts.ts';
@@ -115,7 +116,10 @@ export async function listCases(
   const page = rows.slice(0, limit);
   const itemIds = page.flatMap((row) => (row.subject === 'item' ? row.subjectId : []));
   // Its seller can have made something of a private one that nobody has seen.
-  const isShown = and(inArray(items.id, itemIds), ne(items.visibility, 'private'));
+  const isShown = and(
+    inArray(items.id, itemIds),
+    or(ne(items.visibility, 'private'), isInShownCollection()),
+  );
   const shown = await db.select({ id: items.id }).from(items).where(isShown);
   const known = await describeItems(
     db,

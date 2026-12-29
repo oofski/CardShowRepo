@@ -24,7 +24,7 @@ const NOWHERE = ['/cards', '/account'];
 export const afterSignUp = (next: string, side: Side | undefined, hasShop: boolean): string =>
   side === 'seller' && NOWHERE.includes(next) ? firstPage(side, hasShop) : next;
 
-/** What the menu has. The bar of a phone has room for five, and a computer has the same. */
+/** What the menu has. The bar of a phone has room for five. */
 const MENUS = {
   /** The web server draws this one for everybody, see Shell.tsx. */
   stranger: ['cards', 'booths', 'sell', 'watching', 'deals'],
@@ -33,7 +33,7 @@ const MENUS = {
     'booths',
     'watching',
     'deals',
-    'sell',
+    'collection',
   ],
   seller: ['sell', 'inventory', 'tables', 'deals', 'cards'],
   sellerWithoutShop: ['sell', 'deals', 'booths', 'watching', 'cards'],
@@ -47,13 +47,24 @@ const ENTRIES: Record<Tab, { label: string; icon: IconName; href: string }> = {
   tables: { label: 'Tables', icon: 'booth', href: '/seller/tables' },
   watching: { label: 'Watching', icon: 'heart', href: '/watching' },
   deals: { label: 'Deals', icon: 'deals', href: '/deals' },
-  // Only for an admin, and only on a computer (.only-wide). It is there on both sides.
+  collection: { label: 'Collection', icon: 'collection', href: '/collection' },
+  // Only for an admin. It is there on both sides.
   dashboard: { label: 'Dashboard', icon: 'chart', href: '/admin' },
 };
 
 /** `side` is missing for a stranger. */
 export function menuOf(side?: Side, { hasShop = false, isAdmin = false } = {}) {
   const menu = side === 'seller' && !hasShop ? 'sellerWithoutShop' : (side ?? 'stranger');
-  const tabs: Tab[] = isAdmin ? [...MENUS[menu], 'dashboard'] : MENUS[menu];
-  return tabs.map((tab) => ({ tab, ...ENTRIES[tab] }));
+  const five: readonly Tab[] = MENUS[menu];
+  const entries = five.map((tab) => ({ tab, ...ENTRIES[tab], only: undefined }));
+  // A computer has room for more than five (.only-wide). The one for admins stands apart.
+  return [
+    ...entries,
+    ...(five.includes('collection')
+      ? []
+      : [{ tab: 'collection' as const, ...ENTRIES.collection, only: 'only-wide' }]),
+    ...(isAdmin
+      ? [{ tab: 'dashboard' as const, ...ENTRIES.dashboard, only: 'only-wide apart' }]
+      : []),
+  ];
 }
