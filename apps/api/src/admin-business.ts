@@ -96,7 +96,12 @@ export async function loadBusiness(
   const countOf = (rows: Rows) => countRows(db, [before, ...slots], rows);
 
   const people = await countOf({ table: users, time: users.createdAt });
-  const shops = await countOf({ table: sellerAccounts, time: sellerAccounts.createdAt });
+  const isShop = eq(sellerAccounts.isShop, true); // the others only keep a collection
+  const shops = await countOf({
+    table: sellerAccounts,
+    time: sellerAccounts.createdAt,
+    where: isShop,
+  });
   const listed = await countOf({ table: items, time: items.firstListedAt });
   const made = await countOf({
     table: offers,
@@ -128,7 +133,7 @@ export async function loadBusiness(
     now: {
       forSale: await countListings(db),
       people: await db.$count(users),
-      shops: await db.$count(sellerAccounts),
+      shops: await db.$count(sellerAccounts, isShop),
       waitlist: await db.$count(waitlist),
     },
     topShops: await findTopShops(db, period),

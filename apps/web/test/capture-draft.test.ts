@@ -56,6 +56,7 @@ const ITEM: Item = {
   visibility: 'private',
   saleState: 'available',
   ships: false,
+  inCollection: false,
   photos: [],
   flags: [],
   removal: null,

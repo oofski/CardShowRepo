@@ -175,7 +175,7 @@ test('a card is taken down and put back from its own page, also when an answer g
   const back = await loseAnswer(page, 'DELETE /v1/admin/items/{itemId}/removal');
   await dialog(page, 'Put it back').getByRole('button', { name: 'Put it back' }).click();
   await back.done;
-  await expect(page.getByText('It is back. Only the seller sees it')).toBeVisible();
+  await expect(page.getByText('It is back. Nobody can buy it')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Take it down' })).toBeVisible();
 });
 

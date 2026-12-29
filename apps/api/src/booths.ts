@@ -323,7 +323,13 @@ export async function inviteSeller(
     .select({ id: sellerAccounts.id })
     .from(sellerAccounts)
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    .where(and(eq(users.handle, sellerHandle), eq(users.status, 'active')));
+    .where(
+      and(
+        eq(users.handle, sellerHandle),
+        eq(users.status, 'active'),
+        eq(sellerAccounts.isShop, true),
+      ),
+    );
   // One answer for an unknown handle, someone who does not sell and someone who is suspended.
   if (seller === undefined) throw new HttpError(404, 'not_found', 'There is no such seller');
   const booth = await findPlace(tx, showId, seller.id);

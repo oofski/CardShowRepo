@@ -20,6 +20,7 @@ const common = (sellerId: string, title: string) => ({
 
 export interface NewItem {
   sellerId: string;
+  isForCollection?: true | undefined;
   /** What the lists show until the API has answered. */
   title: string;
   body: AddBody;
@@ -28,12 +29,19 @@ export interface NewItem {
 }
 
 /** Rejects when the phone cannot keep it. */
-export async function keepItem({ sellerId, title, body, upc }: NewItem): Promise<AddEntry> {
+export async function keepItem({
+  sellerId,
+  isForCollection,
+  title,
+  body,
+  upc,
+}: NewItem): Promise<AddEntry> {
   const entry: AddEntry = {
     ...common(sellerId, title),
     kind: 'add',
     body,
     ...(upc !== undefined && { upc, state: 'draft' }),
+    ...(isForCollection && { isForCollection }),
   };
   await keep(entry);
   return entry;

@@ -51,7 +51,7 @@ export async function callFor<R extends Route>(
 }
 
 /** Resolves when the person is ready (true) or has closed the sheet. Several requests share one sheet. */
-function askFor(need: Need): Promise<boolean> {
+export function askFor(need: Need): Promise<boolean> {
   if (open !== undefined) return open.need === need ? open.promise : Promise.resolve(false);
   let end: (isDone: boolean) => void = () => {};
   const promise = new Promise<boolean>((resolve) => {

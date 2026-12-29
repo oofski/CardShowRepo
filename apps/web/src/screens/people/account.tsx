@@ -42,6 +42,7 @@ export default function Account() {
         )}
         <ul className="rows">
           <Row href="/account/profile">My name</Row>
+          <Row href="/collection">My collection</Row>
           <Row href="/watching">Watching</Row>
           <Row href="/account/blocked">Blocked people</Row>
           <Row href="/account/notices">Messages from us</Row>

@@ -14,7 +14,9 @@ import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { useMe } from '../../person.tsx';
+import { Link } from '../../router.tsx';
 import { monthText } from '../../text/times.ts';
+import { collectionHref } from '../collection/words.ts';
 import { useAccountFirst } from './account-first.ts';
 import { isOn } from './card-state.ts';
 import { countText, TILES } from './filters.ts';
@@ -72,6 +74,11 @@ export default function Seller({ id }: { id: string }) {
             <Stars ratings={ratings} onTap={() => setOpen('ratings')} />
           </div>
           {booth && <TableLink booth={booth} />}
+          {ratings.data?.[0]?.hasCollection && (
+            <Link className="out" href={collectionHref(handle)}>
+              See the collection of this seller
+            </Link>
+          )}
         </section>
         <Loaded by={list} shapes="tiles">
           {([page]) =>

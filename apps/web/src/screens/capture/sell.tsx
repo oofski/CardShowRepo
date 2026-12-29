@@ -43,6 +43,10 @@ function NoShop() {
       <Button kind="main" isBusy={open.isSending} onTap={() => open.send({})}>
         Open my shop
       </Button>
+      <Button kind="second" icon="collection" href="/collection">
+        Only show my collection
+        <small>Nothing is for sale there, and it needs no shop</small>
+      </Button>
     </div>
   );
 }

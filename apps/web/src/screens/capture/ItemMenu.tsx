@@ -14,16 +14,21 @@ interface ItemMenuProps {
   remove: Send<'DELETE /v1/items/{itemId}'>;
   onTakeDown: () => Promise<void>;
   onGone: () => void;
+  /** The list that it is in. Its own page is below that. */
+  list: string;
 }
 
 /** What somebody seldom does with an own card. */
-export function ItemMenu({ item, remove, onTakeDown, onGone }: ItemMenuProps) {
+export function ItemMenu({ item, remove, onTakeDown, onGone, list }: ItemMenuProps) {
   const { id: itemId, visibility } = item;
   const name = cardName(item).line1;
   async function drop(): Promise<void> {
     const isSure = await ask({
       title: `Delete ${name}?`,
-      text: 'Its photos and what you have written about it go, too. When it is sold, tap on “Sold” instead.',
+      text:
+        list === '/inventory'
+          ? 'Its photos and what you have written about it go, too. When it is sold, tap on “Sold” instead.'
+          : 'Its photos go, too.',
       yes: 'Delete it',
       no: 'Keep it',
       careful: true,
@@ -42,7 +47,7 @@ export function ItemMenu({ item, remove, onTakeDown, onGone }: ItemMenuProps) {
     onGone();
     await dropItem(itemId);
     toast(`${name} is deleted.`);
-    if (location.pathname === `/inventory/${itemId}`) replace('/inventory');
+    if (location.pathname === `${list}/${itemId}`) replace(list);
   }
   return (
     <Menu>

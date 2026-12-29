@@ -87,13 +87,13 @@ function PutBack({ item: { id: itemId, owner }, act, onDone }: ActProps) {
     const { error } = await putBack.send({ path: { itemId }, body: { note } });
     // The first try has done it, and its answer got lost.
     if (error !== undefined && error.code !== 'not_removed') return;
-    toast('It is back. Only the seller sees it until they show it again.');
+    toast('It is back. Nobody can buy it before the seller shows it again.');
     onDone();
   }
   return (
     <OutcomeForm
       act={act}
-      effect="The seller can show the card again. Until then only they see it."
+      effect="The seller can show the card again. Until then nobody can buy it. A collection that has it shows it again at once."
       kind="item_removed"
       isKept={false}
       handle={owner.handle}

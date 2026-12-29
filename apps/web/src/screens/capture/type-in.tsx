@@ -18,7 +18,7 @@ import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { type Shop, usePayments, useShop } from '../../person.tsx';
+import { type Shop, useCollection, usePayments, useShop } from '../../person.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { readUnsaved, useUnsavedChoice, writeUnsaved } from '../../unsaved.ts';
 import { nameOf } from '../stock/stock.ts';
@@ -58,15 +58,31 @@ export default function TypeIn() {
   return <AddCard hasPhotoFirst={false} />;
 }
 
-/** A card or a box that has no code, typed in. `hasPhotoFirst`: it begins with the camera. */
-export function AddCard({ hasPhotoFirst }: { hasPhotoFirst: boolean }) {
+/** Whose the new card is. In a collection sellerId is empty until its first card has arrived. */
+type Place = Pick<Shop, 'sellerId' | 'role'> & { isCollection: boolean };
+
+/**
+ * A card or a box that has no code, typed in. `hasPhotoFirst`: it begins with the camera. `isForCollection`: it goes into
+ * the own collection, for which nobody needs a shop.
+ */
+export function AddCard({
+  hasPhotoFirst,
+  isForCollection = false,
+}: {
+  hasPhotoFirst: boolean;
+  isForCollection?: boolean;
+}) {
   const shop = useShop();
+  const collection = useCollection();
   const [round, setRound] = useState(0);
-  if (shop !== undefined) {
+  const place: Place | undefined = isForCollection
+    ? { sellerId: collection?.sellerId ?? '', role: 'owner', isCollection: true }
+    : shop && { ...shop, isCollection: false };
+  if (place !== undefined) {
     return (
       <NewCard
         key={round}
-        shop={shop}
+        place={place}
         hasPhotoFirst={hasPhotoFirst}
         onAnew={() => setRound(round + 1)}
       />
@@ -83,7 +99,7 @@ export function AddCard({ hasPhotoFirst }: { hasPhotoFirst: boolean }) {
   );
 }
 
-const EMPTY: Omit<Fields, 'visibility' | 'ships'> = {
+const EMPTY: Omit<Fields, 'visibility' | 'ships' | 'inCollection'> = {
   grader: '',
   certNumber: '',
   grade: '',
@@ -110,15 +126,18 @@ interface Saved {
 }
 
 function NewCard({
-  shop: { sellerId, role },
+  place: { sellerId, role, isCollection },
   hasPhotoFirst,
   onAnew,
 }: {
-  shop: Shop;
+  place: Place;
   hasPhotoFirst: boolean;
   onAnew: () => void;
 }) {
-  const form = `new card ${sellerId}`;
+  const form = `new card ${isCollection ? 'collection' : sellerId}`;
+  const list = isCollection ? '/collection' : '/inventory';
+  const back = isCollection ? list : '/sell';
+  const isInShown = useCollection()?.isShown ?? false;
   const [left] = useState(() => readUnsaved<Left>(form));
   const isOffline = useIsOffline();
   const payments = usePayments();
@@ -145,7 +164,13 @@ function NewCard({
     writeUnsaved(form, isBegun && saved === undefined ? unsaved : undefined);
   });
   useUnsavedChoice(saved?.isAsked === true); // or nobody would ever show it to others
-  const value: Fields = { ...EMPTY, visibility: lastSeenBy, ships: lastShips, ...typed };
+  const value: Fields = {
+    ...EMPTY,
+    visibility: isCollection ? 'private' : lastSeenBy,
+    ships: lastShips,
+    inCollection: isCollection,
+    ...typed,
+  };
   // Only the API can show it to others.
   const visibility = isOffline ? 'private' : value.visibility;
   const ships = payments && value.ships;
@@ -168,7 +193,9 @@ function NewCard({
     if (isBusy || which.which === undefined || refusal) return;
     if (priceCents === undefined || costCents === undefined) return;
     if (priceCents === 0 && !(await isFree())) return;
-    const body = { ...product, priceCents, ...(costCents !== null && { costCents }), ships };
+    const body = isCollection
+      ? { ...product }
+      : { ...product, priceCents, ...(costCents !== null && { costCents }), ships };
     const name = nameOfWhich(which.which, badgeOf(value));
     const title = typeof name === 'string' ? name : cardName(nameOf(body) ?? name).spoken;
     setBusy(true);
@@ -176,7 +203,12 @@ function NewCard({
     let entryId: string;
     let isWithoutPictures = false;
     try {
-      ({ id: entryId } = await keepItem({ sellerId, title, body }));
+      ({ id: entryId } = await keepItem({
+        sellerId,
+        title,
+        body,
+        ...(isCollection && { isForCollection: true }),
+      }));
       // From here on it is there. An error that sent them back to the form would make a second card.
       isWithoutPictures = !isBox && !(await keepPictures(entryId, title));
     } catch {
@@ -230,7 +262,7 @@ function NewCard({
     return (
       <Frame
         title="New card"
-        back="/sell"
+        back={back}
         bar={
           <Button kind="main" onTap={onAnew}>
             One more card
@@ -244,6 +276,8 @@ function NewCard({
           show={show}
           isOwner={role === 'owner'}
           onAlone={() => showIt(saved.entryId, true)}
+          list={list}
+          isInShown={isInShown}
         />
       </Frame>
     );
@@ -251,7 +285,7 @@ function NewCard({
   return (
     <Frame
       title="New card"
-      back="/sell"
+      back={back}
       isFlow
       bar={
         <Button kind="main" isSubmit={FORM} isBusy={isBusy} isDisabled={isEmpty}>
@@ -273,14 +307,16 @@ function NewCard({
             }}
           />
         )}
-        <Chips
-          label="What is it?"
-          isWrapped
-          chips={[
-            { label: 'A card', isOn: !isBox, onTap: () => setBox(false) },
-            { label: 'A sealed box', isOn: isBox, onTap: () => setBox(true) },
-          ]}
-        />
+        {!isCollection && (
+          <Chips
+            label="What is it?"
+            isWrapped
+            chips={[
+              { label: 'A card', isOn: !isBox, onTap: () => setBox(false) },
+              { label: 'A sealed box', isOn: isBox, onTap: () => setBox(true) },
+            ]}
+          />
+        )}
         {!isBox && (
           <section className="panel stack tight" aria-label="Pictures">
             <h2 className="legend">Pictures</h2>
@@ -331,20 +367,28 @@ function NewCard({
               {!isBox && (
                 <SlabFields value={value} onChange={update} problems={problemsOf(error)} />
               )}
-              <MoneyField
-                label="Asking price"
-                hint="Empty: buyers see “Ask me”"
-                cents={value.priceCents}
-                onCents={(priceCents) => update({ priceCents })}
-              />
-              {role === 'owner' && (
+              {!isCollection && (
+                <MoneyField
+                  label="Asking price"
+                  hint="Empty: buyers see “Ask me”"
+                  cents={value.priceCents}
+                  onCents={(priceCents) => update({ priceCents })}
+                />
+              )}
+              {!isCollection && role === 'owner' && (
                 <CostField
                   isHidden={Number.isInteger(left?.typed.costCents)}
                   cents={value.costCents}
                   onCents={(costCents) => update({ costCents })}
                 />
               )}
-              {isOffline ? (
+              {isCollection ? (
+                <p className="muted">
+                  {isInShown
+                    ? 'Everyone sees it in your collection as soon as you save it.'
+                    : 'It goes into your collection. Only you see it, until you show the collection.'}
+                </p>
+              ) : isOffline ? (
                 <p>
                   Buyers do not see it yet. You can show it to others when there is a connection.
                 </p>

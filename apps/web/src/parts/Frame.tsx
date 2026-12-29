@@ -7,13 +7,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop, useWho } from '../person.tsx';
+import { useCollection, useMe, useShop, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
@@ -115,12 +116,35 @@ const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
   { tab: 'inventory', label: 'Inventory', icon: 'box', href: '/inventory' },
   { tab: 'watching', label: 'Watching', icon: 'heart', href: '/watching' },
   { tab: 'deals', label: 'Deals', icon: 'deals', href: '/deals' },
-  // Only for an admin, and only on a computer (.only-wide). The bar of a phone has room for five.
+  // These two only on a computer (.only-wide), because the bar of a phone has room for five. The last one is for admins.
+  { tab: 'collection', label: 'My collection', icon: 'collection', href: '/collection' },
   { tab: 'dashboard', label: 'Dashboard', icon: 'chart', href: '/admin' },
 ];
 
+const ONLY_WIDE: { [T in Tab]?: string } = {
+  collection: 'only-wide',
+  dashboard: 'only-wide apart',
+};
+
+/** As in components.css. */
+const WIDE = '(min-width: 900px)';
+function watchWidth(listener: () => void): () => void {
+  const query = matchMedia(WIDE);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+const useIsWide = (): boolean =>
+  useSyncExternalStore(
+    watchWidth,
+    () => matchMedia(WIDE).matches,
+    () => false,
+  );
+
 function Tabs() {
-  const current = use(CurrentTab);
+  const tab = use(CurrentTab);
+  const isWide = useIsWide();
+  // On a phone the own collection is a part of the page Watching.
+  const current = tab === 'collection' && !isWide ? 'watching' : tab;
   const hasShop = useShop() !== undefined;
   const isAdmin = useMe()?.isAdmin === true;
   const waiting = useDealsCount();
@@ -139,7 +163,7 @@ function Tabs() {
       </a>
       <ul>
         {tabs.map(({ tab, label, icon, href }) => (
-          <li key={tab} className={tab === 'dashboard' ? 'only-wide' : undefined}>
+          <li key={tab} className={ONLY_WIDE[tab]}>
             <Link href={href} aria-current={tab === current ? 'page' : undefined}>
               <Icon name={icon} />
               {label}
@@ -252,10 +276,14 @@ function SignInToSend() {
 function NoConnection() {
   const isOffline = useIsOffline();
   const hasShop = useShop() !== undefined;
+  const hasCollection = useCollection() !== undefined;
   if (!isOffline) return null;
   return (
     <p className="no-connection" role="status">
-      No connection. {hasShop && 'You can scan, add and sell. The rest needs a connection.'}
+      No connection.{' '}
+      {hasShop
+        ? 'You can scan, add and sell. The rest needs a connection.'
+        : hasCollection && 'You can add cards to your collection. The rest needs a connection.'}
     </p>
   );
 }

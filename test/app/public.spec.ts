@@ -80,6 +80,24 @@ async function fillHall(people: People) {
   return { seller, card, cardId, boxId, itemId, teaserId, showId: seller.showId, later };
 }
 
+/** Somebody without a shop who shows two cards. One of them has no picture. */
+async function showCollection(people: People): Promise<Person> {
+  const person = await people.addPerson({ displayName: 'Casey Fox' });
+  for (const player of ['Theo Marsh', 'Marcus Vale']) {
+    const { id } = await person.ask('POST /v1/me/collection', {
+      body: {
+        card: { sport: 'golf', brand: 'Upper Deck', year: '2001', setName: 'Golf', player },
+        slab: { grader: 'PSA', grade: '9', certNumber: '87654321' },
+        serial: '4/25',
+      },
+    });
+    if (player === 'Theo Marsh') continue;
+    for (const side of ['front', 'back'] as const) await people.addPhoto(id, side);
+  }
+  await person.ask('POST /v1/me/collection/show');
+  return person;
+}
+
 const find = (person: Person, itemId: string): Promise<Answer<'GET /v1/listings/{itemId}'>> =>
   person.ask('GET /v1/listings/{itemId}', { path: { itemId } });
 
@@ -223,6 +241,7 @@ const ONLY_TODAY = /\$\d|\d cop(?:y|ies)|\d tables?|takes long/;
 for (const width of [390, 1_200])
   test(`nobody notices when the app takes over: ${width}`, async ({ people, page }) => {
     const { cardId, boxId, showId, later } = await fillHall(people);
+    const { handle } = await showCollection(people);
     await page.setViewportSize({ width, height: 844 });
     // Who is at the show comes with the app, a moment later.
     await page.route('**/v1/shows/*/booths', () => {});
@@ -231,6 +250,7 @@ for (const width of [390, 1_200])
     for (const [name, path, text, ready, asks] of [
       ['card', `/cards/${cardId}`, '4 copies', 'button.heart', []],
       ['box', `/boxes/${boxId}`, '1 copy', 'button.heart', []],
+      ['collection', `/collections/${handle}`, 'Theo Marsh', 'main button', []],
       // Before the page of one: the app then remembers that somebody is there, and shows it first.
       ['shows', '/shows', later, 'button.heart-top', [booths]],
       ['show', `/shows/${showId}`, later, 'button.heart-top', [booths]],
@@ -323,7 +343,9 @@ test('they fit on a small phone and with large text before the app is there', as
   page,
 }) => {
   const { cardId, boxId, showId, later } = await fillHall(people);
+  const { handle } = await showCollection(people);
   for (const [path, text] of [
+    [`/collections/${handle}`, 'Theo Marsh'],
     [`/cards/${cardId}`, '4 copies'],
     [`/boxes/${boxId}`, '1 copy'],
     [`/shows/${showId}`, later],
@@ -863,7 +885,14 @@ test('what is not there is the same for everybody, whatever has become of it', a
   });
   await world.query(`update app.users set status = 'suspended' where id = $1`, [other.id]);
   const nobody = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  // Somebody who keeps it for themselves, somebody who is locked out, and names that nobody has or can have.
+  const [quiet, locked] = [await showCollection(people), await showCollection(people)];
+  await quiet.ask('POST /v1/me/collection/hide');
+  await world.query(`update app.users set status = 'suspended' where id = $1`, [locked.id]);
   const paths = [
+    ...[quiet.handle, locked.handle, seller.handle, 'nobody_here', 'a', nobody].map(
+      (handle) => `/collections/${handle}`,
+    ),
     ...[sold, hidden, down, suspended].map(({ id }) => `/items/${id}`),
     ...cards.map((id) => `/cards/${id}`),
     ...['items', 'cards', 'boxes', 'shows'].flatMap((folder) => [
@@ -895,6 +924,8 @@ test('what is not there is the same for everybody, whatever has become of it', a
     [`/cards/${cards[0]}`, 'Nobody shows this at the moment.'],
     ['/cards/an-id', 'Nobody shows this at the moment.'],
     [`/shows/${nobody}`, 'We do not find this show.'],
+    [`/collections/${quiet.handle}`, 'There is no collection here.'],
+    [`/collections/${nobody}`, 'There is no collection here.'],
   ] as const) {
     await page.goto(path);
     await expect(page.getByText(words)).toBeVisible();
@@ -1140,8 +1171,19 @@ hosted(
       path: { itemId: sold.id },
       body: { clientId: crypto.randomUUID(), priceCents: 40_000, showId },
     });
-    const all = [`/cards/${cardId}`, `/boxes/${boxId}`, `/shows/${showId}`, '/shows'];
+    const { handle } = await showCollection(people);
+    const quiet = await showCollection(people);
+    await quiet.ask('POST /v1/me/collection/hide');
+    const all = [
+      `/cards/${cardId}`,
+      `/boxes/${boxId}`,
+      `/collections/${handle}`,
+      `/shows/${showId}`,
+      '/shows',
+    ];
     const never = [
+      `/collections/${quiet.handle}`,
+      '/collection',
       `/items/${itemId}`,
       `/shows/${over}`,
       '/cards',
@@ -1185,10 +1227,13 @@ hosted(
         expect(others).toContain(`/shows/${showId}`);
         expect(others).not.toContain(`/shows/${over}`);
         expect(shows).toContain(showId);
-        expect(others.filter((path) => /^\/(?:cards|boxes)\//.test(path))).toEqual([
+        expect(others.filter((path) => /^\/(?:cards|boxes|collections)\//.test(path))).toEqual([
           ...list.cards.map((id) => `/cards/${id}`),
           ...list.boxes.map((id) => `/boxes/${id}`),
+          ...list.collections.map((name) => `/collections/${name}`),
         ]);
+        // The API makes its list once in ten minutes, so this one can be from before the collection.
+        expect(others).not.toContain(`/collections/${quiet.handle}`);
         expect(others.join()).not.toContain(hidden.id);
         // Whoever only wants to know whether it is there.
         const head = await request.head(`${url}/sitemap.xml`);

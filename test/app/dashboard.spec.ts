@@ -496,7 +496,7 @@ test('the way there is in the menu of a computer, and under the account on a pho
   await expect(page).toHaveURL('/admin');
 
   await page.setViewportSize({ width: 1_280, height: 800 });
-  await expect(entries).toHaveCount(6);
+  await expect(entries).toHaveCount(7);
   const link = menu(page).getByRole('link', { name: 'Dashboard' });
   await expect(link).toHaveAttribute('aria-current', 'page');
   await menu(page).getByRole('link', { name: 'Cards', exact: true }).click();
@@ -507,6 +507,6 @@ test('the way there is in the menu of a computer, and under the account on a pho
   const other = await buyer.open('/admin');
   await other.setViewportSize({ width: 1_280, height: 800 });
   await expect(other.getByRole('heading', { level: 1 })).toHaveText('This is not here.');
-  await expect(menu(other).getByRole('listitem')).toHaveCount(5);
+  await expect(menu(other).getByRole('listitem')).toHaveCount(6);
   await expect(other.getByText('Dashboard')).toHaveCount(0);
 });

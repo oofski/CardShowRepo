@@ -99,6 +99,10 @@ export function useShop(): Shop | undefined {
 
 export const chooseShop = (sellerId: string): void => writeOwn('shop', sellerId);
 
+/** The cards that this person keeps. undefined: there is none yet, or this phone knows only what an older app has kept. */
+export const useCollection = (): NonNullable<Me['collection']> | undefined =>
+  useMe()?.collection ?? undefined;
+
 /** Undefined until the API has answered once on this phone. */
 export function useSettings(): Settings | undefined {
   return useAnswer('GET /v1/settings', {}).data;

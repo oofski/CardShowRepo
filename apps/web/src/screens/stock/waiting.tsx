@@ -11,6 +11,7 @@ import { Loading } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { addressOf } from '../../parts/Refused.tsx';
 import { useSecondsLeft } from '../../parts/TimeLeft.tsx';
+import { useCollection, useShop } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { timeText } from '../../text/times.ts';
 import { Unreadable } from './Around.tsx';
@@ -26,11 +27,13 @@ export default function Waiting() {
   const reading = useReading();
   const isOthers = useOthersWait();
   const refused = useRefused();
+  const [shop, collection] = [useShop(), useCollection()];
+  const list = shop === undefined && collection !== undefined ? '/collection' : '/inventory';
   const needy = all.filter(needsYou);
   const waiting = all.filter((entry) => entry.state === 'waiting');
   const sent = all.filter((entry) => entry.state === 'done' && !needsYou(entry));
   return (
-    <Frame title="Waiting" back="/inventory">
+    <Frame title="Waiting" back={list}>
       <div className="stack narrow">
         {!needy.some(({ id }) => refused?.has(id)) && <PhoneFull />}
         <Paused waiting={waiting} />

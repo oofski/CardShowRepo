@@ -882,7 +882,13 @@ test('the account has what fits the person, and every link leads to a page', asy
       links: await links.evaluateAll((all) => all.map((one) => one.getAttribute('href'))),
     };
   };
-  const forAll = ['/account/profile', '/watching', '/account/blocked', '/account/notices'];
+  const forAll = [
+    '/account/profile',
+    '/collection',
+    '/watching',
+    '/account/blocked',
+    '/account/notices',
+  ];
   expect((await linksOf(buyer)).links).toEqual(forAll);
   expect((await linksOf(staff)).links).toEqual([...forAll, '/seller/tables']);
   expect((await linksOf(admin)).links).toEqual([...forAll, '/admin', '/admin/code']);

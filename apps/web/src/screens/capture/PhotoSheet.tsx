@@ -273,7 +273,7 @@ function Look({
           <Note key={text} kind="warn" text={text} />
         ))}
         <Studio photo={url} size={photo} corners={corners} shape={shape} />
-        <p className="muted center">This is how buyers will see it.</p>
+        <p className="muted center">This is how others will see it.</p>
         <div className="fit-bar done">
           <Button kind="main" isBusy={isBusy} onTap={() => onSave(corners)}>
             Looks good

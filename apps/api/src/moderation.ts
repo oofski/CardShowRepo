@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import {
   type Database,
+  isInShownCollection,
   items,
   type JobSender,
   lockItem,
@@ -12,7 +13,7 @@ import {
   writeAudit,
 } from '@app/db';
 import { noticeAfter, REPORT_REASONS } from '@app/domain';
-import { and, eq, isNotNull, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { lockForAdmin, moderateUser } from './accounts.ts';
@@ -29,6 +30,7 @@ import {
   sendNotice,
   type Words,
 } from './notices.ts';
+import { findShownCard } from './public-collections.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -97,13 +99,27 @@ export async function refuseOwnCase(db: Reader, adminId: string, about: Case): P
   if (admin === undefined || admin.isOwn) throw ownCase();
 }
 
-/** An item that everyone could see at some time. What was always private, nobody learns of, also no admin. */
+/**
+ * An item that everyone could see at some time: it was for sale, or somebody shows it in their collection. Whoever has
+ * reported one there, or has taken it down, has seen it too, also when its owner hides it afterwards. What was always
+ * private, nobody learns of, also no admin.
+ */
 export async function findListedItem(db: Reader, itemId: string) {
   const [item] = await db
     .select({ id: items.id, sellerId: items.sellerId, personId: sellerAccounts.ownerUserId })
     .from(items)
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-    .where(and(eq(items.id, itemId), isNotNull(items.firstListedAt)));
+    .where(
+      and(
+        eq(items.id, itemId),
+        or(
+          isNotNull(items.firstListedAt),
+          isInShownCollection(),
+          sql`exists (select from app.reports r where r.subject = 'item' and r.subject_id = ${itemId})`,
+          sql`exists (select from app.notices n where n.item_id = ${itemId})`,
+        ),
+      ),
+    );
   return item;
 }
 
@@ -151,6 +167,7 @@ export async function removeItem(
   if (item.removedAt !== null) {
     return { noticeId: await findNoticeId(tx, isRemovalOf(itemId)), isNew: false };
   }
+  const isInCollection = (await findShownCard(tx, itemId)) !== undefined;
   await tx
     .update(items)
     .set({ removedAt: sql`now()`, visibility: 'private', version: item.version + 1 })
@@ -161,7 +178,7 @@ export async function removeItem(
     action: 'item.removed',
     entity: 'item',
     entityId: itemId,
-    before: { visibility: item.visibility },
+    before: { visibility: item.visibility, ...(isInCollection && { inCollection: true }) },
     // What it was too, whatever its owner writes into it later: nobody can publish this slab again, and an admin
     // still sees what everyone saw.
     after: {
@@ -182,7 +199,10 @@ export async function removeItem(
   return { noticeId, isNew: true };
 }
 
-/** It stays private: only the seller publishes an item (LIST-2). The caller holds it. */
+/**
+ * It stays private: only the seller publishes an item (LIST-2). It is in their collection again, when they still have it
+ * there. The caller holds it.
+ */
 async function putItemBack(tx: Transaction, adminId: string, itemId: string): Promise<void> {
   await tx
     .update(items)

@@ -5,13 +5,14 @@ import { Icon, type IconName } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
 import { VERSION } from '../version.ts';
 
-/** As <Frame> shows them to a stranger. */
+/** As <Frame> shows them to a stranger. The last one only on a computer. */
 const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
   { tab: 'cards', label: 'Cards', icon: 'grid', href: '/cards' },
   { tab: 'booths', label: 'Booths', icon: 'booth', href: '/shows' },
   { tab: 'sell', label: 'Sell', icon: 'scan', href: '/sell' },
   { tab: 'watching', label: 'Watching', icon: 'heart', href: '/watching' },
   { tab: 'deals', label: 'Deals', icon: 'deals', href: '/deals' },
+  { tab: 'collection', label: 'My collection', icon: 'collection', href: '/collection' },
 ];
 
 interface ShellProps {
@@ -41,7 +42,7 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
         </a>
         <ul>
           {TABS.map((one) => (
-            <li key={one.tab}>
+            <li key={one.tab} className={one.tab === 'collection' ? 'only-wide' : undefined}>
               <a href={one.href} aria-current={one.tab === tab ? 'page' : undefined}>
                 <Icon name={one.icon} />
                 {one.label}

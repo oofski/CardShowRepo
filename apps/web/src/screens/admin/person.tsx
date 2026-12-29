@@ -19,6 +19,7 @@ import { toast } from '../../parts/toast.tsx';
 import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { dayText, timeText } from '../../text/times.ts';
+import { collectionHref } from '../collection/words.ts';
 import { PLAN_NAMES } from '../shop/plan-names.ts';
 import { AboutNotice, UNDONE } from './AboutNotice.tsx';
 import { DECIDED_ABOUT, LOCK_EFFECT } from './decisions.ts';
@@ -40,6 +41,7 @@ export default function Person({ id }: { id: string }) {
             <>
               <About user={user} />
               {user.seller && <Shop user={user} seller={user.seller} />}
+              {user.collection && <Collection handle={handle} cards={user.collection.cards} />}
               {user.openReports === null ? (
                 <Note
                   kind="info"
@@ -133,6 +135,16 @@ function Shop({
         ]}
       />
       <Button href={`/sellers/${handle}`}>See the shop as everyone does</Button>
+    </section>
+  );
+}
+
+function Collection({ handle, cards }: { handle: string; cards: number }) {
+  return (
+    <section className="panel stack">
+      <h2>Their collection</h2>
+      <Facts facts={[['Cards that everyone sees', String(cards)]]} />
+      <Button href={collectionHref(handle)}>See it as everyone does</Button>
     </section>
   );
 }

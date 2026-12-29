@@ -32,13 +32,26 @@ import {
   visibilityDenial,
 } from '@app/domain';
 import type { PaymentProvider, PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, eq, getTableColumns, inArray, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
 
-import { accountOf } from './access.ts';
+import { actsFor } from './access.ts';
 import type { Membership } from './accounts.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
+import { refuseFull } from './collection-room.ts';
 import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { idFor } from './ids.ts';
@@ -76,12 +89,14 @@ export interface ItemDependencies {
 export async function addItem(
   tx: Transaction,
   author: Author,
-  input: ProductInput & TermsInput & { ships: boolean; clientId?: string | undefined },
+  input: ProductInput &
+    TermsInput & { ships: boolean; inCollection?: true; clientId?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
   const { sellerId } = author;
   const id = input.clientId === undefined ? randomUUID() : idFor(sellerId, input.clientId);
   if ((await tx.$count(items, eq(items.id, id))) > 0) return { itemId: id, isNew: false };
   await lockSeller(tx, sellerId); // publishing can move a card to the catalog for everyone meanwhile
+  if (input.inCollection) await refuseFull(tx, sellerId);
   const problems: Problem[] = [];
   const product = cleanProduct(input, problems);
   refuse(problems);
@@ -95,6 +110,7 @@ export async function addItem(
       priceCents: input.priceCents ?? null,
       costCents: input.costCents ?? null,
       ships: input.ships,
+      ...(input.inCollection && { inCollectionSince: sql`now()` }),
     })
     .onConflictDoNothing({ target: items.id }) // the same request at the same moment
     .returning({ id: items.id });
@@ -120,6 +136,8 @@ export async function insertItems(
 
 interface Seller {
   id: string;
+  /** false = it only keeps the collection of somebody. */
+  isShop: boolean;
   plan: PlanId;
   ownerLevel: VerificationLevel;
 }
@@ -127,7 +145,11 @@ interface Seller {
 /** Makes changes to what a seller publishes wait for each other, so that the plan limit holds. */
 export async function lockSeller(tx: Transaction, sellerId: string): Promise<Seller> {
   const [seller] = await tx
-    .select({ plan: sellerAccounts.plan, ownerUserId: sellerAccounts.ownerUserId })
+    .select({
+      isShop: sellerAccounts.isShop,
+      plan: sellerAccounts.plan,
+      ownerUserId: sellerAccounts.ownerUserId,
+    })
     .from(sellerAccounts)
     .where(eq(sellerAccounts.id, sellerId))
     .for('no key update');
@@ -136,7 +158,8 @@ export async function lockSeller(tx: Transaction, sellerId: string): Promise<Sel
     .select({ level: users.verificationLevel })
     .from(users)
     .where(eq(users.id, seller.ownerUserId));
-  return { id: sellerId, plan: seller.plan, ownerLevel: owner?.level ?? 0 };
+  const { isShop, plan } = seller;
+  return { id: sellerId, isShop, plan, ownerLevel: owner?.level ?? 0 };
 }
 
 /** The caller holds the seller, so nobody else publishes meanwhile. */
@@ -159,7 +182,7 @@ const isIdentified = (item: ItemRow) =>
   (item.grader === null || item.grade !== null);
 
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
-const DENIALS: Record<Refusal | 'has_offers', string> = {
+const DENIALS: Record<Refusal | 'has_offers' | 'not_a_shop', string> = {
   not_available: 'This item is reserved or sold',
   removed:
     'We have taken this item down, or another one with this certificate. You can answer our message about it',
@@ -170,6 +193,7 @@ const DENIALS: Record<Refusal | 'has_offers', string> = {
   catalog_conflict: 'The catalog has something else under this number. Open the item to choose',
   plan_limit: 'Your plan does not allow more published items',
   has_offers: 'Someone has made an offer for this item. Take it down instead',
+  not_a_shop: 'Open your shop first. It is free, and your cards stay as they are',
 };
 const denied = (reason: keyof typeof DENIALS, becauseOf?: string) => {
   const details = becauseOf === undefined ? undefined : [{ path: '/itemId', issue: becauseOf }];
@@ -234,6 +258,7 @@ export async function setVisibility(
   visibility: Visibility,
 ): Promise<BulkResult> {
   const seller = await lockSeller(tx, sellerId);
+  if (!seller.isShop && visibility !== 'private') throw denied('not_a_shop');
   const rows = await lockItems(
     tx,
     and(eq(items.sellerId, sellerId), inArray(items.id, [...itemIds])),
@@ -323,7 +348,11 @@ function factsOf(
 }
 
 export type ItemChange = ProductInput &
-  TermsInput & { version: number; visibility?: Visibility | undefined };
+  TermsInput & {
+    version: number;
+    visibility?: Visibility | undefined;
+    inCollection?: boolean | undefined;
+  };
 
 /** Changes an item. The version says which state the person has seen. */
 export async function changeItem(
@@ -345,11 +374,14 @@ export async function changeItem(
       'Someone else has changed this item. Load it again',
     );
   }
-  const { costCents, ...rest } = change;
+  const { costCents, inCollection, ...rest } = change;
+  const isNewInCollection = inCollection === true && item.inCollectionSince === null;
+  if (isNewInCollection) await refuseFull(tx, sellerId);
   const isSold = item.saleState !== 'available';
   const changesMore =
     visibility !== undefined || Object.values(rest).some((value) => value !== undefined);
-  if (isSold && changesMore) throw denied('not_available'); // what it cost can still be filled in
+  // What it cost can still be filled in, and what the owner shows in their collection has nothing to do with the sale.
+  if (isSold && changesMore) throw denied('not_available');
 
   const before = await describeItems(
     tx,
@@ -362,7 +394,10 @@ export async function changeItem(
     ...(costCents === undefined ? {} : { costCents }),
     ...(change.ships === undefined ? {} : { ships: change.ships }),
     ...(visibility === undefined ? {} : { visibility }),
+    ...(isNewInCollection && { inCollectionSince: new Date() }),
+    ...(inCollection === false && { inCollectionSince: null }),
   };
+  if (updated.visibility !== 'private' && !seller.isShop) throw denied('not_a_shop');
   if (changesMore) {
     // Also when only the shipping changes: a listed item must keep what its visibility needs.
     const fronts = await itemsWithFront(tx, [itemId]);
@@ -508,7 +543,7 @@ export async function membershipForItem(
     .select({ sellerId: items.sellerId })
     .from(items)
     .where(eq(items.id, itemId));
-  const membership = accountOf(req).memberships.find((one) => one.sellerId === item?.sellerId);
+  const membership = actsFor(req).find((one) => one.sellerId === item?.sellerId);
   if (membership === undefined) throw noSuchItem();
   return membership;
 }
@@ -570,24 +605,27 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
     .where(where)
     .orderBy(sql`${items.createdAt} desc`, sql`${items.id} desc`)
     .limit(limit);
-  return rows.map(({ item: { costCents, ...item }, card, sealedProduct, ...row }) => ({
-    ...item,
-    ...(isOwner ? { costCents } : {}),
-    card,
-    sealedProduct,
-    slab:
-      item.grader === null
-        ? null
-        : {
-            grader: item.grader,
-            certNumber: item.certNumber,
-            grade: item.grade,
-            check: row.lookup?.status ?? ('not_checked' as const),
-          },
-    flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
-    removal: removalOf(item, row.notice, isOwner),
-    microseconds: row.microseconds,
-  }));
+  return rows.map(
+    ({ item: { costCents, inCollectionSince, ...item }, card, sealedProduct, ...row }) => ({
+      ...item,
+      inCollection: inCollectionSince !== null,
+      ...(isOwner ? { costCents } : {}),
+      card,
+      sealedProduct,
+      slab:
+        item.grader === null
+          ? null
+          : {
+              grader: item.grader,
+              certNumber: item.certNumber,
+              grade: item.grade,
+              check: row.lookup?.status ?? ('not_checked' as const),
+            },
+      flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
+      removal: removalOf(item, row.notice, isOwner),
+      microseconds: row.microseconds,
+    }),
+  );
 }
 
 /** Staff read why, and only the owner answers: the notice is theirs. */
@@ -634,6 +672,7 @@ export interface ItemFilter {
   sellerId: string;
   visibility?: Visibility | undefined;
   isSold?: boolean | undefined;
+  inCollection?: boolean | undefined;
   after?: string | undefined;
   limit: number;
 }
@@ -641,7 +680,7 @@ export interface ItemFilter {
 /** A page of the inventory, newest first. */
 export async function listItems(
   db: Reader,
-  { sellerId, visibility, isSold, after, limit }: ItemFilter,
+  { sellerId, visibility, isSold, inCollection, after, limit }: ItemFilter,
   isOwner: boolean,
 ): Promise<{ items: ItemView[]; next: string | null }> {
   const page = await loadItems(
@@ -652,6 +691,9 @@ export async function listItems(
       isSold === undefined
         ? undefined
         : (isSold ? notInArray : inArray)(items.saleState, [...COUNTED_SALE_STATES]),
+      inCollection === undefined
+        ? undefined
+        : (inCollection ? isNotNull : isNull)(items.inCollectionSince),
       comesAfter(items.createdAt, items.id, after),
     ),
     isOwner,

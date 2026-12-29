@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { type Actor, conflict, type Deal, type Locked } from './aftercare.ts';
 import { HttpError } from './errors.ts';
 import { idSchema } from './fields.ts';
+import { hasShownCollection } from './public-collections.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -160,7 +161,9 @@ export async function listRatings(
     .select({ userId: users.id })
     .from(users)
     .innerJoin(sellerAccounts, eq(sellerAccounts.ownerUserId, users.id))
-    .where(and(eq(users.handle, handle), eq(users.status, 'active')));
+    .where(
+      and(eq(users.handle, handle), eq(users.status, 'active'), eq(sellerAccounts.isShop, true)),
+    );
   if (seller === undefined) throw new HttpError(404, 'not_found', 'There is no such seller');
   const { visibleAt, id } = ratings;
   const rows = await db
@@ -192,6 +195,7 @@ export async function listRatings(
   return {
     average: summary?.average ?? null,
     count: summary?.count ?? 0,
+    hasCollection: await hasShownCollection(db, seller.userId),
     ratings: page,
     next: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
   };

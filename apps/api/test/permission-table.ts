@@ -72,6 +72,13 @@ export const ROLES = {
     await api.addSeller(person, SELLER_PLAN);
     return person;
   },
+  /** Has a collection and no shop. What is behind their cards is no seller for any other route. */
+  collector: async ({ api }: Scene): Promise<Caller> => {
+    const person = await api.addPerson();
+    const sellerId = await api.addSeller(person, { isShop: false });
+    await api.addItem(sellerId, { inCollectionSince: new Date() });
+    return person;
+  },
   organizer: async (scene: Scene): Promise<Caller> => scene.organizer,
   otherOrganizer: async ({ api }: Scene): Promise<Caller> => {
     const person = await api.addPerson();
@@ -190,6 +197,12 @@ export const theseMembers = (status: number): Expected => ({
   ...members(status),
   otherOwner: '404 not_found',
   ownerAndStaff: status, // they are staff there
+});
+
+/** The same where somebody without a shop looks after the cards of their collection. They must not see that it exists. */
+export const itsOwners = (status: number): Expected => ({
+  ...theseMembers(status),
+  collector: '404 not_found',
 });
 
 /** For something that only those who run the show in the scene may do. */

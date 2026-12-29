@@ -65,7 +65,7 @@ export function Delete({ entry, onDone }: TroubleProps) {
     : 'Its photos go';
   async function remove() {
     const title = entry.isUnclear
-      ? 'It may have been saved. Look in your inventory first. Delete it here?'
+      ? `It may have been saved. Look in your ${entry.kind === 'add' && entry.isForCollection ? 'collection' : 'inventory'} first. Delete it here?`
       : `Delete ${WHAT[entry.kind]} from the phone? It has not been sent.`;
     const release = holdBack(entry.id);
     const isSure = await ask({

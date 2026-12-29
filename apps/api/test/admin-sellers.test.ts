@@ -118,6 +118,7 @@ describe('the page of a person', () => {
         bankCases: 1,
         rating: { average: 4, count: 1 },
       },
+      collection: null,
     });
     for (const secret of [owner.email, owner.phone, buyer.handle, 'Main St']) {
       expect(response.body).not.toContain(secret);
