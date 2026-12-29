@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 
 import type { Input } from '../../apps/web/src/api/call.ts';
-import { test as hostTest } from './front.ts';
+import { letGo, test as hostTest } from './front.ts';
 import {
   check,
   expect,
@@ -107,6 +107,11 @@ test('each switch beside the cards works at once, and stands in the address', as
   // Whoever has opened the page of a show while it is on is there.
   await page.goto(`/shows/${seller.showId}`);
   await expect(page.getByText('Sellers who use this app')).toBeVisible();
+  // The web server sends these words. The phone only knows the show once the app runs.
+  await page.waitForFunction(
+    (id) => localStorage.getItem('phone:show')?.includes(id),
+    seller.showId,
+  );
   await open(page, list);
   await expect(count(page, '4 cards')).toBeVisible();
   await expect(cards(page)).toHaveCount(4);
@@ -662,6 +667,7 @@ hostTest('the filters beside the cards hold up no new version', async ({ host, p
   const isInCharge = () =>
     page.evaluate(() => navigator.serviceWorker.controller?.state === 'activated');
   await host.deploy({ settings: { APP_NAME: 'One' } });
+  await letGo(page);
   await resize(page, 1_280);
   await page.goto('/cards?graded=true&minYear=2020');
   await expect(page.getByLabel('Year from')).toHaveValue('2020');
@@ -671,7 +677,12 @@ hostTest('the filters beside the cards hold up no new version', async ({ host, p
   await page.evaluate(async () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     const found = await navigator.serviceWorker.getRegistration();
-    found?.update().catch(() => {});
+    // Perhaps the browser is asking already, and gets the answer of the server before. So once more afterwards.
+    found
+      ?.update()
+      .catch(() => {})
+      .then(() => found.update())
+      .catch(() => {});
   });
   await expect.poll(nameOf, { timeout: 30_000 }).toBe('Two');
   await expect(page.getByLabel('Year from')).toHaveValue('2020');

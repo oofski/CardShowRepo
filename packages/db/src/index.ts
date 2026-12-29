@@ -21,6 +21,7 @@ export {
   settleDue,
 } from './deals.ts';
 export { updateVerificationLevel, USER_LOCK } from './levels.ts';
+export { takeCall } from './grader-calls.ts';
 export { findDatabaseProblems } from './grants.ts';
 export { createSchemaCheck, runMigrations } from './migrate.ts';
 export { tell } from './news.ts';

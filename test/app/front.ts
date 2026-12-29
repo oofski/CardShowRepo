@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import type { Page } from '@playwright/test';
+
 import { test as base } from './person.ts';
 import { BUILT_APP, findPort, type Sites, startWeb } from './web.ts';
 
@@ -124,3 +126,32 @@ export const test = base.extend<{ host: Host; front: Front }>({
     for (const step of undo.toReversed()) await step();
   },
 });
+
+/**
+ * A phone stops a service worker that has nothing to do, and then the next one takes over. The tests have a debugger on
+ * it, and with one Chromium sometimes lets it go on for ever.
+ */
+export async function letGo(page: Page): Promise<() => void> {
+  const devtools = await page.context().newCDPSession(page);
+  const versions = new Map<string, { status: string; waitsSince?: number }>();
+  devtools.on('ServiceWorker.workerVersionUpdated', (event) => {
+    for (const { versionId, status } of event.versions) {
+      const waitsSince = versions.get(versionId)?.waitsSince ?? Date.now();
+      versions.set(versionId, status === 'installed' ? { status, waitsSince } : { status });
+    }
+  });
+  await devtools.send('ServiceWorker.enable');
+  const timer = setInterval(() => {
+    const isWaiting = [...versions.values()].some(
+      ({ waitsSince }) => waitsSince !== undefined && Date.now() - waitsSince > 1_000,
+    );
+    if (!isWaiting) return;
+    for (const [versionId, { status }] of versions) {
+      if (status !== 'activated') continue;
+      devtools.send('ServiceWorker.stopWorker', { versionId }).catch(() => {}); // it is gone already
+    }
+  }, 250);
+  const end = () => clearInterval(timer);
+  page.on('close', end);
+  return end;
+}

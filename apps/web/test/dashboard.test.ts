@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { axisEnd, drawChart, highestOf, startText } from '../src/screens/admin/chart.ts';
+import { axisEnd, startText } from '../src/parts/chart-parts.tsx';
+import { drawChart, highestOf } from '../src/screens/admin/chart.ts';
 import {
   changeText,
   dollarText,

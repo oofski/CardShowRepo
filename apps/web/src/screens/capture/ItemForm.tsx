@@ -79,6 +79,8 @@ const ITEM = 'GET /v1/items/{itemId}';
 const CHANGE = 'PATCH /v1/items/{itemId}';
 const REFRESH = { refresh: ABOUT_ITEMS };
 const FORM = 'item';
+/** What a grader is asked about, and what its answer is compared with. */
+const SLAB = ['grader', 'certNumber', 'grade'] as const;
 
 // Comes a moment later: whoever types in a name does not wait for it.
 const InSoldPrices = lazy(() =>
@@ -189,6 +191,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       ),
     );
   const changed = { ...without({ visibility }, saved), ...unlike(typed, saved) };
+  /** Nobody is changing it here, and it is not an older one than the API has. */
+  const isSlabSaved = SLAB.every(
+    (name) => !(name in changed) && saved[name] === fieldsOf(item)[name],
+  );
   const isDirty = Object.keys(changed).length > 0 || which !== undefined || isMissing;
   const keep = (unsaved: Left | undefined) => writeUnsaved(form, unsaved);
   useEffect(() => {
@@ -583,7 +589,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             <>
               {!base.sealedProduct && (
                 <div ref={number} className="stack">
-                  <SlabFields value={value} onChange={update} problems={problems} now={nowText} />
+                  <SlabFields
+                    value={value}
+                    onChange={update}
+                    problems={problems}
+                    now={nowText}
+                    savedAs={isSlabSaved && !isCollector ? itemId : undefined}
+                  />
                 </div>
               )}
               {!isCollector && (

@@ -79,7 +79,8 @@ async function makeAnother(owner: Person, itemId: string): Promise<void> {
     priceCents: 55_555,
   });
 }
-const SECRET = /secret|5555|5\/55|differs/i;
+/** Its number, price, serial, note and check. Written so that no random id or link has them by chance: one had 5555. */
+const SECRET = /secret|5{8}|[:$]55,?555\b|555\.55|[" ]5\/55[" ]|differs/i;
 const NOTHING = {
   title: null,
   card: null,

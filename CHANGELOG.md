@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.20 (2026-12-29)
+
+- Sold prices have a chart now, with a dot for each sale. It appears once a card has its first sale here.
+
 ## 1.0.19 (2026-12-29)
 
 - Add a slab that you looked up to your shop with one tap.

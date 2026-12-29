@@ -28,9 +28,11 @@ import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
 import { createSupabaseAuth, createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import {
+  createFakeGrader,
   createFakePayments,
   type FakeAuth,
   type FakeAuthUser,
+  type FakeGrader,
   type FakePayments,
   type FakeStorage,
   startFakeAuth,
@@ -59,6 +61,8 @@ export interface TestApi {
   photoStorage: PhotoStorage;
   /** Stands in for Stripe. */
   payments: FakePayments;
+  /** Stands in for PSA. Online there is no grader yet. */
+  grader: FakeGrader;
   /** With the few rights of the API. */
   db: Database;
   /** For what only a person at the database may do, such as making somebody an admin. */
@@ -173,7 +177,9 @@ export async function startTestApi(
     connections?: number;
     /** Gets every line that the API logs, as in production. */
     logs?: string[];
-  } & Partial<Pick<AppDependencies, 'limits' | 'limiter' | 'clientAddress' | 'isLocal'>> = {},
+  } & Partial<
+    Pick<AppDependencies, 'limits' | 'limiter' | 'clientAddress' | 'isLocal' | 'graders'>
+  > = {},
 ): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
@@ -189,6 +195,7 @@ export async function startTestApi(
   const asOwner = createDatabase(ownerPool);
   const reportError = vi.fn<ReportError>();
   const payments = createFakePayments();
+  const grader = createFakeGrader('PSA');
   const photoStorage = createSupabaseStorage({
     url: storage.url,
     secretKey: 'sb_secret_test',
@@ -199,6 +206,7 @@ export async function startTestApi(
   const refusals = new UndeclaredRefusals();
   const app = await buildApp({
     ...LOCAL,
+    graders: [grader.provider],
     ...surroundings,
     logger: createLogger(
       { service: 'api', level: logs === undefined ? 'info' : 'trace', rawErrorMessages: false },
@@ -393,6 +401,7 @@ export async function startTestApi(
     storage,
     photoStorage,
     payments,
+    grader,
     db,
     asOwner,
     database,

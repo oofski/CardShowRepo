@@ -749,7 +749,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | Moving line with prices | A line "Sold lately" among the cards on All cards. It stands still and people swipe it. It only has cards that were sold, never asking prices and never a buyer. It shows with payments on and from 10 sales in 30 days (D65) | The one of the prototype moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
 | Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
-| Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
+| Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap. After the first sale here they have a chart with a dot for each sale, for 30 days, 90 days or a year (D66) | The API has no filter for bids. The chart has no average and no trend in words |
 | "Buy from" with a button to buy | Up to five other copies of the same card in the same grade, or of the same box, the cheapest first, with seller, place and price. A copy that another buyer has reserved says "On hold". A tap opens the page of that copy | A button "Buy" would hold a card for free (Q40). The page of a card that is "Coming soon" has no price at all, also not that of another copy (D21) |
 | Order "Most bids", and "2 bids, high $385" on each card of a list | Bids are on the page of the card. The orders are Recommended, Newest, Lowest price and Highest price | The API has no order by bids, and a bid is for a kind of card and not for one copy |
 | The fee in dollars while a seller types a price | The rule in words. The amount stands with each offer, bid and sale | The app works out no amount by itself (D40) |
@@ -1063,3 +1063,25 @@ From the founder's list of eight features (Scan to look up).
 - It shows only while people can pay online and from 10 sales in 30 days on (`feed.bar` in `business.ts`), and not while somebody searches or filters. With fewer sales it would look as if nobody buys here. While payments are off the app does not ask for it.
 - Known limit: when the same card in the same grade sells twice on one day, the earlier price tells which one was paid first. The list of sold prices of a card tells that too (D63).
 - API 1.10.0, no migration.
+
+### D66. The chart in "Sold prices" (2026-12-29)
+
+From the founder's list of eight features. It shows the data of D63.
+
+- One dot for each sale, for one grade. With all grades it is about the one with the most sales in the last year, and says so only when that one has more than each of the others. A slab without a grade has no chart. A line goes through the dots from 5 sales on. There is no average and no trend in words.
+- Without a sale nothing is different and nothing more is asked for. The page of all copies decides alone whether there is a chart, by the sales of each grade that it has loaded. The page of a card learns it from the list, when somebody opens the panel. A box without a sale has no panel, because there are no links to other sites for it.
+- After a tap on another range the old numbers go after 0.3 seconds, and then the panel waits as every other page does.
+- The last sale is the highest price of the newest day (D63). So the line "Last sold for" in Bids is gone, and one page never says two last prices.
+- Days are days in UTC and read the same on every clock.
+- What the charts of the app share is in `parts/chart-parts.tsx` and `look/chart.css`. They load with a chart and not with the first page.
+- **Known limits:** two sales of one day at the same price lie on each other, and only the number and the table show both. The page for looking up a slab and the page of an own card have the list without a chart.
+
+### D67. Check with the grader, switched off (2026-12-29)
+
+- `POST /v1/items/{itemId}/cert-check` asks a grader once about the saved number of an own slab, for the people of a shop. No grader is connected (Q3): the list in `apps/api/src/main.ts` is empty, so `graderChecks` in `GET /v1/settings` is empty too, and the app shows no button.
+- **Nothing of an answer is kept:** not in a table, a job, a log line or an error report, and on the phone only as long as the page is open. So this check does not need a grader to be in `graderAnswersKept` (D62). What a grader throws is replaced by an error of ours, because it can have a part of the answer in it.
+- The API and the worker share one count of 25 calls a day for each grader, and a call counts before it is made. One person has 5 checks at once and then one more about every 5 hours, so up to 9 in 24 hours. So the app never sends one again by itself.
+- An answer that we cannot read, or none within 8 seconds, is 503 `grader_unavailable`. A busy database of ours stays 503 `unavailable`, so the app never names PSA for a fault of ours.
+- The app shows an answer only when it was compared with the grade on the page. Otherwise it loads the card again. Below each answer it says that a real number can be on a fake slab, and a number that fits has no green tick.
+- API 1.11.0, no migration.
+- **Before it is switched on:** the written yes of PSA, an adapter for its API, a look at the privacy page because the number goes to PSA, and a limit for each shop or a smaller one for each person, because three people can use up the 25 of everybody.

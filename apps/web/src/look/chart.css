@@ -1,0 +1,75 @@
+/* What all charts have, see parts/chart-parts.tsx. It loads with them and not with the first page. The dashboard had the
+   first ones, so the names begin with "dash". */
+
+/* One ink, thin lines, and words in the second ink. */
+.dash-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  margin: 0;
+}
+.dash-plot {
+  position: relative;
+  height: 11rem; /* chart-parts.tsx counts on it */
+}
+/* As wide as its place, also in the moment before it is drawn anew for another width. Else the page would be too wide. */
+.dash-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.dash-plot text {
+  fill: var(--ink-2);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.dash-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1px;
+}
+/* From just below the title of a chart down to the bar or dot. The tooltip is at its lower end, and grows down when it needs more. */
+.dash-above {
+  position: absolute;
+  z-index: 1;
+  inset: calc(-1 * var(--s3)) 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.dash-tip {
+  position: relative;
+  max-width: 100%;
+  margin-top: auto;
+  padding: var(--s1) 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--text-s);
+}
+/* On a second line only as a whole. */
+.dash-tip > * {
+  display: inline-block;
+}
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.dash-table :is(th, td) {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.dash-table thead th {
+  border-top: 0;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.dash-table :is(th, td):last-child {
+  text-align: right;
+}

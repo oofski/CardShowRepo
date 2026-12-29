@@ -8,6 +8,15 @@ export const inWords = (limits: readonly Limit[]): string =>
     .map(({ max, seconds }) => `${max} ${EACH[seconds] ?? `in ${seconds} seconds`}`)
     .join(' and ');
 
+/** The same as it works, for a limit so small that this counts: see createLimiter(). */
+export const refillInWords = (limits: readonly Limit[]): string =>
+  limits
+    .map(({ max, seconds }) => {
+      const hours = Math.round(seconds / max / 3_600);
+      return `${max} at once, and then one more about every ${hours} hours`;
+    })
+    .join(' and ');
+
 /**
  * What every route can answer, and what the app does then. The routes name only their own codes: whoever writes the
  * app has nothing but this document.

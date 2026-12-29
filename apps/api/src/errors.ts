@@ -74,6 +74,9 @@ export class BusyError extends Error {
   }
 }
 
+/** So that the app names the grader only when it was the grader, and not our own database. */
+export class GraderUnavailableError extends ProviderUnavailableError {}
+
 /** For what the schema of a route cannot say. */
 export const badField = (path: string, issue: string) =>
   new HttpError(400, 'invalid_request', 'The request body is not valid', [{ path, issue }]);
@@ -171,6 +174,13 @@ export function handleErrors(app: FastifyInstance, reportError: ReportError): vo
       method: req.method,
       route: req.routeOptions.url ?? 'unmatched',
     });
+    if (error instanceof GraderUnavailableError) {
+      // Without retry-after, because each try is one of the few of a day.
+      return sendError(req, reply, 503, {
+        code: 'grader_unavailable',
+        message: 'The grader does not answer. Try again later',
+      });
+    }
     if (error instanceof ProviderUnavailableError || isDatabaseBusy(error)) {
       return sendError(req, reply.header('retry-after', '5'), 503, {
         code: 'unavailable',
