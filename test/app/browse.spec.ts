@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import {
@@ -272,6 +272,49 @@ test('a filter also takes what stands in the search field', async ({ people, pag
   await expect(page.getByText('Nothing for ramsay. Showing ramsey or ramsley.')).toBeVisible();
 });
 
+test('prices and titles are as large as in the design of the founder', async ({ people, page }) => {
+  const seller = await people.addSeller({ table: '214' });
+  for (const priceCents of [42_000, 1_250_050, 128_999_950]) {
+    await people.addItem(seller, { priceCents });
+  }
+  // It waits: the app takes over the page of the web server, and what was measured before that is gone.
+  const hasSize = (what: Locator, px: number, name: string) =>
+    expect(what, name).toHaveCSS('font-size', `${px}px`);
+  await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
+  const amounts = ['$420', '$12,500.50', '$1,289,999.50'];
+  await expect(page.getByText('$1,289,999.50')).toBeVisible();
+  // On a phone a long amount is smaller, because it stays in one line next to another card.
+  for (const [width, sizes] of [
+    [390, [26, 20, 17]],
+    [1_200, [26, 26, 17]],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [index, amount] of amounts.entries()) {
+      await hasSize(page.getByText(amount), sizes[index] ?? 0, `${amount} at ${width} px`);
+    }
+  }
+  await page.getByRole('link').filter({ hasText: '$420' }).click();
+  await expect(page.getByText('Number of the slab')).toBeVisible();
+  for (const [width, price] of [
+    [320, 40],
+    [390, 44],
+    [1_200, 44],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await hasSize(page.getByText('$420'), price, `at ${width} px`);
+  }
+  await page.goto('/shows');
+  const title = page.locator('h1.title');
+  await expect(title).toHaveText('Booths');
+  for (const [width, size] of [
+    [390, 18],
+    [1_200, 24],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await hasSize(title, size, `at ${width} px`);
+  }
+});
+
 test('an amount in a tile stays in one piece, clear of the heart', async ({ people, page }) => {
   const seller = await people.addSeller({ table: '214' });
   const prices = [42_000, 999_950, 1_250_050, 12_500_050, 128_999_950, 1_000_000_000];
@@ -280,11 +323,15 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
   await expect(page.getByText('$10,000,000')).toBeVisible();
   await page.evaluate(() => document.fonts.ready); // another one has another width
   for (const [width, text] of [
+    [348, 100], // from here on there are two next to each other
     [360, 100],
     [375, 100],
     [390, 100],
     [412, 115],
     [390, 200],
+    [700, 100],
+    [1_200, 100],
+    [1_200, 200],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
     const tiles = await page.evaluate((percent) => {
