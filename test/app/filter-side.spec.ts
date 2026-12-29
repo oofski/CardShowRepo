@@ -224,7 +224,7 @@ test('whoever goes on right after typing gets where they want, and nothing typed
   // A card: the list must not go away between the two halves of a click.
   await from.pressSequentially('200');
   await clickCard(page);
-  await expect(page.locator('.has-bar')).toBeVisible();
+  await expect(page.locator('.card-buttons')).toBeVisible();
   await expect(page).toHaveURL(/\/items\//);
   await page.goBack();
   await expect(cards(page)).toHaveCount(4);
