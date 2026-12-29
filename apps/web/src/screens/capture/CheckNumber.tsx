@@ -12,6 +12,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
+import { takeFocus } from '../shop/focus.ts';
 
 const CHECK = 'POST /v1/items/{itemId}/cert-check';
 type Said = Answer<typeof CHECK>;
@@ -26,18 +27,34 @@ function textOf({ grader, status, grade, gradeFits }: Said): string {
   return `${grader} knows this number${more}.`;
 }
 
-interface CheckNumberProps {
-  itemId: string;
+/** As the page has it from the last time that it was saved. */
+interface Slab {
   grader: Grader;
-  /** As it is saved. */
   certNumber: string;
+  /** '' = none. */
+  grade: string;
+}
+
+/** The API compares with what is saved by now, and somebody on the team can have changed that a moment ago. */
+const isAbout = (said: Said, { grader, certNumber, grade }: Slab): boolean =>
+  said.grader === grader &&
+  said.certNumber === certNumber &&
+  (said.gradeFits === null || (grade !== '' && said.gradeFits === (said.grade === grade)));
+
+/** It comes in place of the button. Whoever types somewhere else by now stays there. */
+const goOnHere = (answer: HTMLElement | null): void => {
+  if (document.activeElement === document.body) takeFocus(answer);
+};
+
+interface CheckNumberProps extends Slab {
+  itemId: string;
 }
 
 /**
  * The link to the grader, and beside it what the grader says about the number of an own slab. Nobody has allowed us to
  * keep that (Q3). So it is only in the state of this page, and gone with it.
  */
-export function CheckNumber({ itemId, grader, certNumber }: CheckNumberProps) {
+export function CheckNumber({ itemId, grader, certNumber, grade }: CheckNumberProps) {
   const { call } = useServices();
   const queries = useQueryClient();
   // Missing in what an older app has kept on this phone.
@@ -52,9 +69,7 @@ export function CheckNumber({ itemId, grader, certNumber }: CheckNumberProps) {
     try {
       // Not with useSend(), which sends it again when no answer came: each try is one of the few of a day.
       const answer = await callFor(call, CHECK, { path: { itemId } });
-      const isThisOne = answer.grader === grader && answer.certNumber === certNumber;
-      if (isThisOne) setSaid(answer);
-      // Somebody on the team has just saved another number, and this was about that one.
+      if (isAbout(answer, { grader, certNumber, grade })) setSaid(answer);
       else await loadChanged(queries, ['GET /v1/items/{itemId}']);
     } catch (reason) {
       setError(reason instanceof ApiError ? reason : new ApiError(CHECK, 0));
@@ -78,14 +93,14 @@ export function CheckNumber({ itemId, grader, certNumber }: CheckNumberProps) {
       {said && (
         <Note
           kind={said.gradeFits === false || said.status !== 'found' ? 'warn' : 'info'}
-          text={textOf(said)}
+          text={
+            <span ref={goOnHere} tabIndex={-1}>
+              {textOf(said)}
+            </span>
+          }
         />
       )}
-      {/* Without a number for our support it is not from our API, and then nobody knows whether the grader was asked. */}
-      <Refused
-        by={{ route: CHECK, error }}
-        values={error?.requestId === undefined ? {} : { grader }}
-      />
+      <Refused by={{ route: CHECK, error }} values={{ grader }} />
       {(said ?? error) && (
         <p className="hint">
           A real number can be on a fake slab. Compare the slab with its record.

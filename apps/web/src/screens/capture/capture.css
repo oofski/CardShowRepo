@@ -377,6 +377,10 @@ main:has(> .scan-page) {
 .asked-grader {
   margin-top: var(--s2);
 }
+/* As with a heading: it only gets it so that a screen reader begins there. */
+.asked-grader .note span:focus {
+  outline: 0;
+}
 .row-of-ways {
   display: flex;
   flex-wrap: wrap;

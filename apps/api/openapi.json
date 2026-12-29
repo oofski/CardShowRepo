@@ -14722,7 +14722,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Once, about the grader and the number that are saved. We keep nothing of the answer, so show it, and do not save it either. 25 a day of each grader for all sellers together, and 5 a day for each person, also when no answer came. So send it only after a tap, and never again by itself. A 409 is one of check_off (this grader is not in graderChecks of GET /settings), no_number (no slab or no number is saved) and check_limit (all of today are used). With 503 the grader does not answer. The person needs verificationLevel 1 or more.",
+        "description": "Once, about the grader and the number that are saved. We keep nothing of the answer, so show it, and do not save it either. 25 a day of each grader for all sellers together, also when no answer came. Each person has 5 at once, and then one more about every 5 hours, and a request that we refuse with 409 counts too. So send it only after a tap, and never again by itself. A 409 is one of check_off (this grader is not in graderChecks of GET /settings), no_number (no slab or no number is saved) and check_limit (all of today are used). With 503 grader_unavailable the grader does not answer. With 503 unavailable we have not asked it. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {

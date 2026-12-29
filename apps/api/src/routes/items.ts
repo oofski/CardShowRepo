@@ -33,7 +33,7 @@ import {
   setVisibility,
   withPhotos,
 } from '../items.ts';
-import { inWords } from '../openapi.ts';
+import { refillInWords } from '../openapi.ts';
 import { compsPageQuery, itemCompsSchema } from './market.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 import { photoSchema } from './photos.ts';
@@ -324,11 +324,12 @@ export const itemRoutes: FastifyPluginAsyncZod<ItemRouteOptions> = async (
         summary: 'Ask the grader about the number of an own slab',
         description:
           'Once, about the grader and the number that are saved. We keep nothing of the answer, so show it, and do not ' +
-          `save it either. ${businessConfig.certLookupsPerDay} a day of each grader for all sellers together, and ` +
-          `${inWords(businessConfig.limits.routes.graderChecks)} for each person, also when no answer came. So send it ` +
-          'only after a tap, and never again by itself. A 409 is one of check_off (this grader is not in graderChecks ' +
-          'of GET /settings), no_number (no slab or no number is saved) and check_limit (all of today are used). With ' +
-          '503 the grader does not answer.',
+          `save it either. ${businessConfig.certLookupsPerDay} a day of each grader for all sellers together, also when ` +
+          `no answer came. Each person has ${refillInWords(businessConfig.limits.routes.graderChecks)}, and a request ` +
+          'that we refuse with 409 counts too. So send it only after a tap, and never again by itself. A 409 is one of ' +
+          'check_off (this grader is not in graderChecks of GET /settings), no_number (no slab or no number is saved) ' +
+          'and check_limit (all of today are used). With 503 grader_unavailable the grader does not answer. With 503 ' +
+          'unavailable we have not asked it.',
         tags,
         params,
         response: { 200: certAnswerSchema, 404: errorBodySchema, 409: errorBodySchema },

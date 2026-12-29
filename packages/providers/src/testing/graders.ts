@@ -2,8 +2,8 @@ import type { Grader } from '@app/domain';
 
 import type { CertAnswer, GraderProvider } from '../graders.ts';
 
-/** down: no clear answer. silent: none at all, until whoever has asked gives up. */
-export type FakeCert = CertAnswer | 'down' | 'silent';
+/** down: no clear answer. silent: none at all, until whoever has asked gives up. deaf: also not then. */
+export type FakeCert = CertAnswer | 'down' | 'silent' | 'deaf';
 
 export interface FakeGrader {
   provider: GraderProvider;
@@ -26,6 +26,7 @@ export function createFakeGrader(grader: Grader): FakeGrader {
         asked.push(certNumber);
         const answer = answers.get(certNumber) ?? { status: 'not_found', record: null };
         if (answer === 'down') throw new Error('The grader is down');
+        if (answer === 'deaf') return new Promise(() => {});
         if (answer !== 'silent') return answer;
         return new Promise((_, reject) => {
           signal.addEventListener('abort', () => reject(new Error('Given up')), { once: true });

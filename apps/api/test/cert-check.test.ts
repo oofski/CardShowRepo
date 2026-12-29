@@ -4,10 +4,12 @@ import { inspect } from 'node:util';
 import { businessConfig } from '@app/config';
 import { certLookups, graderCalls, items, takeCall } from '@app/db';
 import { type CertAnswer, ProviderUnavailableError } from '@app/providers';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
+import { createLimiter } from '../src/limits.ts';
+import { renderOpenApi } from '../src/openapi.ts';
 import { outcomeOf } from './permission-table.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
@@ -68,6 +70,12 @@ it.each<[string, string | null, CertAnswer, Expected]>([
     { status: 'found', grade: 'N1 NO GRADE', gradeFits: null },
   ],
   ['no grade', '10', found(null), { status: 'found', grade: null, gradeFits: null }],
+  [
+    'only a space as the grade',
+    '10',
+    found(' '),
+    { status: 'found', grade: null, gradeFits: null },
+  ],
   [
     'a grade, and we have none',
     null,
@@ -152,7 +160,7 @@ describe('nothing of an answer stays', () => {
     );
     const { response, sent, reported, lines } = await watch(() => check(itemId));
     lookUp.mockRestore();
-    expect(outcomeOf(response)).toBe('503 unavailable');
+    expect(outcomeOf(response)).toBe('503 grader_unavailable');
     expect(api.reportError).toHaveBeenCalledOnce();
     expect(reported).toContain('PSA cannot be reached or gave an unexpected answer');
     expect(lines).toContain('ProviderUnavailableError');
@@ -165,16 +173,36 @@ describe('without a clear answer', () => {
   it('says so, and the call counts all the same', async () => {
     const { certNumber, itemId } = await addSlab();
     api.grader.say(certNumber, 'down');
-    expect(outcomeOf(await check(itemId))).toBe('503 unavailable');
+    expect(outcomeOf(await check(itemId))).toBe('503 grader_unavailable');
     expect(await callsOfToday()).toEqual([1]);
     expect(api.reportError.mock.calls[0]?.[0]).toBeInstanceOf(ProviderUnavailableError);
     // Nobody asks a second time by themselves.
     expect(api.grader.asked).toEqual([certNumber]);
   });
 
-  it('gives up long before the app does', async () => {
+  it.each<[string, unknown]>([
+    ['a word that nobody knows', { status: 'pending', record: null }],
+    ['a grade that is a number', { status: 'found', record: { grade: 10 } }],
+    ['no grade at all', { status: 'found', record: {} }],
+    ['nothing about a number that it knows', { status: 'found', record: null }],
+    ['a page instead of an answer', '<html>'],
+    ['nothing', undefined],
+  ])('takes %s for none, and not for a mistake of ours', async (_name, answer) => {
+    const { itemId } = await addSlab();
+    const lookUp = vi.spyOn(api.grader.provider, 'lookUp');
+    lookUp.mockResolvedValueOnce(answer as CertAnswer);
+    const response = await check(itemId);
+    lookUp.mockRestore();
+    expect(outcomeOf(response)).toBe('503 grader_unavailable');
+    expect(await callsOfToday()).toEqual([1]);
+  });
+
+  it.each([
+    ['', 'silent'],
+    [', also when the grader does not hear that', 'deaf'],
+  ] as const)('gives up long before the app does%s', async (_name, answer) => {
     const { certNumber, itemId } = await addSlab();
-    api.grader.say(certNumber, 'silent');
+    api.grader.say(certNumber, answer);
     const waits: number[] = [];
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
       waits.push(ms);
@@ -184,9 +212,19 @@ describe('without a clear answer', () => {
     });
     const response = await check(itemId);
     timeout.mockRestore();
-    expect(outcomeOf(response)).toBe('503 unavailable');
+    expect(outcomeOf(response)).toBe('503 grader_unavailable');
     expect(waits.at(-1)).toBeLessThanOrEqual(10_000); // the app waits for 20 seconds
     expect(await callsOfToday()).toEqual([1]);
+  });
+
+  it('says nothing about the grader when our own database is busy, because nobody has asked it', async () => {
+    const { itemId } = await addSlab();
+    const response = await api.asOwner.transaction(async (tx) => {
+      await tx.execute(sql`lock table app.grader_calls in access exclusive mode`);
+      return check(itemId);
+    });
+    expect(outcomeOf(response)).toBe('503 unavailable');
+    expect(api.grader.asked).toEqual([]);
   });
 });
 
@@ -264,7 +302,19 @@ it('stays under the limit of a day when many ask at the same moment, together wi
   expect(outcomeOf(await check(itemId))).toBe(200);
 });
 
-it('lets one person ask five times a day', async () => {
+it('lets one person ask five times at once, and then again about every 5 hours, as its description says', async () => {
+  const limits = businessConfig.limits.routes.graderChecks;
+  expect(await renderOpenApi(api.app)).toContain(
+    'Each person has 5 at once, and then one more about every 5 hours',
+  );
+  let hours = 0;
+  const { take } = createLimiter(() => hours * 3_600_000);
+  const passed: number[] = [];
+  for (; hours < 24; hours += 0.1) if (take([{ key: 'person', limits }]) === 0) passed.push(hours);
+  expect(passed.map(Math.round)).toEqual([0, 0, 0, 0, 0, 5, 10, 14, 19]);
+});
+
+it('refuses the sixth time of one person, and not the first one of a colleague', async () => {
   const strict = await startTestApi(inject('databaseServerUrl'), { limits: businessConfig.limits });
   try {
     const [person, colleague] = [await strict.addPerson(), await strict.addPerson()];

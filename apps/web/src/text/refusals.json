@@ -211,9 +211,12 @@
       "text": "All checks of today are used. Look it up on the page of {grader}.",
       "plain": "All checks of today are used. Look it up on the page of the grader."
     },
-    "POST /v1/items/{itemId}/cert-check unavailable": {
+    "grader_unavailable": {
       "text": "{grader} does not answer. Try again later.",
-      "plain": "That does not work at the moment. Try again later."
+      "plain": "The grader does not answer. Try again later."
+    },
+    "POST /v1/items/{itemId}/cert-check unavailable": {
+      "text": "That does not work at the moment. Try again later."
     },
     "not_uploaded": {
       "text": "The photo did not arrive."

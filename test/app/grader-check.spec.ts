@@ -12,6 +12,7 @@ import {
   loseAnswer,
   type People,
   type Person,
+  refuse,
   restoreConnection,
   takePicture,
   test,
@@ -128,6 +129,14 @@ test.describe('with a grader', () => {
       await check(page);
       await takePicture(page, 'grader-check-button');
     }
+    // Our own database is busy. Nobody has asked PSA then, so nothing here is about PSA.
+    await refuse(page, CHECK, { status: 503 });
+    await button(page).click();
+    await expect(
+      page.getByText('That does not work at the moment. Try again later.'),
+    ).toBeVisible();
+    await expect(page.getByText('PSA does not answer.')).toHaveCount(0);
+
     await button(page).click();
     await expect(page.getByText('PSA does not answer. Try again later.')).toBeVisible();
     await expect(page.getByText(COMPARE)).toBeVisible();
@@ -260,6 +269,95 @@ test.describe('with a grader', () => {
     await expect(link(page)).toBeVisible();
     await expect(button(page)).toHaveCount(0);
     expect(await askedFor(world, certNumber)).toBe(2);
+  });
+
+  test('an answer that was compared with another grade than the one on the page never shows', async ({
+    people,
+    world,
+  }) => {
+    const seller = await people.addSeller();
+    const { certNumber, itemId, path } = await addSlab(people, seller);
+    await say(world, certNumber, found('MINT 9'));
+    const page = await seller.open(path);
+    const grade = page.getByLabel('Grade', { exact: true });
+    /** By a colleague, or by the same person on another phone. */
+    const saveElsewhere = async (next: string) => {
+      const { version } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId } });
+      await seller.ask('PATCH /v1/items/{itemId}', {
+        path: { itemId },
+        body: { version, slab: { grader: 'PSA', certNumber, grade: next } },
+      });
+    };
+    /** Taps, and gives the time to show what must not be there. */
+    const tapInVain = async () => {
+      const answered = page.waitForResponse(`**/v1/items/${itemId}/cert-check`);
+      await button(page).click();
+      await (await answered).finished();
+      await page.waitForTimeout(500);
+      await expect(page.getByText(COMPARE)).toHaveCount(0);
+      await expect(page.getByText(/^PSA (?:knows|has)/)).toHaveCount(0);
+    };
+
+    // PSA has the 9 that is saved by now, and the page still has a 10.
+    await expect(button(page)).toBeVisible();
+    await saveElsewhere('9');
+    await expect(grade).toHaveValue('10');
+    await tapInVain();
+    await expect(grade).toHaveValue('9');
+    await button(page).click();
+    await expect(page.getByText('PSA knows this number, with the same grade.')).toBeVisible();
+
+    // The other way round.
+    await page.reload();
+    await expect(button(page)).toBeVisible();
+    await saveElsewhere('10');
+    await expect(grade).toHaveValue('9');
+    await tapInVain();
+    await expect(grade).toHaveValue('10');
+    await button(page).click();
+    await expect(page.getByText('PSA has another grade for this number: 9.')).toBeVisible();
+
+    // The page has the older copy of this phone, and the card itself does not come through the Wi-Fi of a hall.
+    const { promise: comes, resolve: letCome } = Promise.withResolvers<void>();
+    await page.route(`**/v1/items/${itemId}`, async (route) => {
+      await comes;
+      return route.fallback();
+    });
+    await page.reload();
+    await expect(button(page)).toBeVisible();
+    await saveElsewhere('9');
+    await tapInVain();
+    await expect(grade).toHaveValue('10');
+    letCome();
+    await expect(grade).toHaveValue('9');
+  });
+
+  test('the answer gets the focus of the button, but not while somebody types somewhere else', async ({
+    people,
+    world,
+  }) => {
+    const seller = await people.addSeller();
+    const { certNumber, itemId, path } = await addSlab(people, seller);
+    await say(world, certNumber, found('GEM MT 10'));
+    const page = await seller.open(path);
+    const answer = page.getByText('PSA knows this number, with the same grade.');
+    await button(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(answer).toBeFocused(); // and not nowhere
+
+    const { promise: comes, resolve: letCome } = Promise.withResolvers<void>();
+    await page.route(`**/v1/items/${itemId}/cert-check`, async (route) => {
+      await comes;
+      return route.fallback();
+    });
+    await page.reload();
+    await button(page).click();
+    const serial = page.getByLabel('Serial number');
+    await serial.pressSequentially('12/');
+    letCome();
+    await expect(answer).toBeVisible();
+    await page.keyboard.type('99');
+    await expect(serial).toHaveValue('12/99');
   });
 
   test('a card of a collection has none, because the API checks for shops only', async ({

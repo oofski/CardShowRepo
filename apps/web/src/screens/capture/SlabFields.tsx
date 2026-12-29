@@ -84,6 +84,7 @@ export function SlabFields({
                 itemId={savedAs}
                 grader={grader}
                 certNumber={clean}
+                grade={grade}
               />
             ))}
         </div>
