@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return describe({
     path: '/sign-up',
     title: 'Sign up',
-    description: 'Sign up with a code by email. One account to buy and to sell sports cards.',
+    description: 'Sign up with a code by email. One account to buy and to sell cards.',
     picture: '/site/preview.jpg',
     isIndexed: true,
   });

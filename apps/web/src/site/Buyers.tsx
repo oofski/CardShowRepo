@@ -28,6 +28,9 @@ export function Buyers({ known }: { known: Known }) {
     offer === bid
       ? `${offer} to answer`
       : `${offer} to answer an offer, and ${bid} to answer a bid`;
+  const later = isOpen
+    ? ''
+    : ' Later you can also pay online, have cards sent to you, and bid on the card and the grade that you want.';
   const start = isOpen ? (
     <MainLink href="/cards">See all cards</MainLink>
   ) : (
@@ -38,7 +41,8 @@ export function Buyers({ known }: { known: Known }) {
       <Hero picture={<Picture name="field" isFirst />}>
         <h1>Find the card before you walk the floor.</h1>
         <p className="lead">
-          See which booth has it, and go straight there. Or shop from home.
+          See which booth has it, and go straight there. Keep your want list and your deals in one
+          place.
           {!isOpen && (
             <>
               {' '}
@@ -60,30 +64,17 @@ export function Buyers({ known }: { known: Known }) {
         </div>
         <Screen name="app-card" />
       </Pair>
-      <Loud lines={['Make an offer.', 'Then walk over.']}>
-        <p className="lead">
-          While the show is on, you send an offer in the app. When the seller accepts it, the card
-          is held for you for {spanText(times?.boothHoldMinutes)}. You look at it and pay at the
-          booth.
-        </p>
-        <p className="text muted">
-          For an offer you need a free account, with your email and a US phone number.
-          {minimumAge !== undefined && ` You have to be ${minimumAge} or older.`}
-        </p>
-        <p className="text muted">
-          The cards come from the sellers, not from us. So look at a card before you pay.
-        </p>
-      </Loud>
       <section className="part full">
         <div className="in">
           <div className="words">
-            <h2>Shop from home.</h2>
+            <h2>Your want list keeps looking.</h2>
             <p className="lead">
-              Look through the cards before the show, and write to the seller.
-              {!isOpen &&
-                ' Later you can also pay online, have cards sent to you, and bid on the card and the grade that you want.'}
-              {isSoldOnline &&
-                ' Some cards also ship. You can make an offer for these from home, and pay with your payment card when the seller says yes.'}
+              Write down the card that you look for, and the most that you want to pay. We tell you
+              when a seller lists one for that or less.
+            </p>
+            <p className="text muted">
+              Sellers do not see your list. At the show, you see what we found in the order of the
+              tables.
             </p>
           </div>
         </div>
@@ -98,6 +89,20 @@ export function Buyers({ known }: { known: Known }) {
           </ul>
         </div>
       </section>
+      <Loud lines={['Make an offer.', 'Then walk over.']}>
+        <p className="lead">
+          While the show is on, you send an offer in the app. When the seller accepts it, the card
+          is held for you for {spanText(times?.boothHoldMinutes)}. You look at it and pay the seller
+          at the booth.
+        </p>
+        <p className="text muted">
+          For an offer you need a free account, with your email and a US phone number.
+          {minimumAge !== undefined && ` You have to be ${minimumAge} or older.`}
+        </p>
+        <p className="text muted">
+          The cards come from the sellers, not from us. So look at a card before you pay.
+        </p>
+      </Loud>
       {isSoldOnline && (
         <section className="part">
           <div className="in pair start">
@@ -109,7 +114,7 @@ export function Buyers({ known }: { known: Known }) {
               steps={[
                 {
                   title: 'Make an offer, or bid',
-                  text: `You can also bid on a graded card in one exact grade, or on a sealed box. Sellers have ${answer}. Nothing is charged until the seller says yes.`,
+                  text: `You can do this from home, also when there is no show. Bids are for a graded card in one exact grade. Sellers have ${answer}. Nothing is charged until the seller says yes.`,
                 },
                 {
                   title: 'Pay',
@@ -128,8 +133,8 @@ export function Buyers({ known }: { known: Known }) {
       <TwoThings
         things={[
           {
-            title: 'Still looking for one card?',
-            text: 'Put it on your want list, with the most that you want to pay. We tell you when a seller lists one.',
+            title: 'Start at home.',
+            text: `Look through the cards before the show, and write to the seller.${later}`,
           },
           {
             title: 'Do you like what a seller has?',

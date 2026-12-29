@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: appName,
     short_name: appName,
-    description: 'Sports cards at shows and online',
+    description: 'The online market for card shows',
     lang: 'en',
     start_url: '/cards',
     scope: '/',

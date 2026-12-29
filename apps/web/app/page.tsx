@@ -10,10 +10,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const { isOpen } = await known();
   return describe({
     path: '/',
-    title: 'Every booth, every card.',
+    title: 'The online market for card shows',
     description: isOpen
-      ? 'Search the sports cards and sealed wax that sellers bring to card shows, and see which booth has each one. Looking is free and needs no account.'
-      : 'A marketplace for sports card singles and sealed wax that works at card shows and online. Coming soon. Join the waitlist.',
+      ? 'See the cards that sellers bring to card shows, and which booth has each one. One place for inventory, deals, want lists and sales. Looking is free.'
+      : 'Sellers and buyers at card shows get one place for inventory, deals, want lists and payments. Coming soon. Join the waitlist.',
     picture: '/site/preview.jpg',
     isIndexed: true,
   });

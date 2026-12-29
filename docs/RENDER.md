@@ -16,7 +16,7 @@ For a version that you and a few people try on real phones, before the first sho
 
 ## 1. Supabase
 
-1. Make a project in the region **East US (North Virginia)**. For the password of the database take 30 letters and digits, no other signs, and save it.
+1. Make a project in the region **West US (Oregon)**. The servers at Render stand there too (`region` in `render.yaml`), and neither can be moved later. For the password of the database take 30 letters and digits, no other signs, and save it.
 2. Set the pool to 45 connections (Database, Settings, Connection pooling).
 3. Save these five values. `<project>` are the 20 letters in the address of the dashboard.
 

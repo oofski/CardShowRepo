@@ -203,7 +203,7 @@ test('every page asks search engines to leave it out, and they may read that', a
   for (const path of ['/', '/cards', '/sign-in', '/shell', '/nothing']) {
     const head = await headOf(request, path);
     expect(head, path).toMatchObject({
-      titles: [path === '/' ? 'Dealt Cards: Every booth, every card.' : 'Dealt Cards'],
+      titles: [path === '/' ? 'Dealt Cards: The online market for card shows' : 'Dealt Cards'],
       robots: new Set(['noindex']),
       versions,
       canonicals: path === '/' ? [world.appUrl] : [], // the page of the app is for every address

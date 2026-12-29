@@ -105,6 +105,20 @@ export function Steps({ steps }: { steps: Titled[] }) {
   );
 }
 
+/** As the steps, but without numbers: none of them comes first. */
+export function FourThings({ things }: { things: [Titled, Titled, Titled, Titled] }) {
+  return (
+    <ul className="four">
+      {things.map(({ title, text }) => (
+        <li key={title}>
+          <h3>{title}</h3>
+          <p className="text">{text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Short sentences below a heading. `children`: the points of the list. `after`: what stands below it. */
 export function GoodToKnow({
   title = 'Good to know',

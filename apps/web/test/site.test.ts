@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { Metadata } from 'next';
@@ -114,12 +115,14 @@ const OTHER = settingsWith({
 });
 
 const PAGES = ['/', '/for-sellers', '/for-buyers', '/pricing', '/sign-up'] as const;
-type Path = (typeof PAGES)[number];
+/** Also the waitlist, which has its own tests in the browser. */
+type Path = (typeof PAGES)[number] | '/waitlist';
 const load = (path: Path) => {
   if (path === '/') return import('../app/page.tsx');
   if (path === '/for-sellers') return import('../app/for-sellers/page.tsx');
   if (path === '/for-buyers') return import('../app/for-buyers/page.tsx');
   if (path === '/pricing') return import('../app/pricing/page.tsx');
+  if (path === '/waitlist') return import('../app/waitlist/page.tsx');
   return import('../app/sign-up/page.tsx');
 };
 
@@ -273,7 +276,7 @@ it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (
   expect(opened.blocks).toContain(PICTURES_ARE);
   const words = opened.words.replace(PICTURES_ARE, ''); // the one place that speaks of partners
   const never =
-    /verif|authentic|genuine|guarant|trusted|\bsafe|secure|\bbest\b|largest|biggest|\breviews?\b|partner|\busers?\b|market price|\bearly\b|for free for|undefined|\bnull\b|NaN|—/i;
+    /verif|authentic|genuine|guarant|trusted|\bsafe|secure|\bbest\b|largest|biggest|\breviews?\b|partner|\busers?\b|market price|\bearly\b|for free for|seamless|centrali[sz]ed|platform|ecosystem|!|undefined|\bnull\b|NaN|—/i;
   expect(never.exec(words)?.[0]).toBeUndefined();
   const others =
     /\b(?:PSA|BGS|SGC|CGC|TAG)\b|beckett|topps|panini|upper deck|leaf|ebay|fanatics|whatnot/i;
@@ -351,7 +354,7 @@ it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path === '/pricing'))(
     const planned = [
       'The planned prices for sellers.', // for a search engine
       'These are our planned prices for sellers. They can change before we open.',
-      'Paying online comes later. We tell you when it starts.',
+      'Paying online comes later.',
     ];
     expect(planned.filter((one) => words.includes(one))).toEqual(isKnown(where) ? planned : []);
   },
@@ -394,6 +397,7 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
           '/for-buyers': ['/cards', '/cards'],
           '/pricing': ['/sell'],
           '/sign-up': ['/sign-in'],
+          '/waitlist': [],
         }
       : {
           '/': ['/waitlist', '/waitlist'],
@@ -401,6 +405,7 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
           '/for-buyers': ['/waitlist#buying', '/waitlist#buying'],
           '/pricing': ['/waitlist#selling'],
           '/sign-up': [],
+          '/waitlist': [],
         };
     const { html } = await open(where);
     const buttons = Array.from(
@@ -448,6 +453,105 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
       picture: '/site/preview.jpg',
       robots: null,
     });
+  });
+});
+
+describe('what the website is about', () => {
+  const withoutMarks = (html: string) => plain(html.replaceAll(/<[^>]*>/g, ''));
+  const headingsIn = (html: string, level: 1 | 2 | 3) =>
+    Array.from(html.matchAll(new RegExp(`<h${level}\\b[^>]*>(.*?)</h${level}>`, 'g')), ([, text]) =>
+      withoutMarks(text ?? ''),
+    );
+  const leadsIn = (html: string) =>
+    Array.from(html.matchAll(/<p class="lead">(.*?)<\/p>/g), ([, text]) =>
+      withoutMarks(text ?? ''),
+    );
+
+  it.each(STATES)(
+    'is said at once on the home page: $website, with payments: $payments',
+    async (state) => {
+      const { html, metadata } = await open({ ...state, path: '/' });
+      expect(headingsIn(html, 1)).toEqual(['The online market for card shows.']);
+      expect(JSON.stringify(metadata.title)).toContain('The online market for card shows');
+      const [first] = leadsIn(html);
+      expect(first).toMatch(/^Sellers and buyers (?:get|have) one place for /);
+      // An open website where nobody can pay does not sound as if somebody could.
+      const last = isOpen(state) && state.payments !== true ? 'sales' : 'payments';
+      expect(first).toContain(`inventory, deals, want lists and ${last}.`);
+
+      const [, four = ''] = /<ul class="four">(.*?)<\/ul>/.exec(html) ?? [];
+      expect(headingsIn(four, 3)).toEqual(['Inventory', 'Deals', 'Want lists', 'Payments']);
+      expect(four.match(/<p class="text">[A-Z][^<]{40,}\.<\/p>/g)).toHaveLength(4);
+
+      expect(headingsIn(html, 2)).toEqual(
+        expect.arrayContaining([
+          'Your table, open beyond the show.',
+          'Find the card before you walk the floor.',
+          'Every booth, every card.',
+        ]),
+      );
+    },
+  );
+
+  const ALL = [
+    ...EVERYWHERE,
+    { website: 'coming-soon', payments: true, path: '/waitlist' } as const,
+  ];
+  it.each(ALL)(`is cards, and boxes are one small sentence: ${NAME}`, async (where) => {
+    // A seller may have one, and it is only in the search.
+    const box = listing({
+      id: 'a-box',
+      card: null,
+      sealedProduct: {
+        id: 'a-product',
+        upc: null,
+        sport: 'football',
+        brand: 'Larkfield',
+        year: '2026',
+        name: 'Box Of Somebody',
+        boxType: 'hobby_box',
+      },
+    });
+    api.listings = [box, listing()];
+    const { html, blocks, words, metadata } = await open(where);
+    const large = [
+      JSON.stringify(metadata.title),
+      String(metadata.description),
+      ...headingsIn(html, 1),
+      ...headingsIn(html, 2),
+      ...headingsIn(html, 3),
+      ...leadsIn(html),
+      ...Array.from(html.matchAll(/ alt="([^"]*)"/g), ([, alt]) => alt ?? ''),
+    ];
+    expect(large.length).toBeGreaterThan(4);
+    expect(large.filter((text) => /\bwax\b|\bsealed\b|\bbox(?:es)?\b/i.test(text))).toEqual([]);
+    expect(words).not.toMatch(/\bwax\b|Box Of Somebody/i);
+    const small = blocks.filter((text) => /\bsealed\b/i.test(text));
+    expect(small).toHaveLength(where.path === '/for-sellers' ? 1 : 0);
+  });
+
+  it('is said without the brand of another company', () => {
+    // So the name is not written here either, only its hash.
+    const NAME_HASH = '2037b786297d42913bf3ed69cfac52fbd3d50c329b7ae51c8f25f399959efb0b';
+    const isName = (word: string) =>
+      createHash('sha256').update(word.slice(0, 9)).digest('hex') === NAME_HASH;
+    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const files = ['apps/web/app', 'apps/web/src', 'apps/web/test', 'test/app', 'docs']
+      .flatMap((folder) => readdirSync(root + folder, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile() && /\.(?:tsx?|css|js|md)$/.test(entry.name))
+      .map(({ parentPath, name }) => `${parentPath}/${name}`)
+      .concat(`${root}README.md`)
+      .filter((file) => file !== `${root}docs/PRD.md`); // it belongs to the founder, and is older than this rule
+    expect(files.length).toBeGreaterThan(200);
+    const named = files.filter((file) => {
+      const all =
+        readFileSync(file, 'utf8')
+          .toLowerCase()
+          .match(/[a-z]+/g) ?? [];
+      const words = new Set(all.flatMap((word, index) => [word, `${word}${all[index + 1] ?? ''}`]));
+      return [...words].some((word) => (word.length === 9 || word.length === 10) && isName(word));
+    });
+    expect(named).toEqual([]);
   });
 });
 

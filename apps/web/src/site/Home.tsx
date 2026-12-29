@@ -5,7 +5,7 @@ import { Price } from '../parts/Price.tsx';
 import { cardName } from '../text/card-name.ts';
 import { placeText, tableText } from '../text/place.ts';
 import { showDays } from '../text/times.ts';
-import { End, EndSoon, Full, Hero, Loud, MainLink, More, Pair, Steps } from './parts.tsx';
+import { End, FourThings, Full, Hero, Loud, MainLink, More, Pair } from './parts.tsx';
 import { Picture, Screen } from './Picture.tsx';
 import { plansOf } from './plans.ts';
 import { type Known, Site } from './Site.tsx';
@@ -30,17 +30,17 @@ export function Home({
   const slab = <Picture name="slab" isFirst />;
   const later = isOpen
     ? payments === true
-      ? ' Some cards also ship.'
+      ? ' Some cards also ship. Then the buyer pays online.'
       : ''
     : ' Paying online and shipping come later.';
   return (
     <Site known={known} here="/">
       {isOpen ? (
         <Hero picture={slab}>
-          <h1 className="tagline">Every booth, every card.</h1>
+          <h1 className="tagline">The online market for card shows.</h1>
           <p className="lead">
-            Search the singles and sealed wax that sellers have put online, and see which booth has
-            them.
+            Sellers and buyers have one place for inventory, deals, want lists and{' '}
+            {payments === true ? 'payments' : 'sales'}.
           </p>
           <form className="find" role="search" action="/cards">
             <div className="search">
@@ -63,9 +63,9 @@ export function Home({
         </Hero>
       ) : (
         <Hero picture={slab}>
-          <h1 className="tagline">Every booth, every card.</h1>
+          <h1 className="tagline">The online market for card shows.</h1>
           <p className="lead">
-            A marketplace for sports card singles and sealed wax. It works at card shows and online.{' '}
+            Sellers and buyers get one place for inventory, deals, want lists and payments.{' '}
             <b>Coming soon.</b>
           </p>
           <MainLink href="/waitlist">Join the waitlist</MainLink>
@@ -95,36 +95,39 @@ export function Home({
         </section>
       )}
 
-      <Full picture={<Picture name="table" wide="100vw" />}>
-        <h2>Your table, open beyond the show.</h2>
-        <p className="lead">
-          Put your cards online with your phone. You choose which ones buyers see, and when. They
-          find them before the show opens and after it ends.
-        </p>
-        <More href="/for-sellers">More for sellers</More>
-      </Full>
       <Pair isTurned>
         <div>
-          <h2>How it works</h2>
-          <Steps
-            steps={[
+          <h2>One place for both sides of the table.</h2>
+          <FourThings
+            things={[
               {
-                title: 'The seller adds a card',
-                text: 'Scan the slab or type it in. Add a photo and a price.',
+                title: 'Inventory',
+                text: 'Sellers add their cards with a phone, and choose who can see each one.',
               },
               {
-                title: 'The buyer finds it',
-                text: 'Search for a player, a set or a number. The card shows which booth has it.',
+                title: 'Deals',
+                text: `${isOpen && payments === true ? 'Buyers' : 'At the show, buyers'} send offers, and sellers accept, name another price or say no.`,
               },
               {
-                title: 'They make a deal',
-                text: `The buyer makes an offer in the app, walks over, and pays at the booth.${later}`,
+                title: 'Want lists',
+                text: 'Buyers write down the cards that they look for, and hear when a seller lists one.',
+              },
+              {
+                title: 'Payments',
+                text: `The buyer pays the seller at the booth, and the app keeps a record of the sale.${later}`,
               },
             ]}
           />
         </div>
-        <Screen name="app-card" />
+        <Screen name="app-offer" isWhole />
       </Pair>
+      <Full picture={<Picture name="table" wide="100vw" />}>
+        <h2>Your table, open beyond the show.</h2>
+        <p className="lead">
+          Buyers can find your cards before the doors open, and after you have packed up.
+        </p>
+        <More href="/for-sellers">More for sellers</More>
+      </Full>
       <Pair>
         <div className="words">
           <h2>Find the card before you walk the floor.</h2>
@@ -148,17 +151,21 @@ export function Home({
         </p>
         <More href="/pricing">{isOpen ? 'See the prices' : 'See the planned prices'}</More>
       </Loud>
-      {isOpen ? (
-        <End
-          title="Put your first card online."
-          text="One account to buy and to sell. You need an email address and a US phone number."
-          picture="box"
-        >
+      <End
+        title="Every booth, every card."
+        text={
+          isOpen
+            ? 'One account to buy and to sell. You need an email address and a US phone number.'
+            : `Leave your email, and we write to you when ${appName} opens.`
+        }
+        picture="end-sellers"
+      >
+        {isOpen ? (
           <MainLink href="/sign-up">Sign up</MainLink>
-        </End>
-      ) : (
-        <EndSoon appName={appName} href="/waitlist" picture="box" />
-      )}
+        ) : (
+          <MainLink href="/waitlist">Join the waitlist</MainLink>
+        )}
+      </End>
     </Site>
   );
 }

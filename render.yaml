@@ -25,7 +25,7 @@ services:
     name: dealt-cards
     runtime: docker
     dockerfilePath: ./apps/web/Dockerfile
-    region: virginia
+    region: oregon
     plan: 0.5c-512mb
     healthCheckPath: /health
     autoDeployTrigger: 'off'
@@ -55,7 +55,7 @@ services:
   - type: web
     name: dealt-cards-api
     runtime: docker
-    region: virginia
+    region: oregon
     plan: 0.5c-512mb
     # Enough for a test. Before a show 1c-2g, and for the worker too: the load test ran with that much memory.
     # Not /ready: Render starts a service anew when this fails for a minute, and a new one cannot reach a database that is
@@ -87,7 +87,7 @@ services:
     name: dealt-cards-worker
     runtime: docker
     dockerCommand: node apps/worker/src/main.ts
-    region: virginia
+    region: oregon
     plan: 0.5c-512mb
     autoDeployTrigger: 'off'
     envVars:
@@ -116,7 +116,7 @@ services:
     runtime: docker
     dockerCommand: node apps/worker/scripts/set-up.ts
     schedule: '0 9 1 1 *'
-    region: virginia
+    region: oregon
     plan: 0.5c-512mb
     autoDeployTrigger: 'off'
     envVars:

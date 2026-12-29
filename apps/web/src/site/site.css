@@ -6,7 +6,7 @@
   --case: #e8e9eb;
   /* Larger than the app: here a person looks, there a person works. rem and vw, so that 200% text still grows them. */
   --show-1: clamp(2.5rem, 1.35rem + 4.9vw, 4.75rem); /* 40 to 76, h1 */
-  --show-0: clamp(2.5rem, 13.4vw, 5.5rem); /* 40 to 88, only the tagline and one loud sentence */
+  --show-0: clamp(2.5rem, 13.4vw, 5.5rem); /* 40 to 88, only the first line of the home page */
   --show-2: clamp(2rem, 1.35rem + 2.8vw, 3.375rem); /* 32 to 54, h2 */
   --show-3: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem); /* 20 to 24, h3 */
   --lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem); /* 18 to 21, the sentence below a heading */
@@ -227,9 +227,6 @@
 .pic-table {
   --small: 4 / 5;
 }
-.pic-box {
-  --small: 10 / 11;
-}
 .pic-end-buyers,
 .pic-end-sellers {
   --small: 10 / 13;
@@ -237,7 +234,6 @@
 
 /* The upper edge, and on a wide screen the left one, go over into the ground. So a real photo fits in too. */
 .pic-slab,
-.pic-box,
 .pic-end-buyers,
 .pic-end-sellers,
 .pic-piles {
@@ -248,6 +244,10 @@
 .pic-end-buyers img,
 .pic-end-sellers img {
   object-position: 100% 50%;
+}
+.pic-end-buyers,
+.pic-end-sellers {
+  --whole: 12 / 13;
 }
 
 /* The show case: one card, and next to it the few words */
@@ -288,10 +288,16 @@
     margin-left: 0;
     margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
   }
+  /* One thing, and all of it is there, however wide and low the window is. The ground goes on around it. */
   .case.beside .pic:not(.pic-field) {
+    align-self: center;
+    justify-self: center;
+    width: min(100% + max(var(--side), (100vw - var(--wide)) / 2), clamp(640px, 86vh, 720px));
+    aspect-ratio: var(--whole, 35 / 36);
+    min-height: 0;
     mask-image:
       linear-gradient(to right, transparent, #000 12%),
-      linear-gradient(to bottom, transparent, #000 12%);
+      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
     mask-composite: intersect;
   }
   .case.above .words {
@@ -409,14 +415,11 @@
   border-radius: 14px;
 }
 
-/* How it works */
+/* Steps, one after the other */
 .steps-large {
   counter-reset: step;
   display: grid;
   gap: 28px;
-}
-h2 + .steps-large {
-  margin-top: 36px;
 }
 .steps-large li {
   display: grid;
@@ -434,6 +437,22 @@ h2 + .steps-large {
   font-variant-numeric: tabular-nums;
 }
 .steps-large .text {
+  color: var(--ink-2);
+}
+
+/* The four things of the home page, as one group. Next to a picture they stand below each other, on a tablet two by two. */
+.four {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 24px var(--s6);
+  margin-top: 32px;
+}
+.four li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.four .text {
   color: var(--ink-2);
 }
 
@@ -704,10 +723,13 @@ h2 + .steps-large {
   /* The form is taller than the picture. */
   .case.beside.form .pic:not(.pic-field) {
     align-self: start;
-    aspect-ratio: 35 / 36;
-    min-height: 0;
+  }
+}
+/* From here on such a picture ends before the window does. */
+@media (min-width: 1300px) {
+  .case.beside .pic:not(.pic-field) {
     mask-image:
-      linear-gradient(to right, transparent, #000 12%),
+      linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
       linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
   }
 }

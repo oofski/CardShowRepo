@@ -11,11 +11,12 @@ const SHOWS_SHOWN = 2;
 
 /**
  * In the order of the API, those at a table that the show has confirmed first. No seller fills the page while others have
- * cards.
+ * cards. Sealed boxes are only in the search: the website is about cards.
  */
 export function cardsForHome(listings: readonly Listing[]): Listing[] {
   const good = listings.filter(
-    ({ price, photo, isOnHold }) => price.state === 'amount' && photo !== null && !isOnHold,
+    ({ price, photo, isOnHold, sealedProduct }) =>
+      price.state === 'amount' && photo !== null && !isOnHold && sealedProduct === null,
   );
   const isSure = ({ booths }: Listing) => booths.some(({ isConfirmed }) => isConfirmed);
   const inOrder = [...good.filter(isSure), ...good.filter((one) => !isSure(one))];
