@@ -134,6 +134,19 @@ async function swipeUp(page: Page, { x, y }: { x: number; y: number }): Promise<
   for (let step = 1; step <= 12; step += 1) await touch('touchMove', [{ x, y: y - 20 * step }]);
   await touch('touchEnd', []);
   await devtools.detach();
+  // The page goes on for a moment. A tap during that time only stops it, on a real phone too.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let [last, since] = [scrollY, performance.now()];
+        const look = () => {
+          if (scrollY !== last) [last, since] = [scrollY, performance.now()];
+          if (performance.now() - since > 200) resolve();
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
 }
 
 /** The whole page at once, for a person to look at. */
