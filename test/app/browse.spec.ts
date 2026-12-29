@@ -161,7 +161,7 @@ test(
     expect(asked).toEqual([]);
 
     // A filter stands in the address and is no step back.
-    await page.getByRole('button', { name: 'Graded' }).click();
+    await page.getByRole('button', { name: 'Graded only' }).click();
     await expect(page).toHaveURL(`/cards?q=${word}&graded=true`);
     await expect(total('25 cards')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -240,7 +240,7 @@ test('a filter also takes what stands in the search field', async ({ people, pag
   await page.goto(list);
   await expect(tile(page, second.player)).toBeVisible();
   await field.fill(first.player);
-  await page.getByRole('button', { name: 'Graded' }).click();
+  await page.getByRole('button', { name: 'Graded only' }).click();
   await expect(tile(page, second.player)).toBeHidden();
   await expect(tile(page, first.player)).toBeVisible();
   const words = encodeURIComponent(first.player).replaceAll('%20', '+');
@@ -294,7 +294,7 @@ test('prices and titles are as large as in the design of the founder', async ({ 
     }
   }
   await page.getByRole('link').filter({ hasText: '$420' }).click();
-  await expect(page.getByText('Number of the slab')).toBeVisible();
+  await expect(page.getByText('Certificate number')).toBeVisible();
   for (const [width, price] of [
     [320, 40],
     [390, 44],
@@ -361,7 +361,7 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
   for (const amount of ['$12,500.50', '$1,289,999.50']) {
     await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
     await page.getByRole('link').filter({ hasText: amount }).click();
-    await expect(page.getByText('Number of the slab')).toBeVisible(); // until then the list stays
+    await expect(page.getByText('Certificate number')).toBeVisible(); // until then the list stays
     const price = page.getByText(amount);
     await expect(price).toBeVisible();
     for (const [width, text] of [
@@ -407,7 +407,7 @@ test('a list, a card and the way back need one request each', async ({ people })
   await waitAWhile();
   const asked = requestsOf(page);
   await tile(page, player).getByRole('link').click();
-  await expect(page.getByText('Number of the slab')).toBeVisible();
+  await expect(page.getByText('Certificate number')).toBeVisible();
   expect(asked).toEqual([`GET /v1/listings/${id}`]);
   await page.goBack();
   await expect(tile(page, player)).toBeVisible();
@@ -672,7 +672,7 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
   const main = page.getByRole('main');
   for (const [label, value] of [
     ['Grade', 'PSA 10'],
-    ['Number of the slab', '88440701'],
+    ['Certificate number', '88440701'],
     ['Serial number', '12/99'],
   ] as const) {
     await expect(main.getByText(label, { exact: true }).locator('..')).toContainText(value);

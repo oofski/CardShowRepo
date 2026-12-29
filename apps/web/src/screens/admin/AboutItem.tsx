@@ -31,7 +31,7 @@ export function AboutItem({ item, sameCert, onBroken }: AboutItemProps) {
       : SEEN_BY[visibility];
   const hasPrice = visibility === 'live' || visibility === 'next_show';
   const facts = [
-    ['Number of the slab', slab?.certNumber],
+    ['Certificate number', slab?.certNumber],
     ['Serial number', serial],
     ['Price', hasPrice && priceText(askingPrice(priceCents))],
     ['Who can see it', seenBy],

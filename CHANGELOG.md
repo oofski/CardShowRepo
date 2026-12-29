@@ -2,6 +2,14 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.25 (2026-12-29)
+
+- On a computer you can search all cards from almost every page.
+- The page of a card has a larger photo and uses the whole width on a computer, with "Make offer" right below the price.
+- "Add price alert" and "Message seller" are buttons on the page of a card.
+- "Ask me" is as large as a price, the order of the cards stands in a box, and a switch that is on is black.
+- The filter for slabs is called "Graded only", and the number of a slab is called "Certificate number".
+
 ## 1.0.24 (2026-12-29)
 
 - Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.

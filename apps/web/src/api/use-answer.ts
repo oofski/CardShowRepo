@@ -92,12 +92,13 @@ export function watching(every: number | undefined, queries: QueryClient, queryK
 
 /**
  * Asks the API, and again when the page was away for a while or something about it has changed. 'skip' asks nothing.
- * `every`: milliseconds between two looks.
+ * `every`: milliseconds between two looks. `goesOn`: the request goes on when the part that has asked is gone, for what the
+ * next page needs too. Otherwise the library ends it, and the next one asks once more.
  */
 export function useAnswer<R extends ReadRoute>(
   route: R,
   input: Input<R> | 'skip',
-  { every }: { every?: number | undefined } = {},
+  { every, goesOn }: { every?: number | undefined; goesOn?: boolean } = {},
 ): Asked<Answer<R>> {
   const { call } = useServices();
   const queries = useQueryClient();
@@ -105,7 +106,9 @@ export function useAnswer<R extends ReadRoute>(
   const result = useQuery<Answer<R>, ApiError>({
     queryKey,
     enabled: input !== 'skip',
-    queryFn: ({ signal }) => callFor(call, route, input as Input<R>, { signal }), // enabled says so
+    queryFn: (asked) =>
+      // Whoever reads `signal` tells the library that it can end the request.
+      callFor(call, route, input as Input<R>, { signal: goesOn ? undefined : asked.signal }), // enabled says so
     ...watching(every, queries, queryKey),
   });
   return useAsked(route, input, result.data, result);

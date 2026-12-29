@@ -162,7 +162,7 @@ function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
       {slab && (
         <>
           <Field
-            label={`Number of the ${slab.grader} slab`}
+            label={`${slab.grader} certificate number`}
             inputMode="numeric"
             value={slab.certNumber ?? ''}
             onValue={(certNumber) => setSlab({ ...slab, certNumber })}

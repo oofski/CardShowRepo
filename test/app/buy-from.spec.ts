@@ -97,7 +97,7 @@ test('the page of a card shows who else has the same one, the cheapest first', a
 
   const asked = searchesOf(page);
   await page.goto(`/items/${id}`);
-  await expect(page.getByText('Number of the slab')).toBeVisible();
+  await expect(page.getByText('Certificate number')).toBeVisible();
   await page.waitForLoadState('networkidle'); // the panel comes a moment after the page
   expect(asked).toEqual([]);
   await expect(title(page)).toHaveCount(0);
@@ -357,14 +357,22 @@ test('on a computer the photo stands on the left and stays there, and on a phone
     await readOn(page);
     await expect(rows(page)).toHaveCount(3);
     await check(page);
-    // Below 1100 pixels it goes away with the page.
-    if (isWide) await expect(photo).toBeInViewport({ ratio: 0.9 });
-    else await expect(photo).not.toBeInViewport();
+    if (isWide) {
+      // It stays beside the facts, down to the last of them.
+      await page
+        .locator('section.panel')
+        .filter({ hasText: 'Details' })
+        .evaluate((one) => scrollBy(0, one.getBoundingClientRect().bottom - innerHeight));
+      await expect(photo).toBeInViewport({ ratio: 0.9 });
+    } else {
+      await expect(photo).not.toBeInViewport();
+    }
   }
 
   // There is room for one photo beside the rest, and the buttons below it change it.
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '100%';
+    scrollTo(0, 0);
   });
   const [front, back] = [photo.getByAltText(/^Front of /), photo.getByAltText(/^Back of /)];
   await expect(front).toBeInViewport({ ratio: 0.99 });

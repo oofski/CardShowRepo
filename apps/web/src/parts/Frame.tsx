@@ -2,6 +2,7 @@
 import {
   createContext,
   type ReactNode,
+  type SubmitEvent,
   use,
   useEffect,
   useLayoutEffect,
@@ -16,12 +17,13 @@ import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
 import { useCollection, useMe, useShop, useSide, useWho } from '../person.tsx';
-import { back as goBack, Link } from '../router.tsx';
+import { back as goBack, go, Link, useAddress } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
 import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
+import { FindCards } from './FindCards.tsx';
 import { Icon } from './icons.tsx';
 import { SideChip, SideSheet, SideSheetOpener } from './Side.tsx';
 
@@ -36,13 +38,36 @@ interface FrameProps {
   isFlow?: boolean;
   /** Two at most. Without them, a page that has no arrow has the bell and the person. */
   icons?: ReactNode;
-  /** In place of the title, such as a search field. */
+  /** Whether a computer has the search for cards above it. Not where a camera fills the page, or the page is that search. */
+  hasSearch?: boolean;
+  /** In place of the title, such as a search field. Below the search for cards it stands beside the title. */
   top?: ReactNode;
   /** A second line at the top, such as filters. */
   under?: ReactNode;
   /** The main button of the page, in place of the tabs. */
   bar?: ReactNode;
   children: ReactNode;
+}
+
+const readSearch = () => document.querySelector<HTMLInputElement>('#find-cards');
+
+function findCards(event: SubmitEvent<HTMLFormElement>): void {
+  event.preventDefault();
+  const q = readSearch()?.value.trim() ?? '';
+  go(`/cards${q && `?${new URLSearchParams({ q })}`}`);
+}
+
+/** The page that had a frame last. */
+let lastPath: string | undefined;
+
+/**
+ * A page can have another frame when its answers are there, and so it is when the app takes over from the web server. The
+ * one from before is still on the page while the next is made, so the search in the next goes on with the same words.
+ */
+function begunOn(path: string) {
+  const field = readSearch();
+  if (field === null || (lastPath ?? path) !== path) return undefined;
+  return { defaultValue: field.value, autoFocus: field === document.activeElement };
 }
 
 /** What had the focus last, on this page or on the one before. */
@@ -55,15 +80,21 @@ export function Frame({
   back,
   isFlow = false,
   icons,
+  hasSearch = !isFlow,
   top,
   under,
   bar,
   children,
 }: FrameProps) {
-  const isHidden = isTitleHidden || top !== undefined;
+  const isWide = useIsWide();
+  const isLocked = useWho().state === 'suspended'; // each entry would lead back to the one page that they have
+  const isBelowSearch = hasSearch && isWide && !isLocked;
+  const isHidden = isTitleHidden || (top !== undefined && !isBelowSearch);
   const [isSideOpen, setSideOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const { path } = useAddress();
   useLayoutEffect(() => {
+    lastPath = path;
     // It has gone: the title of the page that was still empty, or the button that has done its work.
     const isLost = document.activeElement === document.body && focused?.isConnected === false;
     // At the end of a list the browser knows the place, and the title is far away from it.
@@ -78,7 +109,12 @@ export function Frame({
           focused = target;
         }}
       >
-        <Tabs />
+        {!isLocked && <Tabs />}
+        {isBelowSearch && (
+          <FindCards onSubmit={findCards} begun={begunOn(path)}>
+            <PersonIcons />
+          </FindCards>
+        )}
         <header className="top">
           <div className="top-row">
             {back !== undefined && (
@@ -94,7 +130,7 @@ export function Frame({
             {top ?? (isTitleHidden && <span className="title" />)}
             <div className="top-end">
               <Unsent />
-              {icons ?? (back === undefined && <PersonIcons />)}
+              {icons ?? (back === undefined && !isBelowSearch && <PersonIcons />)}
             </div>
           </div>
           {under}
@@ -144,9 +180,7 @@ function Tabs() {
   const isAway = !isWide && tabs.some((one) => one.tab === tab && one.only !== undefined);
   const current = tab === 'collection' && isAway ? 'watching' : tab;
   const waiting = useDealsCount();
-  const isLocked = useWho().state === 'suspended';
   const { app } = useServices();
-  if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
       <div className="brand-line">
@@ -194,8 +228,8 @@ function useDealsCount(): number {
 const NEWS_EVERY_MS = 30_000;
 export function useNewsCount(): { unread: number; isMore: boolean } | undefined {
   const isIn = useMe() !== undefined;
-  return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', { every: NEWS_EVERY_MS })
-    .data;
+  const looks = { every: NEWS_EVERY_MS, goesOn: true };
+  return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', looks).data;
 }
 
 /** On which side somebody is, the bell and the person, for the top of a page. On a computer the menu has the side. */

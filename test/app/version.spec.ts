@@ -688,7 +688,7 @@ test('a scanned slab, and what somebody has typed about a card, hold up a new ve
   await page.getByRole('button', { name: 'Type the number' }).click();
   const sheet = page.getByRole('dialog', { name: 'Type the number' });
   await sheet.getByRole('button', { name: 'PSA' }).click();
-  await sheet.getByLabel('Number on the label').fill('41852963');
+  await sheet.getByLabel('Certificate number').fill('41852963');
   await sheet.getByRole('button', { name: 'Go on' }).click();
   const grade = page.getByRole('group', { name: 'Grade' });
   await grade.getByRole('button', { name: '10', exact: true }).click();
