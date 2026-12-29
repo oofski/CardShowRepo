@@ -174,7 +174,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    docker inspect --format '{{.RestartCount}}' web-<version>
    ```
 
-   A number that grows means that its memory was full, when `docker logs` ends without an error or with `heap out of memory`. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 1,000 people who open the same link, 200 requests that send a lot and never end, or 2,000 readers who never read (tried with 512 MB). With 3,500 of those it was gone. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
+   A number that grows means that its memory was full, when `docker logs` ends without an error or with `heap out of memory`. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 1,000 people who open the same link, 200 requests that send a lot and never end, or 1,500 readers who never read (tried with 512 MB). With 2,000 of those it was gone in some tries, and with 3,500 each time. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
 
 ## Deploy
 

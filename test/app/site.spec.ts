@@ -270,6 +270,7 @@ test('a very wide window does not cut what stands on a table', async ({ host, pa
     { path: '/', name: 'table', ground: 0.2 },
     { path: '/for-sellers', name: 'table', ground: 0.2 },
     { path: '/for-sellers', name: 'sign', ground: 0.08 },
+    { path: '/for-buyers', name: 'field', ground: 0.19 },
   ];
   for (const width of [1_440, 1_920, 2_560, 3_440]) {
     await page.setViewportSize({ width, height: 1_300 });
