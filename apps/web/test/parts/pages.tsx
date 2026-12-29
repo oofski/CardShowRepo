@@ -119,7 +119,7 @@ export function CardsPage() {
           chips={[
             { label: 'Filters', icon: 'sliders' },
             { label: 'At the show', isOn: true },
-            { label: 'Graded', isOn: false },
+            { label: 'Graded only', isOn: false },
             { label: 'Rookies', isOn: false },
             { label: 'Autographs', isOn: false },
           ]}

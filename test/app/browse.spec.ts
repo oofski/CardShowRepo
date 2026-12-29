@@ -161,7 +161,7 @@ test(
     expect(asked).toEqual([]);
 
     // A filter stands in the address and is no step back.
-    await page.getByRole('button', { name: 'Graded' }).click();
+    await page.getByRole('button', { name: 'Graded only' }).click();
     await expect(page).toHaveURL(`/cards?q=${word}&graded=true`);
     await expect(total('25 cards')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -240,7 +240,7 @@ test('a filter also takes what stands in the search field', async ({ people, pag
   await page.goto(list);
   await expect(tile(page, second.player)).toBeVisible();
   await field.fill(first.player);
-  await page.getByRole('button', { name: 'Graded' }).click();
+  await page.getByRole('button', { name: 'Graded only' }).click();
   await expect(tile(page, second.player)).toBeHidden();
   await expect(tile(page, first.player)).toBeVisible();
   const words = encodeURIComponent(first.player).replaceAll('%20', '+');

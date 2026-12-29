@@ -2,6 +2,7 @@
 import {
   createContext,
   type ReactNode,
+  type SubmitEvent,
   use,
   useEffect,
   useLayoutEffect,
@@ -16,12 +17,13 @@ import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
 import { useCollection, useMe, useShop, useSide, useWho } from '../person.tsx';
-import { back as goBack, Link } from '../router.tsx';
+import { back as goBack, go, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
 import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
+import { FindCards } from './FindCards.tsx';
 import { Icon } from './icons.tsx';
 import { SideChip, SideSheet, SideSheetOpener } from './Side.tsx';
 
@@ -36,13 +38,21 @@ interface FrameProps {
   isFlow?: boolean;
   /** Two at most. Without them, a page that has no arrow has the bell and the person. */
   icons?: ReactNode;
-  /** In place of the title, such as a search field. */
+  /** Whether a computer has the search for cards above it. Not where a camera fills the page, or the page is that search. */
+  hasSearch?: boolean;
+  /** In place of the title, such as a search field. Below the search for cards it stands beside the title. */
   top?: ReactNode;
   /** A second line at the top, such as filters. */
   under?: ReactNode;
   /** The main button of the page, in place of the tabs. */
   bar?: ReactNode;
   children: ReactNode;
+}
+
+function findCards(event: SubmitEvent<HTMLFormElement>): void {
+  event.preventDefault();
+  const q = event.currentTarget.querySelector('input')?.value.trim() ?? '';
+  go(`/cards${q && `?${new URLSearchParams({ q })}`}`);
 }
 
 /** What had the focus last, on this page or on the one before. */
@@ -55,12 +65,16 @@ export function Frame({
   back,
   isFlow = false,
   icons,
+  hasSearch = !isFlow,
   top,
   under,
   bar,
   children,
 }: FrameProps) {
-  const isHidden = isTitleHidden || top !== undefined;
+  const isWide = useIsWide();
+  const isLocked = useWho().state === 'suspended'; // each entry would lead back to the one page that they have
+  const isBelowSearch = hasSearch && isWide && !isLocked;
+  const isHidden = isTitleHidden || (top !== undefined && !isBelowSearch);
   const [isSideOpen, setSideOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -78,7 +92,12 @@ export function Frame({
           focused = target;
         }}
       >
-        <Tabs />
+        {!isLocked && <Tabs />}
+        {isBelowSearch && (
+          <FindCards onSubmit={findCards}>
+            <PersonIcons />
+          </FindCards>
+        )}
         <header className="top">
           <div className="top-row">
             {back !== undefined && (
@@ -94,7 +113,7 @@ export function Frame({
             {top ?? (isTitleHidden && <span className="title" />)}
             <div className="top-end">
               <Unsent />
-              {icons ?? (back === undefined && <PersonIcons />)}
+              {icons ?? (back === undefined && !isBelowSearch && <PersonIcons />)}
             </div>
           </div>
           {under}
@@ -144,9 +163,7 @@ function Tabs() {
   const isAway = !isWide && tabs.some((one) => one.tab === tab && one.only !== undefined);
   const current = tab === 'collection' && isAway ? 'watching' : tab;
   const waiting = useDealsCount();
-  const isLocked = useWho().state === 'suspended';
   const { app } = useServices();
-  if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
       <div className="brand-line">
