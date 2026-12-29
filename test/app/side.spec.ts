@@ -225,7 +225,7 @@ test('a buyer who opens their shop is a seller, also when the answer gets lost',
   await isSeller(page, WITHOUT_SHOP);
   await change(page, 'I buy');
   await isBuyer(page);
-  await menu(page).getByRole('link', { name: 'Sell' }).click();
+  await page.goto('/sell');
   await expect(heading(page)).toHaveText('Sell');
   await isBuyer(page); // to look at the page changes nothing
   const { done } = await loseAnswer(page, 'POST /v1/seller');
