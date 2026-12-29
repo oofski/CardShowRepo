@@ -748,7 +748,8 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | Moving line with prices | Left out. Past sales have a page of their own | It moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
 | Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
-| Chart of prices, "Recent trades", "Buy from", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
+| Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
+| "Buy from" with a button to buy | Up to five other copies of the same card in the same grade, or of the same box, the cheapest first, with seller, place and price. A copy that another buyer has reserved says "On hold". A tap opens the page of that copy | A button "Buy" would hold a card for free (Q40). The page of a card that is "Coming soon" has no price at all, also not that of another copy (D21) |
 | Order "Most bids", and "2 bids, high $385" on each card of a list | Bids are on the page of the card. The orders are Recommended, Newest, Lowest price and Highest price | The API has no order by bids, and a bid is for a kind of card and not for one copy |
 | The fee in dollars while a seller types a price | The rule in words. The amount stands with each offer, bid and sale | The app works out no amount by itself (D40) |
 | "Watching" as a switch among the filters | A page of its own, with cards, the want list, sellers and shows | A switch among the filters has no place for the other three |

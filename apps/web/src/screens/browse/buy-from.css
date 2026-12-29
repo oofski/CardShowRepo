@@ -1,0 +1,52 @@
+/* The page of a card: who else has the same one, and on a computer the photo beside everything else. */
+
+/* As long as nobody else has one it takes no room, also not that between two parts of the page. */
+.buy-from:empty {
+  margin-top: calc(-1 * var(--s4));
+}
+/* They come in where the button below them was, and a tap that was on its way to it must not open one of them. It has to
+   work for somebody who wants no movement too: nothing moves here. */
+.buy-from .rows {
+  transition: pointer-events 0s 0.7s allow-discrete !important;
+}
+@starting-style {
+  .buy-from .rows {
+    pointer-events: none;
+  }
+}
+
+/* The menu is on the left there. The photo stays while the rest goes by. */
+@media (min-width: 1100px) {
+  .about-card {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    align-items: start;
+    gap: var(--s6);
+  }
+  .about-card > :first-child {
+    position: sticky;
+    top: calc(60px + var(--safe-top) + var(--s4)); /* below the bar at the top */
+  }
+  /* One photo at a time. The next one would be cut off right beside the name. */
+  .about-card .sides {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .about-card .sides button {
+    display: grid;
+    flex: 0 0 100%;
+    place-items: center;
+  }
+  /* What stands out of the box would be cut off. */
+  .about-card .sides button:focus-visible {
+    outline-offset: -3px;
+  }
+  .about-card .sides img {
+    max-width: 100%; /* in a window that is narrow and high */
+    object-fit: contain;
+  }
+  /* It has about half of the width here, and with large text the longest one has to fit too. */
+  .about-card .price-page {
+    font-size: min(var(--price-page), 5vw);
+  }
+}
