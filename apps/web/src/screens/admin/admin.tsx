@@ -8,6 +8,7 @@ import { Business } from './Business.tsx';
 import { NewestPeople } from './NewestPeople.tsx';
 import { DAYS, type Days } from './numbers.ts';
 import { Operations } from './Operations.tsx';
+import { Team } from './Team.tsx';
 import { Wishes } from './Wishes.tsx';
 
 /** The address of this page. What somebody has chosen stands in it, so it is still so when they come back. */
@@ -41,7 +42,10 @@ export default function Dashboard() {
         </section>
         <section className="stack" aria-labelledby="people">
           <h2 id="people">People</h2>
-          <NewestPeople />
+          <div className="dash-parts">
+            <NewestPeople />
+            <Team />
+          </div>
         </section>
         <section className="stack" aria-labelledby="operations">
           <h2 id="operations">Operations</h2>

@@ -62,6 +62,7 @@ export function Site({
     ...(hasTerms ? [{ href: '/terms', label: 'Terms' }] : []),
     ...(hasPrivacy ? [{ href: '/privacy', label: 'Privacy' }] : []),
     ...(isOpen ? [] : [{ href: '/cards', label: 'Open the app' }]), // for whoever tests it
+    { href: '/portal', label: 'Team sign in' },
     { href: `mailto:${supportEmail}`, label: supportEmail },
   ];
   return (

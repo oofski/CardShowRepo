@@ -14,6 +14,10 @@ export interface FakeAuthUser {
   emailConfirmed: boolean;
   /** Their next token comes from a sign-in with a second factor. */
   hasSecondFactor: boolean;
+  /** The address that Microsoft has named. Then their next token comes from there. null = they never came from there. */
+  microsoft: string | null;
+  /** The authenticator apps that they have begun to set up. */
+  factors: ('verified' | 'unverified')[];
 }
 
 export interface FakeAuth {
@@ -70,7 +74,11 @@ export async function startFakeAuth(): Promise<FakeAuth> {
       return answer(403, { error_code: 'session_not_found' });
     }
     if (path === '/logout') {
-      for (const [id, userId] of sessions) if (userId === user.id) sessions.delete(id);
+      const isOthers =
+        new URL(req.url ?? '/', 'http://localhost').searchParams.get('scope') === 'others';
+      for (const [id, userId] of sessions) {
+        if (userId === user.id && !(isOthers && id === claims['session_id'])) sessions.delete(id);
+      }
       return void res.writeHead(204).end();
     }
     const date = '2026-01-02T03:04:05.678901Z';
@@ -81,6 +89,18 @@ export async function startFakeAuth(): Promise<FakeAuth> {
       ...(user.emailConfirmed ? { email_confirmed_at: date } : {}),
       ...(user.phoneConfirmed ? { phone_confirmed_at: date } : {}),
       user_metadata: { email_verified: true, phone_verified: true },
+      identities: [
+        { provider: 'email', identity_data: { email: user.email, email_verified: true } },
+        ...(user.microsoft === null
+          ? []
+          : [
+              { provider: 'azure', identity_data: { email: user.microsoft, email_verified: true } },
+            ]),
+      ],
+      // As there: the field is missing for whoever has none.
+      ...(user.factors.length > 0 && {
+        factors: user.factors.map((status) => ({ id: randomUUID(), factor_type: 'totp', status })),
+      }),
     });
   });
   server.listen(0, '127.0.0.1');
@@ -105,6 +125,8 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         phone: `+1555555${String(count).padStart(4, '0')}`,
         phoneConfirmed: true,
         hasSecondFactor: false,
+        microsoft: null,
+        factors: [],
         ...values,
       };
       users.set(user.id, user);
@@ -125,8 +147,13 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         phone: user.phone?.slice(1) ?? '',
         is_anonymous: false,
         aal: user.hasSecondFactor ? 'aal2' : 'aal1',
+        // Of every way that they have ever used, also in a token of another one.
+        app_metadata: {
+          provider: 'email',
+          providers: ['email', ...(user.microsoft === null ? [] : ['azure'])],
+        },
         amr: [
-          { method: 'password', timestamp: now },
+          { method: user.microsoft === null ? 'password' : 'oauth', timestamp: now },
           ...(user.hasSecondFactor ? [{ method: 'totp', timestamp: now }] : []),
         ],
         user_metadata: { email_verified: true, phone_verified: true, role: 'admin' },

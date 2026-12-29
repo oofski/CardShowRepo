@@ -86,6 +86,11 @@ function Phones() {
         <Note kind="good" text="Your authenticator app is set up." />
       )}
       {!isFirst && <p>Keep it on a second phone too, in case you lose this one.</p>}
+      {!isFirst && (
+        <Button kind="main" href="/admin">
+          Open the dashboard
+        </Button>
+      )}
       {work.error && <Note kind="bad" text={authText(work.error)} />}
       <Button kind={isFirst ? 'main' : 'second'} needsConnection isBusy={work.isBusy} onTap={start}>
         {isFirst ? 'Set it up' : 'Add a second phone'}

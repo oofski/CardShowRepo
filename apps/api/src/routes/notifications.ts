@@ -20,7 +20,8 @@ const notificationSchema = z
     text: z
       .string()
       .describe(
-        'What has happened, in English. It has no card, amount or name, as on a locked phone',
+        'What has happened, in English. It has no card, amount or name, as on a locked phone. Only an admin reads the ' +
+          'name of somebody who is new on their team',
       ),
     title: z
       .string()

@@ -212,6 +212,13 @@ describe('loadConfig', () => {
     );
   });
 
+  it('knows whose addresses belong to the team, and nobody without the setting', () => {
+    expect(loadConfig(LOCAL).teamEmailDomain).toBeUndefined();
+    expect(loadConfig({ ...PRODUCTION, TEAM_EMAIL_DOMAIN: '' }).teamEmailDomain).toBeUndefined();
+    const set = { ...PRODUCTION, TEAM_EMAIL_DOMAIN: 'Dealt.Example' };
+    expect(loadConfig(set).teamEmailDomain).toBe('dealt.example');
+  });
+
   it('lists every problem at once', () => {
     const problems = problemsIn({ API_PORT: 'http' });
     expect(problems).toContain('APP_ENV: required');
@@ -222,6 +229,21 @@ describe('loadConfig', () => {
   it.each([
     ['DATABASE_POOL_MAX', ['0', '101', '2.5', 'many'], ['1', '100']],
     ['API_PORT', ['0', '65536', '30.5', 'http'], ['1', '65535']],
+    [
+      'TEAM_EMAIL_DOMAIN',
+      [
+        'example',
+        '@dealt.example',
+        'pat@dealt.example',
+        '*.example',
+        'https://dealt.example',
+        '.dealt.example',
+        'dealt.example.',
+        'dealt.example, example.com',
+        'de\u0430lt.example',
+      ],
+      ['dealt.example', 'mail.dealt-cards.example'],
+    ],
     ['LOG_LEVEL', ['verbose', 'INFO'], ['debug', 'silent']],
     [
       'STORAGE_URL',

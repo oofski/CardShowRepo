@@ -51,7 +51,9 @@ export function watchPerson(auth: Auth): () => void {
       return;
     }
     forgetSignIn();
-    run(() => tidy(userId).finally(() => location.replace('/cards')));
+    // '' is the same page once more: at its door our team signs out to use another account.
+    const go = () => location.replace(location.pathname === '/portal' ? '' : '/cards');
+    run(() => tidy(userId).finally(go));
   });
 }
 

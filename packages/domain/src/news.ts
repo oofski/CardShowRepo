@@ -28,6 +28,7 @@ export const NEWS_KINDS = [
   'booth_changed',
   'staff_invited',
   'notice',
+  'team_joined',
 ] as const;
 export type NewsKind = (typeof NEWS_KINDS)[number];
 
@@ -140,6 +141,8 @@ export const NEWS: Readonly<Record<NewsKind, NewsRule>> = {
   },
   staff_invited: { opens: 'invites', outside: 'soon', text: always('You are invited to a team') },
   notice: { opens: 'notice', outside: 'soon', text: always('There is a message from us') },
+  // Only for those who are on our team themselves. In the app it says who it is, see listNews().
+  team_joined: { opens: 'notice', outside: 'never', text: always('Somebody new is on your team') },
 };
 
 /** One want is better opened itself. */

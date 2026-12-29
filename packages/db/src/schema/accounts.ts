@@ -35,6 +35,11 @@ export const users = appSchema.table(
     /** Set when an admin granted level 3. */
     trustedAt: moment(),
     isAdmin: boolean().notNull().default(false),
+    /**
+     * When somebody was taken off our team. Then their address gives them no rights any more, and only an admin lets them
+     * in again. The database writes it by itself, see app.keep_admin_end().
+     */
+    adminRevokedAt: moment(),
     status: text({ enum: ['active', 'suspended'] })
       .notNull()
       .default('active'),

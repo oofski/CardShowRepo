@@ -11,28 +11,41 @@ import {
   threads,
   users,
 } from '@app/db';
-import { NEWS, NEWS_KINDS, newsSide, newsTarget, type NewsTarget } from '@app/domain';
-import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import {
+  NEWS,
+  NEWS_KINDS,
+  type NewsKind,
+  newsSide,
+  newsTarget,
+  type NewsTarget,
+} from '@app/domain';
+import { and, desc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 
 import { answersFor, type LoadedAccount } from './accounts.ts';
 import { describeItems } from './deals.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 
 type Reader = Pick<Database, 'select'>;
-type Account = Pick<LoadedAccount, 'id' | 'memberships' | 'collector'>;
+type Account = Pick<LoadedAccount, 'id' | 'isAdmin' | 'memberships' | 'collector'>;
 
-/** Whoever has left a seller sees nothing about it any more, and neither do the staff of a suspended one. */
+/**
+ * Whoever has left a seller sees nothing about it any more, and neither do the staff of a suspended one. Who is on our
+ * team, only those on it read, and as everything else there only after their second step.
+ */
 const isYours = (account: Account): SQL | undefined => {
   const sellerIds = answersFor(account).map(({ sellerId }) => sellerId);
   return and(
     eq(notifications.userId, account.id),
     or(isNull(notifications.sellerId), inArray(notifications.sellerId, sellerIds)),
+    account.isAdmin ? undefined : ne(notifications.kind, 'team_joined'),
   );
 };
 const isUnread = isNull(notifications.readAt);
 
 /** What version 1 of the API can name. An app that is installed knows no other kind, so a new one looks like its closest. */
-export const KINDS_OF_API = NEWS_KINDS.filter((kind) => kind !== 'item_for_sale');
+const CLOSEST = { item_for_sale: 'item_cheaper', team_joined: 'notice' } as const;
+const isNewer = (kind: NewsKind): kind is keyof typeof CLOSEST => kind in CLOSEST;
+export const KINDS_OF_API = NEWS_KINDS.filter((kind) => !isNewer(kind));
 
 /** A page of news, the last thing first. */
 export async function listNews(
@@ -59,14 +72,19 @@ export async function listNews(
       subjects.set(`${what} ${subject.id}`, subject);
     }
   }
+  const names = await findNames(
+    db,
+    page.flatMap(({ kind, refId }) => (kind === 'team_joined' ? [refId] : [])),
+  );
   return {
     notifications: page.map(({ id: newsId, what, kind, count, sellerId, refId, ...news }) => {
       const side = newsSide(kind, sellerId);
-      const subject = subjects.get(`${what} ${refId}`);
+      const subject = kind === 'team_joined' ? undefined : subjects.get(`${what} ${refId}`);
+      const name = names.get(refId);
       return {
         id: newsId,
-        kind: kind === 'item_for_sale' ? ('item_cheaper' as const) : kind,
-        text: NEWS[kind].text(count, side),
+        kind: isNewer(kind) ? CLOSEST[kind] : kind,
+        text: name === undefined ? NEWS[kind].text(count, side) : `${name} is on your team now`,
         title: subject?.title ?? null,
         count,
         as: side,
@@ -78,6 +96,14 @@ export async function listNews(
     }),
     next,
   };
+}
+
+/** Of people, by their id. */
+async function findNames(db: Reader, userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const { id, displayName } = users;
+  const found = await db.select({ id, displayName }).from(users).where(inArray(id, userIds));
+  return new Map(found.map((user) => [user.id, user.displayName]));
 }
 
 /** What news is about. One is missing when there is nothing to see any more, or a whole list opens. */

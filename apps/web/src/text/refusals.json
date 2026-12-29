@@ -527,6 +527,12 @@
     "own_account": {
       "text": "Another admin has to do this for your account."
     },
+    "last_admin": {
+      "text": "Nobody else on the team has a second step that works, so nobody could open the dashboard any more. Set one up for somebody else first."
+    },
+    "is_locked": {
+      "text": "This account is locked. Open it again first, on the page of this person."
+    },
     "change_not_new": {
       "text": "We have begun with this already, so it stays as it is. Is something different now? Then add a new one."
     },

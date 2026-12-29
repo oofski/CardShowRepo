@@ -45,6 +45,7 @@ describe('verifyToken', () => {
       email: 'a@example.com',
       phone: '+12025550100',
       hasSecondFactor: false,
+      cameWithMicrosoft: false,
       signedInAt: expect.any(Date) as Date,
       issuedAt: expect.any(Date) as Date,
     });
@@ -54,6 +55,7 @@ describe('verifyToken', () => {
       email: null,
       phone: null,
       hasSecondFactor: false,
+      cameWithMicrosoft: false,
       signedInAt: expect.any(Date) as Date,
       issuedAt: expect.any(Date) as Date,
     });
@@ -79,6 +81,32 @@ describe('verifyToken', () => {
     const amr = [code, { method: 'password', timestamp: now() }];
     const token = await server.sign({ ...claimsWithCode(), amr });
     expect((await auth.verifyToken(token)).hasSecondFactor).toBe(counts);
+  });
+
+  it('says whether this sign-in came from Microsoft, and not only another one of the same person', async () => {
+    const claims = server.claimsFor(server.addUser({ microsoft: 'pat@dealt.example' }));
+    const check = async (changes: Record<string, unknown>) =>
+      (await auth.verifyToken(await server.sign({ ...claims, ...changes }))).cameWithMicrosoft;
+    const amr = (method: string) => ({ amr: [{ method, timestamp: now() }] });
+    expect(await check({})).toBe(true);
+    expect(await check({ amr: [...amr('totp').amr, ...amr('oauth').amr] })).toBe(true);
+    // Another phone where they came with a code: once the two are one account, its next token names Microsoft too.
+    expect(await check(amr('otp'))).toBe(false);
+    expect(await check({ amr: undefined })).toBe(false);
+    for (const app_metadata of [
+      undefined,
+      null,
+      {},
+      { provider: 'azure' },
+      { providers: ['google'] },
+      { providers: 'azure' },
+      { providers: ['Azure', 'azure '] },
+    ]) {
+      expect([app_metadata, await check({ app_metadata })]).toEqual([app_metadata, false]);
+    }
+    // They can write this themselves.
+    const user_metadata = { providers: ['azure'], provider: 'azure' };
+    expect(await check({ app_metadata: { providers: ['email'] }, user_metadata })).toBe(false);
   });
 
   it('takes the newest code, and nothing that is not one', async () => {
@@ -418,6 +446,55 @@ describe('fetchConfirmedContacts', () => {
       expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('unavailable');
     },
   );
+});
+
+describe('fetchMicrosoftSignIn', () => {
+  const ask = async (values: Parameters<FakeAuth['addUser']>[0]) =>
+    auth.fetchMicrosoftSignIn(await server.tokenFor(server.addUser(values)));
+
+  it('gives the confirmed address that Microsoft has named too', async () => {
+    const user = { email: 'pat@dealt.example', microsoft: 'Pat@Dealt.Example' };
+    expect(await ask(user)).toMatchObject({
+      contacts: { email: 'pat@dealt.example', emailConfirmedAt: expect.any(Date) as Date },
+      hasSecondStep: false,
+    });
+    expect(await ask({ ...user, factors: ['unverified'] })).toMatchObject({ hasSecondStep: false });
+    expect(await ask({ ...user, factors: ['unverified', 'verified'] })).toMatchObject({
+      hasSecondStep: true,
+    });
+  });
+
+  it.each([
+    ['never came from there', { microsoft: null }],
+    ['has another address there', { microsoft: 'pat@example.com' }],
+    ['has no address any more', { email: null }],
+    ['has not confirmed the address', { emailConfirmed: false }],
+  ])('gives nothing for somebody who %s', async (_who, values) => {
+    const user = { email: 'pat@dealt.example', microsoft: 'pat@dealt.example', ...values };
+    expect(await ask(user)).toBeUndefined();
+  });
+
+  it('refuses a sign-in that is over', async () => {
+    const user = server.addUser({ microsoft: 'pat@dealt.example' });
+    const token = await server.tokenFor(user);
+    server.removeUser(user);
+    expect(await outcome(auth.fetchMicrosoftSignIn(token))).toBe('invalid');
+  });
+});
+
+describe('endOtherSessions', () => {
+  it('ends every sign-in of this person but this one', async () => {
+    const [user, other] = [server.addUser(), server.addUser()];
+    const [mine, lost, theirs] = [
+      await server.tokenFor(user),
+      await server.tokenFor(user),
+      await server.tokenFor(other),
+    ];
+    await auth.endOtherSessions(mine);
+    expect(await outcome(auth.checkSession(mine))).toBe('accepted');
+    expect(await outcome(auth.checkSession(lost))).toBe('invalid');
+    expect(await outcome(auth.checkSession(theirs))).toBe('accepted');
+  });
 });
 
 describe('findProblems', () => {

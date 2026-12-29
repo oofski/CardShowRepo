@@ -84,6 +84,16 @@ const envSchema = z.object({
    */
   ADMIN_SECOND_FACTOR: z.enum(['required', 'off']).optional(),
   /**
+   * The domain of our own email addresses, such as example.com. Whoever signs in with Microsoft and has an address there
+   * gets the rights of an admin (D72). Without it nobody gets any by their address. No list and no "*": each address
+   * below a domain can belong to somebody else.
+   */
+  TEAM_EMAIL_DOMAIN: z
+    .string()
+    .regex(/^([a-z\d-]+\.)+[a-z\d-]+$/i, 'must be one domain and nothing else, such as example.com')
+    .transform((text) => text.toLowerCase())
+    .optional(),
+  /**
    * How we learn the address of a caller, which the limits count by. Behind the proxy of a host everybody has the
    * address of the proxy, and a header that anyone can write themselves would switch the limits off. So it has no
    * default when deployed (docs/RUNBOOK.md, "The address of the caller").
@@ -193,6 +203,8 @@ export interface AppConfig {
   /** No slash at the end. */
   appUrl: string;
   adminsNeedSecondFactor: boolean;
+  /** Small letters. undefined: nobody gets the rights of an admin by their address. */
+  teamEmailDomain: string | undefined;
   clientAddress: ClientAddress;
   api: { host: string; port: number };
 }
@@ -343,6 +355,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     appUrl,
     adminsNeedSecondFactor:
       (values.ADMIN_SECOND_FACTOR ?? (isLocal ? 'off' : 'required')) === 'required',
+    teamEmailDomain: values.TEAM_EMAIL_DOMAIN,
     clientAddress,
     api: {
       // A laptop on show Wi-Fi should not serve a development API to the room.

@@ -100,7 +100,7 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at collection_shown_at collection_offers_off_at',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin admin_revoked_at status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at collection_shown_at collection_offers_off_at',
   seller_accounts:
     '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at is_shop',
   seller_members: '| id created_at updated_at seller_id user_id role',

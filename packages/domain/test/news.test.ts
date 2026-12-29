@@ -101,6 +101,7 @@ describe('news for the sides of a deal', () => {
       'seller_listed',
       'show_changed',
       'staff_invited',
+      'team_joined',
       'want_offered',
     ]);
   });
@@ -171,6 +172,7 @@ describe('the texts', () => {
       'There is news about your table',
       'You are invited to a team',
       'There is a message from us',
+      'Somebody new is on your team',
     ]);
   });
 

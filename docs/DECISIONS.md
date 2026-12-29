@@ -1121,3 +1121,36 @@ The founder, who owns Dealt Cards, wants to see all users in the dashboard, abov
 - **Known limits:** when somebody takes over the account of an admin, nobody can say whose email they have looked at, so the [RUNBOOK](RUNBOOK.md#an-admin-account-was-taken-over) takes all of them. A search looks at every row. With 50,000 people it took half a second, and an index would need a migration.
 - **For the lawyer:** the privacy notice has to say that we see this (question 15 in [LAW.md](LAW.md)).
 - API 1.13.0, no migration.
+
+### D72. The door for the team (2026-12-29)
+
+The founder wants a way to the dashboard on our own domain, for whoever has an email address of the company. Until now somebody had to know the address `/admin`, and a person at the database made each admin.
+
+- **`/portal` is the door:** "Sign in with Microsoft" with the work email, and a phone number as the other way. Whoever is on the team goes straight on to the dashboard. Everybody else reads that this login is not on the team, and nothing about who is.
+- **Who gets the rights of an admin by themselves:** somebody whose sign-in on this phone came from Microsoft, whose email address Supabase Auth has confirmed, whose address at Microsoft is the same one, and whose address ends in exactly the domain of the setting `TEAM_EMAIL_DOMAIN`. No domain below it, and nothing that only looks like it. All of it is from the signed token and from Supabase, never from what a person or a browser can write. Without the setting nobody gets anything, and all is as before.
+- **The rights still count only with the second factor (D34).** Signing in with Microsoft does not replace it, also when Microsoft has asked for a code of its own.
+- **It is written down once,** in the history with "how", and the others on the team read in the app who is new. It is not sent to phones, because names never are.
+- **"Your team" on the dashboard** has everybody with the rights, since when, and whether their second step is set up. An admin takes somebody off after a question. It counts with their next request, and signing in again does not bring the rights back, because the database keeps the day. "Let them in again" does. Nobody takes off themselves, or the last one whose second step works. Taking somebody off sends us the report `AdminAlarm`, as locking an admin out does: otherwise a thief would have a quiet way to be alone.
+
+**The guard in the database is no longer as strict, and that is on purpose.** Since M7 the app itself could make nobody an admin, whatever its code did (migration 0010). Now it can, in two cases that the database checks itself (migration 0021): the tables of Supabase Auth say that Microsoft has named this person by the same address, or the person was an admin before. The app cannot write either of the two. So whoever has the keys of the app still makes no admin out of any other account, but they could let in somebody again who was taken off.
+
+**Can somebody get in over an account that is not theirs?** Supabase Auth makes one account out of two sign-ins with the same confirmed address. We have tried what that means with the real server (v2.200.0) and a stand-in for Microsoft:
+
+| Who | What happens |
+| --- | --- |
+| Somebody signs up with an address of ours and never confirms it, and then its owner comes with Microsoft | The owner gets the account. The password of the other one is gone |
+| Somebody had the address before, and their old phone is still signed in with a code by mail | The old phone gets no rights: its sign-in did not come from Microsoft, although its next token names Microsoft too. When the new owner comes in, every other sign-in of the account ends before the rights are there |
+| The account has an authenticator app from before | Nobody gets the rights by themselves. A person has to find out whose it is |
+| Microsoft names an address that it does not stand up for (`xms_edov` is false) | Supabase refuses the sign-in |
+| **The app at Microsoft does not send `xms_edov`** | **Supabase believes every address.** Whoever can give a user in our directory the address of a customer then gets into the account of that customer |
+| Somebody follows a link with a code of a thief | Nothing. The code is good only on the phone where the sign-in began, once, and for ten minutes |
+
+What protects us from the last but one, and from accounts of other companies, stands at Microsoft and at Supabase, and no code of ours can check it: the app at Microsoft is only for our own directory, Supabase has the address of that directory, and `xms_edov` is switched on. How to look is in the [RUNBOOK](RUNBOOK.md#the-door-for-the-team).
+
+- **Known limits:**
+  - Whoever has a mailbox of the company can see the email and the phone number of everybody, once they have set up their second step. So only people who may see that get a mailbox.
+  - Between the first sign-in and the second step, somebody who can still sign in to the same account another way, such as with a phone number from before, could set up the second step first. The page leads there at once, and "Your team" shows whose is missing.
+  - A mailbox that is closed takes no rights away. Somebody on the team has to take them off, and an address should never be given to a second person.
+  - Who is still in the company is only looked at when somebody signs in with Microsoft, and not again after that.
+- **Not tried:** a real Microsoft account and a hosted Supabase project. The migration ran on Supabase's own Postgres with its roles.
+- API 1.14.0, which only grew. Migration 0021 adds one column, and remembers who was taken off before.

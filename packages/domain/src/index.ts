@@ -171,6 +171,7 @@ export {
   tablesClash,
   tablesIn,
 } from './table-numbers.ts';
+export { isOfDomain } from './team.ts';
 export {
   addressNews,
   dealNews,
