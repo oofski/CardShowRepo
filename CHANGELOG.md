@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.26 (2026-12-29)
+
+- The dashboard shows who joined the waitlist and who has an account, with email, phone number and date. You can search both lists.
+
 ## 1.0.25 (2026-12-29)
 
 - On a computer you can search all cards from almost every page.

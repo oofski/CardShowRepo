@@ -10,6 +10,13 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.26',
+    date: '2026-12-29',
+    points: [
+      'The dashboard shows who joined the waitlist and who has an account, with email, phone number and date. You can search both lists.',
+    ],
+  },
+  {
     version: '1.0.25',
     date: '2026-12-29',
     points: [
