@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import { keepOn, readEntries, slabOf } from '../../apps/web/test/stock-waiting.ts';
 import { test } from './front.ts';
-import { expect, refuse, talkNonsense } from './person.ts';
+import { cutConnection, expect, refuse, talkNonsense } from './person.ts';
 
 // How a phone gets the app, keeps it and gets the next version. Each step is one that went wrong in a trial, or that
 // nobody could take back: a phone with a broken app cannot be reached any more.
@@ -836,6 +836,43 @@ test('whoever closes the app while a new version arrives is not left with the ol
     await expect(next.locator('meta[content=Two]').first()).toBeAttached({ timeout: 500 });
   }).toPass(TAKES_OVER);
   await expect(next.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('a new version that came in the background has all cards in a hall without reception', async ({
+  host,
+  people,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const page = await seller.open('about:blank');
+  await install(page);
+  await page.goto('/inventory');
+  const card = (of: Page) => of.getByRole('listitem').filter({ hasText: player });
+  await expect(card(page)).toBeVisible();
+  const kept = () => page.evaluate(() => Object.keys(localStorage).join());
+  await expect.poll(kept).toMatch(/:copy/);
+  // As the first app has kept it, whose API did not know some of the fields yet.
+  await page.evaluate(() => {
+    for (const [key, text] of Object.entries(localStorage as Record<string, string>)) {
+      if (!/^settings$|:(me|copy)$/.test(key)) continue;
+      const { answer } = JSON.parse(text) as { answer: Record<string, unknown> };
+      for (const name of ['termsAgreed', 'processing', 'waitlistDays']) delete answer[name];
+      localStorage.setItem(key, JSON.stringify({ api: '1.1.0', answer }));
+    }
+  });
+
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await page.close();
+  await cutConnection(page);
+  const next = await page.context().newPage();
+  await next.goto('/inventory');
+  expect(await nameOf(next)).toBe('Two');
+  await expect(card(next)).toBeVisible();
+  await next.getByRole('link', { name: 'Sell', exact: true }).click();
+  await expect(next.getByRole('link', { name: 'Scan a slab' })).toBeVisible();
 });
 
 /** The phone opens the page of a version that is no longer in charge. */

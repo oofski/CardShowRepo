@@ -1582,7 +1582,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 **What people have on their phones is older than what you write.** So the queue of an old app and the one of a new app have to read the same things.
 
 - **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
-- **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
+- **The app starts with what the API has said last:** the person, the settings and the inventory. A new version is often opened for the first time without reception, so it has to live with the answers that the version before has kept. Let it do without a new field, as it does without `termsAgreed`. When that is impossible, raise `KEPT_SINCE` in `apps/web/src/kept.ts`, or `SHAPE` in `apps/web/src/offline/copy.ts` for the inventory alone. **Then every phone has to be online once before somebody can sell with it,** so do it days before the next show, and tell the sellers.
 - **Before a change of `apps/web/src/offline` or of the page of a card (`apps/web/src/screens/capture/ItemForm.tsx`) goes out,** let the random tests run for longer than CI does. They need the containers of `npm run dev`:
 
   ```bash
@@ -1608,7 +1608,7 @@ When the check names a break, do not change the old way. Add a new one next to i
 
 What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
 
-1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
+1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0. That changes nothing on the phones. `KEPT_SINCE` is a number of its own ([Change the app](#change-the-app)).
 2. Freeze it. This refuses a break:
 
    ```bash

@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { ApiError, type Call } from '../src/api/call.ts';
 import { callFor, presentNeed } from '../src/api/needs.ts';
-import { API_VERSION } from '../src/api/schema.ts';
+import { KEPT_SINCE } from '../src/kept.ts';
 import { pretendBrowser } from './browser.ts';
 
 const refused = (code: string) => new ApiError('GET /v1/admin/overview', 403, { code });
@@ -11,7 +11,7 @@ const refused = (code: string) => new ApiError('GET /v1/admin/overview', 403, { 
 function knowPerson(verificationLevel: number): void {
   pretendBrowser({
     session: '{"userId":"sam"}',
-    'u:sam:me': JSON.stringify({ api: API_VERSION, answer: { verificationLevel } }),
+    'u:sam:me': JSON.stringify({ api: KEPT_SINCE, answer: { verificationLevel } }),
   });
 }
 beforeEach(() => {
