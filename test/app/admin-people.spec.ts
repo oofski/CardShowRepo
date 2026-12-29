@@ -195,9 +195,10 @@ test('the dashboard shows who is new, and leads to everybody', async ({ people }
     await link.focus();
     const frame = await link.evaluate((element) => [
       getComputedStyle(element).outlineStyle,
-      getComputedStyle(element, '::after').outline,
+      getComputedStyle(element, '::after').outlineStyle,
+      getComputedStyle(element, '::after').outlineWidth,
     ]);
-    expect(frame).toEqual(['none', expect.stringMatching(/^3px solid /)]);
+    expect(frame).toEqual(['none', 'solid', '3px']);
   }
   await first.click();
   await expect(page).toHaveURL('/admin/people/jordan_lee_0');
