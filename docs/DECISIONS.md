@@ -101,7 +101,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q69 | Should an admin be able to stop a paid sale when the card looks fake? | Not in the app. While the sale runs, the seller is not paid before an admin decides, and a person can refund it at Stripe. A sale that was completed before, 48 hours after the delivery, is paid: only a refund at Stripe stops that |
 | Q70 | What are "advanced alerts" and "market trends" in the $100 plan? | Not built, like the export (Q58). Alerts are free for everyone, 500 wants each |
 | Q71 | How long do people keep their news? AGENTS.md asks a person before anything is deleted | 90 days, a setting (`notifications.keepDays`). Offers, sales and messages stay. What we remember about cards that someone was told of goes after the same time, once the card is not for sale any more. When it is listed again after that, they are told again |
-| Q73 | Should want lists and price alerts work for sealed boxes too? PRD section 2 names sealed wax as the best case for bids, and boxes can be bid on | No, only for cards. A box also has no list of past sales, only the last one and the number |
+| Q73 | Should want lists and price alerts work for sealed boxes too? PRD section 2 names sealed wax as the best case for bids, and boxes can be bid on | No, only for cards. The founder's list asks for past sales of boxes now, so a box has a sales history (D63) |
 | Q72 | Should followers of a show also hear when its hours or its hall change? | No, only of a new day and when it is cancelled. The sellers there hear the same |
 
 ### Needed before the app runs for real (M7)
@@ -309,7 +309,7 @@ CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 i
 
 ### D16. Certificates (2026-12-25)
 
-There is an interface for graders, a job that checks certificates in the inventory, a store for the answers and a daily limit, but no grader is connected (Q3). When one is, the job starts with everything that is already in the inventory. We never open a scanned link, and "found" never means "authentic" (TRUST-4).
+There is an interface for graders, a job that checks certificates in the inventory, a store for the answers and a daily limit, but no grader is connected (Q3). The store only takes answers of a grader that has allowed it in writing, and none has (D62). When one does, the job starts with everything that is already in the inventory. We never open a scanned link, and "found" never means "authentic" (TRUST-4).
 
 Before a grader is connected: an item shows a stored answer at once. So a seller who saves a number learns whether someone else has had it checked. That needs a delay, or a check of its own for each seller.
 
@@ -497,6 +497,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 ### D32. Market page, comps and feed (2026-12-26)
 
 - **A sale is public when it was made online and is completed.** A refund, a removal or a suspended seller takes it away at once. Booth sales never count, because a seller can type in any number of them (D25).
+- A sale leaves the lists at midnight in UTC, after today and the 364 days before, and not at the second of its payment.
 - Everything public about sales reads the view `public_sales`. It has no buyer of an anonymous sale, so no query can show one.
 - A card or box that a seller typed in stays public as long as one of its sales is, also when an admin has taken the item down and put it back.
 - Shown are the card, the grade, what the buyer paid with shipping, and the day. Never the seller, the item, the photo, the certificate or the time. The buyer only when they want it, and they can change it at any time.
@@ -1039,3 +1040,21 @@ From the founder's list of eight features (Slab capture). Other stores want a ph
 - A number counts as wrong only when the app itself would call it another number. Any other number that was read stands in a column of its own, because it can belong to the slab next to it, a sticker or a longer code.
 - Whether a sure outline is right only a person can say, so they tick it on a page with all pictures.
 - The limits of the finder do not change here. They change later, from these numbers, in an update of their own.
+
+### D62. No answer of a grader is saved without a written permission (2026-12-29)
+
+- Nobody on this project has read the agreement of PSA (Q3), so the careful rule is: save nothing until a grader has allowed it in writing.
+- `graderAnswersKept` in `business.ts` lists the graders that have. It is empty. The worker does not start with a grader that is not in it, and the job that checks certificates then looks for no number and makes and counts no call.
+- PSA cannot be put in the list at all, and the table refuses its answers too (`cert_lookups_no_psa`, migration 0019). Once PSA has allowed it in writing, one change does both: it adds PSA to the list and has the migration that takes the rule away. The two belong together, because Postgres writes each row that it refuses into its own log.
+- SGC belongs to the same company as PSA. The empty list alone stops it.
+
+### D63. What a card or a box sold for over time (2026-12-29)
+
+From the founder's list of eight features. Only the data, no page yet.
+
+- `GET /v1/cards/{cardId}/sales-history` and `GET /v1/boxes/{boxId}/sales-history` say what was paid in the last 30 days, 90 days or year. They read only the view of public sales (D32), so sales at a table never count. A card needs a grade, or raw, so two grades never mix. There is no average.
+- No sale has an id or a time. The days are whole days in UTC, today included.
+- Within one day the sales come by price, so the history itself does not tell which was first. The last sale is therefore the highest price of the newest day.
+- At most 500 points (`comps.historyPoints`). The number of sales, the highest, the lowest and the last price are about all of them. `leftOut` says how many are missing: the older ones, and of the oldest day the lowest prices.
+- **Known limit:** the list of sold prices of a card (`/comps`) and the last price of the market page still go by time. So the order within a day can be read there, and for the same day the market page can name another last price than the history. A page shows only one of the two.
+- API 1.9.0, no migration.

@@ -13,11 +13,11 @@ afterAll(() => api.close());
 
 const PSA_10 = { grader: 'PSA', grade: '10' } as const;
 
-async function addBox(): Promise<string> {
+async function addBox(upc: string | null = '00887521124350'): Promise<string> {
   const [box] = await api.db
     .insert(sealedProducts)
     .values({
-      upc: '00887521124350',
+      upc,
       sport: 'baseball',
       brand: 'Topps',
       year: '2024',
@@ -72,6 +72,8 @@ const urlsOf = ({ cardId, sealedProductId }: Awaited<ReturnType<typeof createMar
   `/v1/boxes/${sealedProductId}/market`,
   `/v1/cards/${cardId}/comps`,
   `/v1/cards/${cardId}/comps?grader=PSA&grade=10&limit=3`,
+  `/v1/cards/${cardId}/sales-history?range=30d&grader=PSA&grade=10`,
+  `/v1/boxes/${sealedProductId}/sales-history?range=1y`,
   '/v1/feed',
   '/v1/feed?limit=4',
   `/v1/listings?cardId=${cardId}`,
@@ -169,16 +171,13 @@ it('tells nothing of a sale but the card, the grade, what was paid and the day',
     createdBy: staff.id,
   });
   const slab = { ...PSA_10, certNumber: '98765432', serial: '12/777' };
-  const itemId = await api.addItem(sellerId, {
-    cardId,
-    ...slab,
-    visibility: 'live',
-    priceCents: 7_654_321,
-    costCents: 6_543_210,
-  });
+  const copy = { visibility: 'live', priceCents: 7_654_321, costCents: 6_543_210 } as const;
+  const itemId = await api.addItem(sellerId, { cardId, ...slab, ...copy });
+  const sealedProductId = await addBox(null);
+  const boxItemId = await api.addItem(sellerId, { cardId: null, sealedProductId, ...copy });
   const dayAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
   const [paidOn, completedOn] = [dayAgo(5), dayAgo(3)];
-  const { saleId, offerId } = await api.addOnlineSale(itemId, {
+  const values = {
     state: 'completed',
     paymentState: 'paid_out',
     buyerId: buyer.id,
@@ -190,18 +189,33 @@ it('tells nothing of a sale but the card, the grade, what was paid and the day',
     shippingCents: 1_234_321,
     processingCents: 157_567,
     appFeeCents: 217_284,
-  });
-  const urls = [`/v1/cards/${cardId}/market`, `/v1/cards/${cardId}/comps`, '/v1/feed?limit=1'];
-  const answers = (await read(undefined, urls.slice(0, 2))).join();
+  } as const;
+  const { saleId, offerId } = await api.addOnlineSale(itemId, values);
+  const ofBox = await api.addOnlineSale(boxItemId, values);
+  const urls = [
+    `/v1/cards/${cardId}/market`,
+    `/v1/cards/${cardId}/comps`,
+    `/v1/cards/${cardId}/sales-history?range=30d&grader=PSA&grade=10`,
+    `/v1/boxes/${sealedProductId}/market`,
+    `/v1/boxes/${sealedProductId}/sales-history?range=30d`,
+  ];
+  const pages = await read(undefined, urls);
+  const answers = pages.join();
   const feed = await api.call(undefined, 'GET', '/v1/feed');
   const all = answers + feed.body;
-  expect(all.split('6666430')).toHaveLength(4); // what was paid with shipping, in each of the three
+  // What was paid with shipping: as the only sale it is also the highest, the lowest and the last one.
+  expect([...pages, feed.body].map((page) => page.split('6666430').length - 1)).toEqual([
+    1, 1, 4, 1, 4, 2,
+  ]);
   const secrets = [
     ...people.flatMap(({ id, handle, email }) => [id, handle, email]),
     sellerId,
     itemId,
+    boxItemId,
     saleId,
     offerId,
+    ofBox.saleId,
+    ofBox.offerId,
     'idden',
     'CMP987654',
     slab.certNumber,
@@ -220,7 +234,7 @@ it('tells nothing of a sale but the card, the grade, what was paid and the day',
 
   // Under a name only the feed says who it was, and nobody else.
   await api.db.update(sales).set({ isAnonymous: false }).where(eq(sales.id, saleId));
-  expect((await read(undefined, urls.slice(0, 2))).join()).toBe(answers);
+  expect((await read(undefined, urls)).join()).toBe(answers);
   const named = (await api.call(undefined, 'GET', '/v1/feed')).body;
   const bought = `"buyer":{"handle":"${buyer.handle}","displayName":"Hidden Buyer"}`;
   expect(named).toContain(bought);
@@ -236,10 +250,11 @@ it('gives the id of a sale only as the mark of a page, where it stands next to n
     await api.addPerson({}, { displayName: 'Hidden Buyer' }),
     await api.addPerson({}, { displayName: 'Open Buyer' }),
   ];
-  const [sellerId, cardId, showId] = [
+  const [sellerId, cardId, showId, boxId] = [
     await api.addSeller(owner),
     await api.addCard(),
     await api.addShow(),
+    await addBox(null),
   ];
   const boothId = await api.addBooth(showId, sellerId);
   const addItem = () => api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 900 });
@@ -248,6 +263,11 @@ it('gives the id of a sale only as the mark of a page, where it stands next to n
   const before = new Date(Date.now() - DAY);
   const older = { buyerId: named.id, isAnonymous: false, soldAt: before, completedAt: before };
   await api.addPublicSale(await addItem(), older);
+  const box = { cardId: null, sealedProductId: boxId, visibility: 'live' } as const;
+  const ofBox = await api.addPublicSale(await api.addItem(sellerId, box), {
+    buyerId: buyer.id,
+    completedAt: new Date(Date.now() - 2 * DAY), // the last one in the feed
+  });
   // Everyone reads the rating of the buyer once both have rated.
   for (const who of [buyer, owner]) {
     const rated = await api.call(who, 'POST', `/v1/sales/${saleId}/rating`, { stars: 5 });
@@ -267,13 +287,16 @@ it('gives the id of a sale only as the mark of a page, where it stands next to n
     `/cards/${cardId}`,
     `/cards/${cardId}/market`,
     `/cards/${cardId}/comps?limit=1`,
+    `/cards/${cardId}/sales-history?range=30d&raw=true`,
+    `/boxes/${boxId}/market`,
+    `/boxes/${boxId}/sales-history?range=30d`,
     '/feed?limit=1',
   ]) {
     const response = await api.call(undefined, 'GET', `/v1${url}`);
     expect([url, response.statusCode]).toEqual([url, 200]);
     const { next, ...page } = response.json<{ next?: string | null }>();
     const text = JSON.stringify(page);
-    for (const secret of [saleId, buyer.id, buyer.handle, 'Hidden Buyer']) {
+    for (const secret of [saleId, ofBox.saleId, buyer.id, buyer.handle, 'Hidden Buyer']) {
       expect(text).not.toContain(secret);
     }
     if (next === saleId) marked.push({ url, hasPerson: text.includes('"handle"') });

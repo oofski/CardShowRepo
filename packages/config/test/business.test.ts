@@ -22,6 +22,7 @@ describe('business config', () => {
       'a typical price that never comes',
       withChange((c) => (c.comps.typicalFromSellers = c.comps.newestSellers + 1)),
     ],
+    ['a list of sales without one', withChange((c) => (c.comps.historyPoints = 0))],
     ['a limit of nothing', withChange((c) => (c.limits.routes.offers = [{ max: 0, seconds: 60 }]))],
     ['a kind of request without a limit', withChange((c) => (c.limits.routes.messages = []))],
     [
@@ -30,6 +31,7 @@ describe('business config', () => {
     ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['more pages than a sitemap can have', withChange((c) => (c.website.sitemapCards = 41_001))],
+    ['answers of PSA, which the table refuses', { ...businessConfig, graderAnswersKept: ['PSA'] }],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {
     expect(businessConfigSchema.safeParse(value).success).toBe(false);
@@ -38,6 +40,10 @@ describe('business config', () => {
   it('has what the founder decided about age and the trusted level (D8, D9)', () => {
     expect(businessConfig.minimumAge).toBe(18);
     expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
+  });
+
+  it('may save the answers of no grader yet (Q3)', () => {
+    expect(businessConfig.graderAnswersKept).toEqual([]);
   });
 
   it('has the limits that the founder agrees to (D35, Q82)', () => {

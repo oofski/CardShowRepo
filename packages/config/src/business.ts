@@ -148,7 +148,7 @@ export const businessConfigSchema = z.strictObject({
   }),
   comps: z
     .strictObject({
-      /** How far back sales count. */
+      /** How far back sales count: today and the days before, in UTC. */
       days: z.int().positive(),
       /** The typical price is made of the newest sale of so many sellers at most. */
       newestSellers: z.int().positive(),
@@ -156,6 +156,8 @@ export const businessConfigSchema = z.strictObject({
       typicalFromSellers: z.int().positive(),
       /** Other sites that we link to. We take nothing from them (Q14). */
       sites: z.array(z.enum(['ebay', 'fanatics_collect'])),
+      /** The history of sales has so many at most, the newest. Its numbers are always about all of them. */
+      historyPoints: z.int().positive(),
     })
     .refine((comps) => comps.typicalFromSellers <= comps.newestSellers, {
       message: 'There would never be a typical price',
@@ -238,6 +240,12 @@ export const businessConfigSchema = z.strictObject({
     maxLength: z.int().positive(),
     reportNoteLength: z.int().positive(),
   }),
+  /**
+   * The graders whose answers we may save. One is added only after it has allowed that in writing (Q3). PSA is not
+   * even possible here, because the table refuses its answers. It is added here only together with the migration
+   * that takes cert_lookups_no_psa away: Postgres writes each row that it refuses into its own log.
+   */
+  graderAnswersKept: z.array(z.enum(['BGS', 'SGC', 'CGC', 'TAG'])),
   /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
   certLookupsPerDay: z.int().nonnegative(),
   photos: z.strictObject({
@@ -407,6 +415,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     newestSellers: 20,
     typicalFromSellers: 5,
     sites: ['ebay', 'fanatics_collect'],
+    historyPoints: 500,
   },
   wants: { perPerson: 500 },
   follows: { perPerson: 500 },
@@ -445,6 +454,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   shipping: { signatureFromCents: null },
   disputes: { photosPerSide: 10, noteLength: 1_000 },
   ratings: { commentLength: 500 },
+  graderAnswersKept: [],
   certLookupsPerDay: 25,
   photos: {
     uploadBytes: 1_800_000,

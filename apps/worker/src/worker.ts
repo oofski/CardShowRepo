@@ -19,7 +19,7 @@ import type { GraderProvider, Notifier, PaymentProvider, PhotoStorage } from '@a
 import type { Pool } from 'pg';
 
 import { registerBidJobs } from './bids.ts';
-import { checkCerts } from './certs.ts';
+import { checkCerts, findRefusal } from './certs.ts';
 import { registerEvidenceJobs } from './evidence.ts';
 import { registerFollowJobs } from './follows.ts';
 import { registerNewsJobs } from './news.ts';
@@ -67,6 +67,12 @@ const TRY_AGAIN_MS = 90_000;
 /** Connects to the queues and registers every job. */
 export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueWorker, 'stop'>> {
   const { logger, graders, storage } = deps;
+  const { graderAnswersKept, certLookupsPerDay } = businessConfig;
+  const refusal = findRefusal(graders, graderAnswersKept);
+  if (refusal !== undefined) {
+    logger.error(refusal.message); // as below, the message of the error is not in the log when deployed
+    throw refusal;
+  }
   const poolMax = Math.min(deps.database.poolMax, MOST_CONNECTIONS);
   const pool = createPool(
     { ...deps.database, poolMax },
@@ -100,7 +106,7 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.schedule('system.heartbeat', '* * * * *');
 
   await worker.handle('certs.check', (_payload, signal) =>
-    checkCerts(pool, graders, businessConfig.certLookupsPerDay, signal),
+    checkCerts(pool, graders, graderAnswersKept, certLookupsPerDay, signal),
   );
   await worker.schedule('certs.check', '*/15 * * * *');
 

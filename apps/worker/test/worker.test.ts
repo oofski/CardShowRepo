@@ -9,7 +9,7 @@ import {
 } from '@app/db/testing';
 import { startQueueWorker } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createSupabaseStorage, type GraderProvider } from '@app/providers';
 import { createFakePayments } from '@app/providers/testing';
 import { Client } from 'pg';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
@@ -35,6 +35,7 @@ async function jobById(id: string) {
 const start = (
   { config }: Pick<TestDatabase, 'config'>,
   writeLog: (line: string) => void = ignore,
+  graders: GraderProvider[] = [],
   tryAgainMs?: number,
 ) =>
   startWorker({
@@ -45,7 +46,7 @@ const start = (
       { write: writeLog },
     ),
     reportError: ignore,
-    graders: [],
+    graders,
     notifiers: [],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
@@ -64,6 +65,17 @@ it('does not start on a database that is older than its code, says so, and lets 
   await old.drop();
 });
 
+it('does not start with a grader whose answers may not be saved, and says so', async () => {
+  const lookUp = vi.fn<GraderProvider['lookUp']>();
+  const log: string[] = [];
+  await expect(
+    start(database, (line) => log.push(line), [{ grader: 'PSA', lookUp }]),
+  ).rejects.toMatchObject({ name: 'GraderNotAllowed' });
+  expect(log).toEqual([expect.stringMatching(/No written permission .* PSA/)]);
+  expect(await database.query('select name from pgboss.schedule')).toEqual([]);
+  expect(lookUp).not.toHaveBeenCalled();
+});
+
 it('waits while its password is not there yet, and starts by itself after that', async () => {
   const user = `late_${randomUUID().slice(0, 8)}`;
   const url = new URL(database.owner.url);
@@ -72,6 +84,7 @@ it('waits while its password is not there yet, and starts by itself after that',
   const starting = start(
     { config: { ...database.config, url: url.href } },
     (line) => log.push(line),
+    [],
     100,
   );
   await expect.poll(() => log.length).toBeGreaterThan(1);

@@ -21,9 +21,10 @@ const RECORD = {
   cardNumber: '280',
   player: 'LUKA DONCIC',
   variety: 'SILVER',
-  grade: 'GEM MT 10',
+  grade: 'GEM MINT 9.5',
 };
-const slab = (certNumber: string, grade = '10') => ({ grader: 'PSA', certNumber, grade }) as const;
+/** Not of PSA: the table refuses its answers. */
+const slab = (certNumber: string, grade = '9.5') => ({ grader: 'BGS', certNumber, grade }) as const;
 
 describe('scanning a slab', () => {
   it('reads the code without saving anything', async () => {
@@ -42,20 +43,20 @@ describe('scanning a slab', () => {
   it('shows what the grader said, and which own items have the number', async () => {
     await api.db
       .insert(certLookups)
-      .values({ ...slab('55555555'), status: 'found', record: RECORD });
-    const own = await api.addItem(sellerId, slab('55555555'));
+      .values({ ...slab('0055555555'), status: 'found', record: RECORD });
+    const own = await api.addItem(sellerId, slab('0055555555'));
     const stranger = await api.addPerson();
-    await api.addItem(await api.addSeller(stranger), slab('55555555'));
-    const response = await scan({ code: '055555555', grader: 'PSA' });
+    await api.addItem(await api.addSeller(stranger), slab('0055555555'));
+    const response = await scan({ code: '055555555', grader: 'BGS' });
     expect(response.json()).toMatchObject({ check: 'found', record: RECORD, itemIds: [own] });
   });
 
   it('does not tell that a stranger has the slab', async () => {
-    const [cert, stranger] = [slab('66666666'), await api.addPerson()];
+    const [cert, stranger] = [slab('0066666666'), await api.addPerson()];
     await api.db.insert(certLookups).values({ ...cert, status: 'found', record: RECORD });
     const id = await api.addItem(await api.addSeller(stranger), cert);
     const answer = async () =>
-      (await scan({ code: '66666666', grader: 'PSA' })).json<Record<string, unknown>>();
+      (await scan({ code: '66666666', grader: 'BGS' })).json<Record<string, unknown>>();
     expect(await answer()).toMatchObject({ check: 'not_checked', record: null });
     await api.db.update(items).set({ visibility: 'teaser' }).where(eq(items.id, id));
     expect(await answer()).toMatchObject({ check: 'found', record: RECORD });
@@ -75,11 +76,11 @@ describe('scanning a slab', () => {
 
 it('flags what does not agree with the grader', async () => {
   const lookups = [
-    { ...slab('70000001'), status: 'found', record: { ...RECORD, grade: 'NM-MT 8' } },
-    { ...slab('70000002'), status: 'not_found', record: null },
-    { ...slab('70000003'), status: 'inactive', record: null },
-    { ...slab('70000004'), status: 'found', record: RECORD },
-    { ...slab('70000005'), status: 'found', record: { ...RECORD, grade: 'UNAVAILABLE' } },
+    { ...slab('0070000001'), status: 'found', record: { ...RECORD, grade: 'NM-MT 8' } },
+    { ...slab('0070000002'), status: 'not_found', record: null },
+    { ...slab('0070000003'), status: 'inactive', record: null },
+    { ...slab('0070000004'), status: 'found', record: RECORD },
+    { ...slab('0070000005'), status: 'found', record: { ...RECORD, grade: 'UNAVAILABLE' } },
   ] as const;
   await api.db.insert(certLookups).values([...lookups]);
   const seen: unknown[] = [];
