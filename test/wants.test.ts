@@ -208,7 +208,7 @@ describe('news about the want list', () => {
       );
       return list.notifications.map(({ title, opens }) => [title, opens]);
     };
-    const title = expect.stringMatching(/^2011 Topps Update #US\d+ Mike Trout \(base\)$/) as string;
+    const title = expect.stringMatching(/^2011 Topps Update Mike Trout #US\d+$/) as string;
     expect(await open()).toEqual([[title, { what: 'listing', id: itemId }]]);
 
     await change(other, { visibility: 'live' });
@@ -325,7 +325,7 @@ describe('the want list', () => {
     expect(await contents()).toEqual(before);
     const slab = { cardId, copy: 'slab', grader: 'PSA', grade: 'GEM MT 10' };
     const graded = await want(reader, slab, 201);
-    expect(graded).toMatchObject({ grade: '10', title: `${mine.title} PSA 10` });
+    expect(graded).toMatchObject({ grade: '10', title: `${mine.title}, PSA 10` });
     expect((await want(reader, { ...slab, grade: '10' }, 200)).id).toBe(graded.id);
     await want(reader, { ...slab, grade: undefined }, 201);
 

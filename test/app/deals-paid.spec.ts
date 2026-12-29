@@ -263,7 +263,7 @@ test('buys online, from the first card to the last star', async ({ people, world
   ]);
   // As the bank has it, and not only the price of the card.
   await page.goto('/deals?tab=purchases');
-  await expect(page.getByText(/^\$405, /)).toBeVisible(OPENS);
+  await expect(page.getByText('Purchase · $405')).toBeVisible(OPENS);
 });
 
 test('a card that is refused, once, twice, and then another one', async ({ people, world }) => {

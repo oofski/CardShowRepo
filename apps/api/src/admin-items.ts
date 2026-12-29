@@ -172,8 +172,8 @@ async function readSeen(db: Reader, item: Item): Promise<Seen> {
   if (down === undefined) return NOTHING;
   const wasShown = down.wasInCollection && down.visibility === 'private';
   if (down.visibility === 'private' && !wasShown) return NOTHING;
-  const { title, card, sealedProduct, serial, grader, certNumber, grade } = down;
-  const isAsThen = (text: string) => title?.startsWith(text) === true;
+  const { title, description, card, sealedProduct, serial, grader, certNumber, grade } = down;
+  const isAsThen = (text: string) => description?.startsWith(text) === true;
   const seen = {
     title,
     // Its seller can have corrected the text since, when nobody else has this card.
@@ -210,6 +210,8 @@ async function findTakenDown(db: Reader, itemId: string) {
       visibility: sql<string>`${before} ->> 'visibility'`,
       wasInCollection: sql<boolean>`${before} ->> 'inCollection' is not distinct from 'true'`,
       title: notices.about,
+      // Before names got another order for people (D45), the title had these words.
+      description: sql<string | null>`coalesce(${after} ->> 'description', ${notices.about})`,
       card: cards,
       sealedProduct: sealedProducts,
       serial: sql<string | null>`${after} ->> 'serial'`,

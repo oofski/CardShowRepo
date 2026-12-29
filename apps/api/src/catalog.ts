@@ -439,11 +439,49 @@ export function compareBoxes(
 export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
   `${year} ${brand} ${name} (${boxType})`;
 
+/**
+ * Which card it is, for a comparison, for the file of an import and for the history. A base card says so: without a
+ * number its name would only be how that of its parallels begins. The words stay as they are, because they are
+ * compared with what is stored since the first offers. For somebody who only reads it there is nameCard().
+ */
 export function describeCard(card: Omit<CardIdentity, 'sport'>): string {
   const { year, brand, setName, insertName, cardNumber, player, variation, parallel } = card;
   const kind = [insertName, variation, parallel].filter((name) => name !== '').join(', ');
   const number = cardNumber === '' ? '' : ` #${cardNumber}`;
   return `${year} ${brand} ${setName}${number} ${player} (${kind || 'base'})`;
+}
+
+/** What a name can have besides the card itself. */
+interface Copy {
+  serial?: string | null;
+  grader?: string | null;
+  grade?: string | null;
+}
+
+/**
+ * The name of a card as collectors say it, for whoever buys or sells it: 2024 Topps Chrome Shohei Ohtani Gold RC #1
+ * 22/50, PSA 10. Never compare it: a base card does not say that it is one, and a list can add later that a card is a
+ * rookie. That is what describeCard() is for.
+ */
+export function nameCard(
+  card: Omit<CardIdentity, 'sport'> & { isRookie?: boolean | null },
+  { serial, grader, grade }: Copy = {},
+): string {
+  const { year, brand, setName, insertName, cardNumber, player, variation, parallel } = card;
+  const words = [
+    year,
+    brand,
+    setName === brand ? '' : setName, // as in the lists of the app: 2024 Topps
+    player,
+    insertName,
+    variation,
+    parallel,
+    card.isRookie ? 'RC' : '',
+    cardNumber && `#${cardNumber}`,
+    serial,
+  ];
+  const slab = [grader, grade].filter(Boolean).join(' ');
+  return [words.filter(Boolean).join(' '), slab].filter(Boolean).join(', ');
 }
 
 export const boxProblems = (known: SealedProductRow): Problem[] => [

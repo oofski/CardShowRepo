@@ -3,12 +3,15 @@ import type { ReactNode } from 'react';
 
 import { now } from '../../api/clock.ts';
 import type { Offer, PublicSeller, Sale, Thread } from '../../api/schema.ts';
-import { CardRow } from '../../parts/CardRow.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
+import { useNoPayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { money } from '../../text/money.ts';
 import { offerState, saleState, type State } from '../../text/states.ts';
 import { dayText, timeText } from '../../text/times.ts';
+import { amountOfOffer, amountOfSale, isBought } from './amounts.ts';
+import { type DealSteps, stepsOfOffer, stepsOfSale } from './deal-steps.ts';
+import { StepBar } from './StepBar.tsx';
 import { type Deal, endOf } from './turns.ts';
 
 /** Two people can have the same name, so the handle is always there. */
@@ -19,43 +22,77 @@ const Person = ({ person: { displayName, handle } }: { person: PublicSeller }) =
 );
 const whole = ({ text, next }: State) => (next ? `${text} ${next}` : text);
 
+interface DealRowProps {
+  /** Offer · $385. Whoever looks through the list looks for that first. */
+  amount: string;
+  title: string | null;
+  photo: string | null;
+  href: string;
+  /** null = a buyer who paid at the table and whom the app does not know. */
+  person: PublicSeller | null;
+  /** How it is now, and after that until when, or on what day it was. */
+  children: ReactNode;
+  way: DealSteps | undefined;
+}
+/** Not a CardRow, because the amount comes before the name of the card. */
+const DealRow = ({ amount, title, photo, href, person, children, way }: DealRowProps) => (
+  <li className="row">
+    <Link className="row-main deal-row" href={href}>
+      <Picture className="row-photo" src={photo} />
+      <span className="row-text">
+        <b className="deal-amount">{amount}</b>
+        <b>{title ?? 'A slab without a name'}</b>
+        {person !== null && <Person person={person} />}
+        <span>{children}</span>
+      </span>
+      {way && <StepBar {...way} />}
+    </Link>
+  </li>
+);
+
 export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) {
-  const { id, title, photo, other, channel, sale } = offer;
+  const { id, title, photo, other, sale } = offer;
+  const hasNoPayments = useNoPayments();
   const state = offerState(offer, now());
-  const isBought = channel === 'online' && sale !== null;
   const end = endOf({ offer });
   return (
-    <CardRow
-      item={title}
+    <DealRow
+      amount={amountOfOffer(offer)}
+      title={title}
       photo={photo}
-      href={isBought ? `/deals/sales/${sale.id}` : `/deals/offers/${id}`}
+      href={isBought(offer) ? `/deals/sales/${sale?.id}` : `/deals/offers/${id}`}
+      person={other}
+      way={stepsOfOffer(offer, hasNoPayments)}
     >
-      <Person person={other} />
-      <span>{isBought ? whole(state) : state.text}</span>
-      {!isBought && end !== null && (
-        <span className="muted">
-          <TimeLeft until={end} onEnd={onEnd} />
-        </span>
+      {isBought(offer) ? whole(state) : state.text}
+      {!isBought(offer) && end !== null && (
+        <>
+          {' '}
+          <span className="muted">
+            <TimeLeft until={end} onEnd={onEnd} />
+          </span>
+        </>
       )}
-    </CardRow>
+    </DealRow>
   );
 }
 
 export function SaleRow({ sale }: { sale: Sale }) {
-  const { id, you, item, other, priceCents, chargedCents, soldAt } = sale;
+  // The amount stands above, so the sentence does not say it once more.
+  const state = saleState({ ...sale, priceCents: undefined }, now());
   return (
-    <CardRow
-      item={item.title ?? 'A slab without a name'}
-      photo={item.photo}
-      href={`/deals/sales/${id}`}
+    <DealRow
+      amount={amountOfSale(sale)}
+      title={sale.item.title}
+      photo={sale.item.photo}
+      href={`/deals/sales/${sale.id}`}
+      person={sale.other}
+      way={stepsOfSale(sale)}
     >
-      {other !== null && <Person person={other} />}
-      <span className="muted">
-        {/* A buyer compares it with their bank, so with the shipping that they paid. */}
-        {money(you === 'buyer' ? chargedCents : priceCents)}, {dayText(soldAt, now())}
-      </span>
-      <span>{whole(saleState(sale, now()))}</span>
-    </CardRow>
+      {whole(state)}{' '}
+      {/* As long as something has to happen the sentence says until when, and the day is on the page of the sale. */}
+      {sale.dueAt === null && <span className="muted">{dayText(sale.soldAt, now())}</span>}
+    </DealRow>
   );
 }
 

@@ -10,16 +10,18 @@ import {
 } from '@app/db';
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
 
-import { describeBox, describeCard } from './catalog.ts';
+import { describeBox, describeCard, isSameText, nameCard } from './catalog.ts';
 
 type Reader = Pick<Database, 'select'>;
 
 interface Description {
   /**
    * What an item is, in words, for an offer or a conversation about it. Those outlive the listing, so they
-   * keep it. Without the number of the certificate, as in every list (D21).
+   * keep it. Without the number of the certificate, as in every list (D21). Only for people, never compare it.
    */
   title: string;
+  /** The same for a comparison. It was the title until the names of cards got another order (D45). */
+  description: string;
   sport: string;
 }
 
@@ -36,19 +38,25 @@ export async function describeItems(
     .where(inArray(items.id, [...itemIds]));
   const found = new Map<string, Description>();
   for (const { item, card, box } of rows) {
-    if (box !== null) found.set(item.id, { title: describeBox(box), sport: box.sport });
+    if (box !== null) {
+      const title = describeBox(box);
+      found.set(item.id, { title, description: title, sport: box.sport });
+    }
     if (card === null) continue;
     const parts = [describeCard(card), item.serial, item.grader, item.grade];
-    const title = parts.filter((part) => part !== null).join(' ');
-    found.set(item.id, { title, sport: card.sport });
+    const description = parts.filter((part) => part !== null).join(' ');
+    found.set(item.id, { title: nameCard(card, item), description, sport: card.sport });
   }
   return found;
 }
 
-export async function loadTitle(db: Reader, itemId: string): Promise<string | undefined> {
+export async function describeItem(db: Reader, itemId: string): Promise<Description | undefined> {
   const [found] = (await describeItems(db, [itemId])).values(); // not by the id, which can be in capitals
-  return found?.title;
+  return found;
 }
+
+export const loadTitle = async (db: Reader, itemId: string): Promise<string | undefined> =>
+  (await describeItem(db, itemId))?.title;
 
 /**
  * Closes the open offers for items that a change has made something else. A buyer must not get another card
@@ -64,7 +72,7 @@ export async function closeMistakenOffers(
 ): Promise<void> {
   const now = await describeItems(tx, [...before.keys()]);
   const isSame = (a: Description, b: Description | undefined) =>
-    a.sport === b?.sport && a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }) === 0;
+    a.sport === b?.sport && isSameText(a.description, b.description);
   const others = [...before].filter(([itemId, was]) => !isSame(was, now.get(itemId)));
   const itemIds = others.map(([itemId]) => itemId);
   await closeOffers(tx, actorId, inArray(offers.itemId, itemIds), 'item_changed');
