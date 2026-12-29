@@ -1,3 +1,5 @@
+import { setTimeout } from 'node:timers/promises';
+
 import { businessConfig, type DatabaseConfig } from '@app/config';
 import {
   createJobSender,
@@ -5,6 +7,7 @@ import {
   createSchemaCheck,
   type JobSender,
   type QueueWorker,
+  refusalOf,
   settleBids,
   settleDue,
   startQueueWorker,
@@ -38,6 +41,8 @@ export interface WorkerDependencies {
   payments: PaymentProvider;
   /** What reaches people while the app is closed. Without any the news stays in the app. */
   notifiers: readonly Notifier[];
+  /** Only for tests. */
+  tryAgainMs?: number;
 }
 
 /** For the jobs about bids, wants, follows, news and reports. */
@@ -55,6 +60,9 @@ export interface MoneyJobDependencies extends PaymentDependencies {
 /** Jobs mostly wait for something else. The API needs the connections more, and a small database has few. */
 const MOST_CONNECTIONS = 5;
 
+/** After five wrong passwords in five minutes the pooler of Supabase lets nobody in, so this stays below that. */
+const TRY_AGAIN_MS = 90_000;
+
 /** Connects to the queues and registers every job. */
 export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueWorker, 'stop'>> {
   const { logger, graders, storage } = deps;
@@ -66,7 +74,7 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
       onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
     },
   );
-  if (!(await createSchemaCheck(pool)())) {
+  if (!(await onceLetIn(createSchemaCheck(pool), deps))) {
     await pool.end();
     const problem = 'The database is older than this version. Run the migration first';
     logger.error(problem); // the message of an error is not in the log when deployed
@@ -132,6 +140,27 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
       await pool.end();
     },
   };
+}
+
+/**
+ * Waits while the database refuses our password. A new project has none for us until somebody presses the button
+ * (docs/RENDER.md). When we ended instead, the host would start us again and again, and lock out the button too.
+ */
+async function onceLetIn(
+  ask: () => Promise<boolean>,
+  { logger, reportError, tryAgainMs = TRY_AGAIN_MS }: WorkerDependencies,
+): Promise<boolean> {
+  for (let isFirst = true; ; isFirst = false) {
+    try {
+      return await ask();
+    } catch (error) {
+      const refusal = refusalOf(error);
+      if (refusal !== 'password' && refusal !== 'locked') throw error;
+      logger.error({ err: error }, 'the database does not let the worker in, it tries again');
+      if (isFirst) reportError(error, {});
+    }
+    await setTimeout(tryAgainMs);
+  }
 }
 
 /**

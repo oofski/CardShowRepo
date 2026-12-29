@@ -1,5 +1,5 @@
 // Tries our images with the settings of render.yaml, in the order in which a person does it (docs/RENDER.md). The last part
-// of `npm run image:check`. Here are the servers of compose.yaml in place of Supabase, and no proxy.
+// of `npm run image:check`. Here are the servers of compose.yaml and a small pooler in place of Supabase, and no proxy.
 import { deepStrictEqual, match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
@@ -16,11 +16,13 @@ import {
   startServers,
   waitFor,
 } from './containers.ts';
+import { startPooler } from './pooler.ts';
 import { readServices } from './render.ts';
 
 const APP_IMAGE = process.env['APP_IMAGE'] ?? 'card-show';
 const WEB_IMAGE = process.env['WEB_IMAGE'] ?? 'card-show-web';
 const [API_PORT, WEB_PORT] = [`${FIRST_PORT + 38}`, `${FIRST_PORT + 39}`];
+const POOLER_PORT = FIRST_PORT + 37;
 const api = `http://127.0.0.1:${API_PORT}`;
 const web = `http://127.0.0.1:${WEB_PORT}`;
 const nameOf = (service: string) => `${PREFIX}-render-${service}`;
@@ -28,13 +30,15 @@ const all = ['dealt-cards', 'dealt-cards-api', 'dealt-cards-worker'].map(nameOf)
 const statusOf = async (url: string) => (await fetch(url)).status;
 
 const servers = await startServers('render', 30);
+const pooler = await startPooler(POOLER_PORT, Number(new URL(servers.owner).port), 15_000);
+const ownerUrl = servers.owner.replace(/:\d+\//, `:${POOLER_PORT}/`);
 /** The password of the app is new, and only the owner can sign in. */
 const password = randomBytes(16).toString('hex');
-const appUrl = servers.owner.replace('postgres:postgres@', `app_service:${password}@`);
+const appUrl = ownerUrl.replace('postgres:postgres@', `app_service:${password}@`);
 const services = readServices(
   {
     DATABASE_URL: appUrl,
-    MIGRATE_DATABASE_URL: servers.owner,
+    MIGRATE_DATABASE_URL: ownerUrl,
     AUTH_URL: servers.settings.AUTH_URL,
     AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
     STORAGE_URL: servers.settings.STORAGE_URL,
@@ -66,55 +70,71 @@ const start = (name: string) =>
   run('docker', ['run', '--detach', `--name=${nameOf(name)}`, ...optionsOf(name, {})]);
 const setUp = (change: Settings = {}) =>
   run('docker', ['run', '--rm', ...optionsOf('dealt-cards-set-up', change)]);
+/** The button with something wrong. In the end it says what, in words, and gives nothing away. */
+const refuses = (change: Settings, words: RegExp) =>
+  rejects(setUp(change), ({ code, stdout, stderr }: Record<string, unknown>) => {
+    strictEqual(code, 1);
+    match(String(stdout), words);
+    match(String(stdout), /\nCorrect MIGRATE_DATABASE_URL and .* click by click\.\n$/);
+    ok(!/hunter2|sb_secret_wrong/.test(`${String(stdout)}${String(stderr)}`));
+    return true;
+  });
 const logsOf = (name: string) => run('docker', ['logs', nameOf(name)]);
 const remove = () => run('docker', ['rm', '--force', '--volumes', ...all]);
 
 await remove(); // of a run that was stopped
 try {
   say('Everything starts at once, and nothing is set up');
-  await Promise.all([start('dealt-cards-api'), start('dealt-cards')]);
+  await Promise.all(['dealt-cards-api', 'dealt-cards-worker', 'dealt-cards'].map(start));
   await waitFor('/health of the API', async () => (await statusOf(`${api}/health`)) === 200);
   await waitFor('/health of the website', async () => (await statusOf(`${web}/health`)) === 200);
   strictEqual(await statusOf(`${api}/ready`), 503);
   strictEqual(await statusOf(web), 200);
 
   say('A person has typed something wrong');
-  const wrong: [Settings, RegExp][] = [
-    [{ TEST_ACCOUNTS: '202 555 0101' }, /STOPPED\. TEST_ACCOUNTS: phone numbers such as/],
-    [{ MIGRATE_DATABASE_URL: '' }, /STOPPED\. MIGRATE_DATABASE_URL: required/],
-    [{ DATABASE_URL: servers.owner }, /STOPPED\. DATABASE_URL: the user has to be app_service/],
-    [
-      { MIGRATE_DATABASE_URL: servers.owner.replace(':postgres@', ':hunter2@') },
-      /STOPPED\. MIGRATE_DATABASE_URL: the password is not that of the database/,
-    ],
-    [
-      {
-        MIGRATE_DATABASE_URL: servers.owner.replace('127.0.0.1', 'nobody.invalid'),
-        DATABASE_URL: appUrl.replace('127.0.0.1', 'nobody.invalid'),
-      },
-      /STOPPED\. MIGRATE_DATABASE_URL: there is no database at this address/,
-    ],
-  ];
-  for (const [change, words] of wrong) {
-    await rejects(setUp(change), ({ code, stdout, stderr }: Record<string, unknown>) => {
-      strictEqual(code, 1);
-      match(String(stdout), words);
-      ok(!`${String(stdout)}${String(stderr)}`.includes('hunter2'));
-      return true;
-    });
-  }
+  await refuses({ TEST_ACCOUNTS: '202 555 0101' }, /STOPPED\. TEST_ACCOUNTS: numbers of 11 digits/);
+  await refuses({ SUPABASE_SECRET_KEY: 'hunter2', APP_ENV: 'staging' }, /- SUPABASE_SECRET_KEY: /);
+  await refuses({ MIGRATE_DATABASE_URL: '' }, /STOPPED\. MIGRATE_DATABASE_URL: required/);
+  await refuses(
+    { DATABASE_URL: ownerUrl },
+    /STOPPED\. DATABASE_URL: the user has to be app_service/,
+  );
+  await refuses(
+    { MIGRATE_DATABASE_URL: ownerUrl.replace(':postgres@', ':hunter2@') },
+    /STOPPED\. MIGRATE_DATABASE_URL: the password is not that of the database/,
+  );
+  const elsewhere = (url: string) => url.replace('127.0.0.1', 'nobody.invalid');
+  await refuses(
+    { MIGRATE_DATABASE_URL: elsewhere(ownerUrl), DATABASE_URL: elsewhere(appUrl) },
+    /STOPPED\. MIGRATE_DATABASE_URL: there is no database at this address/,
+  );
 
-  say('The button, twice');
+  say('The button, twice, and the first time the pooler lets nobody in');
+  while (pooler.locks() === 0) await statusOf(`${api}/ready`); // somebody opens the app too early
   const first = await setUp();
-  match(first, /It has a new one\.[^]*Test accounts: 2, and 2 of them are new\.\nREADY\. /);
-  match(await setUp(), /It has it\.[^]*Test accounts: 2, and 0 of them are new\.\nREADY\. /);
+  match(
+    first,
+    /lets nobody in yet\.[^]*It has a new one\.[^]*There are 2, and 2 of them are new\.\nREADY\. /,
+  );
+  match(await setUp(), /It has it\.[^]*There are 2, and 0 of them are new\.\nREADY\. /);
   ok(!first.includes(password));
+
+  say('A person has changed something, and it is wrong');
+  await refuses(
+    { SUPABASE_SECRET_KEY: 'sb_secret_wrong' },
+    /STOPPED\. STORAGE_URL or SUPABASE_SECRET_KEY: /,
+  );
+  await refuses(
+    { STORAGE_URL: 'http://127.0.0.1:1' },
+    /STOPPED\. STORAGE_URL or SUPABASE_SECRET_KEY: /,
+  );
+  await refuses({ AUTH_URL: `${web}/nothing` }, /STOPPED\. AUTH_URL or AUTH_PUBLISHABLE_KEY: /);
   // The API runs since before, and nobody has started it again.
   await waitFor('/ready', async () => (await statusOf(`${api}/ready`)) === 200);
 
-  say('A photo, with the memory that we pay for');
-  await start('dealt-cards-worker');
-  await waitFor('the worker', async () => (await logsOf('dealt-cards-worker')).includes('ready"'));
+  say('The worker has waited, and a photo with the memory that we pay for');
+  const isReady = async () => (await logsOf('dealt-cards-worker')).includes('worker ready"');
+  await waitFor('the worker', isReady, 100);
   const seller = await addSeller(servers, api, 'render_check');
   const items = await Promise.all([addSlab(seller), addSlab(seller), addSlab(seller)]);
   for (const { itemId } of items) strictEqual((await openPhoto(seller, itemId)).length, 3);
@@ -141,5 +161,6 @@ try {
   throw error;
 } finally {
   await remove();
+  pooler.stop();
   await servers.stop();
 }
