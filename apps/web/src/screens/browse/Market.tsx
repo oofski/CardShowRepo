@@ -1,6 +1,7 @@
 'use client';
 import './browse.css';
 
+import { GRADERS } from '@app/domain';
 import { useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
@@ -22,7 +23,7 @@ import { groupOf } from './HighBid.tsx';
 import { ownBid, PlaceBid, useOwnBids } from './PlaceBid.tsx';
 import { soldDay, SoldPrices } from './SoldPrices.tsx';
 import { FoundCards } from './Tiles.tsx';
-import { WantSheet } from './WantSheet.tsx';
+import { type Looked, WantSheet } from './WantSheet.tsx';
 
 type Data = Answer<'GET /v1/cards/{cardId}/market'>;
 type Group = Data['grades'][number];
@@ -31,6 +32,7 @@ type Group = Data['grades'][number];
 export function Market({ by }: { by: Asked<Data> }) {
   const { data, error } = by;
   const [isWanted, setWanted] = useState(false);
+  const { query } = useAddress();
   const first = useAccountFirst();
   useWish(undefined, ({ what }) => setWanted(what === 'want'));
   if (error?.status === 404 || error?.status === 400) {
@@ -58,10 +60,23 @@ export function Market({ by }: { by: Asked<Data> }) {
         {(market) => <Copies market={market} />}
       </Loaded>
       {data?.card && (
-        <WantSheet card={data.card} isOpen={isWanted} onClose={() => setWanted(false)} />
+        <WantSheet
+          card={data.card}
+          like={lookedAt(query)}
+          isOpen={isWanted}
+          onClose={() => setWanted(false)}
+        />
       )}
     </Frame>
   );
+}
+
+/** The grade that is chosen above the copies. Anybody can write another one into the address. */
+function lookedAt(query: URLSearchParams): Looked | undefined {
+  const { grader, grade, raw } = readFilters(query);
+  if (raw) return 'raw';
+  const known = GRADERS.find((one) => one === grader);
+  return known && { grader: known, grade: grade ?? null };
 }
 
 const nameOf = (slab: Group['slab']) => gradeText(slab) ?? 'Raw';
