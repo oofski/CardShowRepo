@@ -1,6 +1,6 @@
 # Card Show Marketplace
 
-The online market for card shows: one place where sellers and buyers have their inventory, deals, want lists and payments. The name is Dealt Cards, a setting.
+The marketplace for card shows: one place where sellers and buyers have their inventory, deals, want lists and payments. The name is Dealt Cards, a setting.
 
 - What we build: [docs/PRD.md](docs/PRD.md)
 - How we build it, for people and AI agents: [AGENTS.md](AGENTS.md)

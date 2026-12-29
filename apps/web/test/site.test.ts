@@ -471,8 +471,8 @@ describe('what the website is about', () => {
     'is said at once on the home page: $website, with payments: $payments',
     async (state) => {
       const { html, metadata } = await open({ ...state, path: '/' });
-      expect(headingsIn(html, 1)).toEqual(['The online market for card shows.']);
-      expect(JSON.stringify(metadata.title)).toContain('The online market for card shows');
+      expect(headingsIn(html, 1)).toEqual(['The marketplace for card shows.']);
+      expect(JSON.stringify(metadata.title)).toContain('The marketplace for card shows');
       const [first] = leadsIn(html);
       expect(first).toMatch(/^Sellers and buyers (?:get|have) one place for /);
       // An open website where nobody can pay does not sound as if somebody could.
