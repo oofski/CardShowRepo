@@ -740,15 +740,15 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | --- | --- | --- |
 | "Buy now" | "Make offer", with a button for the full price | Q40: it would hold a card for free |
 | Price of a teaser in five places | Nowhere | A teaser never tells its price (D21) |
-| "Sold" with one tap | One question with the price in the button | A sale is final (Q35, Q98) |
+| "Sold at booth" with one tap | The same button, and then one question with the price in its button | A sale is final (Q35, Q98) |
 | New cards are live at once | Only their shop sees them at first | LIST-2, Q98 |
 | "Private" | "Only my shop" | The whole team sees the card, and no buyer does |
-| Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are filters with their numbers | A seller turns the phone towards the buyer |
+| Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are the number of unsold cards and filters with their numbers | A seller turns the phone towards the buyer |
 | Buttons at the top | Five tabs at the bottom on a phone | One hand holds a slab |
 | Heart on the photo | Below it | It covers the grade on the label |
 | Moving line with prices | A line "Sold lately" among the cards on All cards. It stands still and people swipe it. It only has cards that were sold, never asking prices and never a buyer. It shows with payments on and from 10 sales in 30 days (D65) | The one of the prototype moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
-| Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
+| Team with a third role, Manager | Owner and staff, each with one line in the box "Roles", invited by email address. We send no mail | Q43, D12 |
 | Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap. After the first sale here they have a chart with a dot for each sale, for 30 days, 90 days or a year (D66) | The API has no filter for bids. The chart has no average and no trend in words |
 | "Buy from" with a button to buy | Up to five other copies of the same card in the same grade, or of the same box, the cheapest first, with seller, place and price. A copy that another buyer has reserved says "On hold". A tap opens the page of that copy | A button "Buy" would hold a card for free (Q40). The page of a card that is "Coming soon" has no price at all, also not that of another copy (D21) |
 | Order "Most bids", and "2 bids, high $385" on each card of a list | Bids are on the page of the card. The orders are Recommended, Newest, Lowest price and Highest price | The API has no order by bids, and a bid is for a kind of card and not for one copy |
@@ -761,7 +761,9 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
 | Filters at the left of the cards | The same from 1200 px on, and below that a sheet has them. One button clears the filters and keeps the words, the sort and what a link was about. They appear together with "At the show" | The menu is on the left from 900 px on, and there would be only about 370 px left for cards. Table numbers, "Watching" and "Has bids" are no filters, for the reasons in the other rows |
-| A price of 26 in the list, of any length | 26, and 20 for a long one such as $12,500.50 on a phone. The page of a card has 44, on the smallest phone 40, and titles have 24 on a computer | An amount stays in one line next to another card. The founder asked for the sizes of the design on 2026-12-29 |
+| A price of 26 in the list, of any length | 26, also for "Ask me", and 20 for a long one such as $12,500.50 on a phone. "Coming soon" has 17. The page of a card has 44, on the smallest phone 40, and titles have 24 on a computer. With online payments a long price on that page is smaller from the start, so that the highest bid fits beside it | An amount stays in one line next to another card, and nothing moves when the bid arrives. The founder asked for the sizes of the design on 2026-12-29 |
+| "Buy now", "Make offer" and "Place bid" in one row | On a computer the main button has a line of its own, and "Place bid" and "Add price alert" stand below it | The main button also says how the own offer stands, which is long and comes a moment later. Nothing below it may move then |
+| The search for cards at the top of every page | On a computer on every page with the menu, in the place that it has on All cards. On a phone only on All cards. Not where a camera or a form step by step fills the page. It scrolls away with the page, and the line of the page below it stays | On a phone it takes a whole row. The founder said yes to it on 2026-12-29 |
 
 What the prototype does not show:
 

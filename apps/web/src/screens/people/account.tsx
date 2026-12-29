@@ -10,7 +10,6 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
-import { SideRow } from '../../parts/Side.tsx';
 import { useMe, usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
@@ -18,6 +17,7 @@ import { VERSION } from '../../version.ts';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal, NewTerms } from './Legal.tsx';
 import { PhoneNews } from './PhoneNews.tsx';
+import { SideRow } from './SideRow.tsx';
 import { SignOut } from './SignOut.tsx';
 import { Unconfirmed } from './Unconfirmed.tsx';
 

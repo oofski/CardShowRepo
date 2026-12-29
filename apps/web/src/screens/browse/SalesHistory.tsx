@@ -37,8 +37,8 @@ export type HistoryOf =
        * the others. Undefined when somebody has chosen it.
        */
       isMost?: boolean | undefined;
-      /** The page is about this copy, and not about all of them. */
-      itemId?: string;
+      /** The page has a button for the alert by itself, so the chart needs none. */
+      hasAlert?: boolean;
     }
   | { boxId: string };
 
@@ -104,7 +104,7 @@ export default function SalesHistory(of: HistoryOf) {
           </div>
         )}
       </Loaded>
-      {!isBox && by.data?.card && <Tell {...of} card={by.data.card} />}
+      {!isBox && !of.hasAlert && by.data?.card && <Tell grade={of.grade} card={by.data.card} />}
       <p className="muted">Sales at a table are not counted.</p>
     </div>
   );
@@ -167,21 +167,15 @@ function Sold({ name, history }: { name: string; history: History }) {
   );
 }
 
-type TellProps = Extract<HistoryOf, { cardId: string }> & { card: NonNullable<History['card']> };
-
 /** The alert for this card in this grade. */
-function Tell({ grade, itemId, card }: TellProps) {
+function Tell({ grade, card }: { grade: OneGrade; card: NonNullable<History['card']> }) {
   const [isOpen, setOpen] = useState(false);
   const { state } = useWho();
   const { path } = useAddress();
   function tell(): void {
     if (state !== 'nobody' && state !== 'no_account') return setOpen(true);
     // They come back to this page, which then opens the alert for the same grade.
-    go(
-      itemId === undefined
-        ? signInFirst(addressWith(path, grade), { what: 'want' })
-        : signInFirst(path, { what: 'want', itemId }),
-    );
+    go(signInFirst(addressWith(path, grade), { what: 'want' }));
   }
   return (
     <div className="sales-alert">

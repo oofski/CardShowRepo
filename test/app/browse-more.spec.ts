@@ -47,9 +47,9 @@ test('a stranger comes back to the same place, and to what they wanted', async (
   // Nothing is asked before somebody has typed an amount or a message. Both are in the sheets of the deals.
   const other = await newPage(`/items/${id}`);
   await other.getByRole('button', { name: 'Make offer' }).click();
-  await expect(dialog(other, 'Make offer')).toBeVisible();
+  await expect(dialog(other, 'Send a private offer')).toBeVisible();
   await other.getByRole('button', { name: 'Close' }).click();
-  await other.getByRole('button', { name: 'Message the seller' }).click();
+  await other.getByRole('button', { name: 'Message seller' }).click();
   await expect(dialog(other, 'Message the seller')).toBeVisible();
   // As the sheet does it. The answer is the same sheet again, once.
   await other.evaluate(
@@ -66,10 +66,10 @@ test('a stranger comes back to the same place, and to what they wanted', async (
   await other.goto(`/sign-in?next=${encodeURIComponent(`/items/${id}`)}`);
   await signIn(other, buyer);
   await expect(other).toHaveURL(`/items/${id}`);
-  await expect(dialog(other, 'Make offer').getByLabel('Your offer')).toHaveValue('380');
+  await expect(dialog(other, 'Send a private offer').getByLabel('Your offer')).toHaveValue('380');
   await other.reload();
-  await expect(other.getByText('Number of the slab')).toBeVisible();
-  await expect(dialog(other, 'Make offer')).toBeHidden();
+  await expect(other.getByText('Certificate number')).toBeVisible();
+  await expect(dialog(other, 'Send a private offer')).toBeHidden();
 
   // A card that nobody has yet.
   const word = letters();
@@ -305,7 +305,7 @@ test('the page says what somebody can do with their own card, one on hold and on
   ).toBeVisible();
   await expect(other.getByText('$420')).toBeVisible();
   await expect(other.getByRole('button', { name: 'Make offer' })).toBeHidden();
-  await expect(other.getByRole('button', { name: 'Message the seller' })).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Message seller' })).toBeVisible();
   await check(other);
   // They had typed an amount before they signed in. Nobody can send it any more.
   await other.evaluate((itemId) => {
@@ -316,10 +316,10 @@ test('the page says what somebody can do with their own card, one on hold and on
   await other.reload();
   await expect.poll(() => other.evaluate(() => localStorage.getItem('signin'))).toBeNull();
   await expect(other.getByText('On hold for somebody else.')).toBeVisible();
-  await expect(dialog(other, 'Make offer')).toBeHidden();
+  await expect(dialog(other, 'Send a private offer')).toBeHidden();
 
   // The card is sold while somebody writes to its seller. What they type stays until they close it.
-  await other.getByRole('button', { name: 'Message the seller' }).click();
+  await other.getByRole('button', { name: 'Message seller' }).click();
   await seller.ask('POST /v1/items/{itemId}/mark-sold', {
     path: { itemId: id },
     body: { clientId: crypto.randomUUID(), priceCents: 38_000, showId: seller.showId },
@@ -437,7 +437,7 @@ test('every page fits a small phone, a computer and a large text', async ({ peop
   };
   for (const [path, words] of [
     [`/cards?seller=${seller.handle}`, '1 card'],
-    [`/items/${id}`, 'Number of the slab'],
+    [`/items/${id}`, 'Certificate number'],
     [`/cards/${listing.card?.id}`, '1 copy'],
     [`/shows/${seller.showId}`, 'Sellers who use this app'],
     [`/booths/${listing.booths[0]?.id}`, 'at this table'],

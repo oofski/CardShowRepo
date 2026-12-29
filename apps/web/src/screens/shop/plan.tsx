@@ -53,7 +53,7 @@ function Present({ plan }: { plan: SellerPlan }) {
   return (
     <section className="panel stack tight">
       <h2>{PLAN_NAMES[plan.plan]}</h2>
-      <p>{shownText(plan)}</p>
+      <p>{publishedText(plan)}</p>
       {payments && offered && <p>{feeText(offered)}</p>}
       {plan.from === 'granted' && <p>You have this plan from us, and there is nothing to pay.</p>}
       {plan.subscription && <Paid subscription={plan.subscription} />}
@@ -61,11 +61,11 @@ function Present({ plan }: { plan: SellerPlan }) {
   );
 }
 
-function shownText({ published: { count, limit } }: SellerPlan): string {
+function publishedText({ published: { count, limit } }: SellerPlan): string {
   const verb = count === 1 ? 'is' : 'are';
-  if (limit === null) return `${count} of your cards ${verb} shown. There is no limit.`;
-  const text = `${count} of ${limit} cards ${verb} shown.`;
-  return count > limit ? `${text} They stay, but you cannot show another one.` : text;
+  if (limit === null) return `${count} of your cards ${verb} published. There is no limit.`;
+  const text = `${count} of ${limit} cards ${verb} published.`;
+  return count > limit ? `${text} They stay, but you cannot publish another one.` : text;
 }
 
 const feeText = ({ appFeeBps }: Offered): string =>
@@ -119,7 +119,7 @@ function Paid({ subscription }: { subscription: Subscription }) {
       title: `Cancel the ${PLAN_NAMES[subscription.plan]}?`,
       text:
         `${until} Your cards and your team stay.` +
-        (limit ? ` After that you can show ${limit} cards at the same time.` : ''),
+        (limit ? ` After that you can publish ${limit} cards at the same time.` : ''),
       yes: 'Cancel the plan',
       no: 'Keep it',
       careful: true,
@@ -202,8 +202,8 @@ function OnePlan({ plan, isBusy, onChoose }: OnePlanProps) {
       <ul className="stack tight">
         <li>
           {publishedItemLimit === null
-            ? 'Show as many cards as you like.'
-            : `Show ${publishedItemLimit} cards at the same time.`}
+            ? 'Publish as many cards as you like.'
+            : `Publish ${publishedItemLimit} cards at the same time.`}
         </li>
         <li>{feeText(plan)}</li>
         {profitReport && <li>See your profit{profitByShow && ', also for each show'}.</li>}

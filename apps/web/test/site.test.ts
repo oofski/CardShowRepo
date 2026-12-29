@@ -498,6 +498,15 @@ describe('what the website is about', () => {
     },
   );
 
+  it.each(['/', '/for-sellers'] as const)(
+    'names the button of the inventory as the app does: %s',
+    async (path) => {
+      const { words } = await open({ website: 'open', payments: false, path });
+      expect(words).toContain('you tap “Sold at booth”');
+      expect(words).not.toContain('“Sold”');
+    },
+  );
+
   const ALL = [
     ...EVERYWHERE,
     { website: 'coming-soon', payments: true, path: '/waitlist' } as const,
@@ -528,7 +537,7 @@ describe('what the website is about', () => {
       ...leadsIn(html),
       ...Array.from(html.matchAll(/ alt="([^"]*)"/g), ([, alt]) => alt ?? ''),
     ];
-    expect(large.length).toBeGreaterThan(4);
+    expect(large.length).toBeGreaterThan(where.path === '/waitlist' ? 3 : 4); // that one is short
     expect(large.filter((text) => /\bwax\b|\bsealed\b|\bbox(?:es)?\b/i.test(text))).toEqual([]);
     expect(words).not.toMatch(/\bwax\b|Box Of Somebody/i);
     expect(blocks.filter((text) => /\bsealed\b/i.test(text))).toEqual([]);

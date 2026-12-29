@@ -78,7 +78,7 @@ test('names one slab after the other: found in the list, the same as the last on
     card: { player: known.player },
     visibility: 'live',
   });
-  await expect(page.getByLabel('Number of the slab')).toHaveValue('10000002');
+  await expect(page.getByLabel('Certificate number')).toHaveValue('10000002');
   await button(page, 'Same card as the last one').click();
   // What somebody has chosen last is chosen for the next new card.
   await expect(seenBy(page, /^Everyone, for sale now/)).toBeChecked();
@@ -281,7 +281,7 @@ test('a card that others cannot see says why, and the rest is saved', async ({ p
   await seenBy(page, /^Everyone/).check();
   await save(page).click();
   await expect(
-    page.getByText('Nobody can buy online at the moment. Show it for the table only?'),
+    page.getByText('Nobody can buy online at the moment. Publish it for the table only?'),
   ).toBeVisible();
   await button(page, 'Yes, for the table only').click();
   await expect.poll(async () => (await get(seller, sent)).visibility).toBe('live');
@@ -927,8 +927,8 @@ test('the photo of another slab is never taken silently, and never counts', asyn
   ]);
   await check(page);
   await button(group, 'Correct the number').click();
-  await expect(page.getByLabel('Number of the slab')).toBeFocused();
-  await page.getByLabel('Number of the slab').fill('52963074');
+  await expect(page.getByLabel('Certificate number')).toBeFocused();
+  await page.getByLabel('Certificate number').fill('52963074');
   await save(page).click();
   await expect(group.getByText('The code in the photo has this number.')).toBeVisible();
   await expect(page.getByText('A photo shows another number.')).toHaveCount(0);
@@ -1128,7 +1128,7 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await page.getByLabel('Set', { exact: true }).fill('Chrome');
   await page.getByLabel('Is it graded?').selectOption('BGS');
   await page.getByLabel('Grade', { exact: true }).selectOption('9.5');
-  await page.getByLabel('Number of the slab').fill('0012345678');
+  await page.getByLabel('Certificate number').fill('0012345678');
   await price(page).fill('60');
   await page.getByLabel('Your cost').fill('20');
   await expect(seenBy(page, /^Only my shop/)).toBeChecked();
@@ -1203,7 +1203,7 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await page.getByLabel('Set', { exact: true }).fill('Chrome');
   await page.getByLabel('Is it graded?').selectOption('PSA');
   await page.getByLabel('Grade', { exact: true }).selectOption('9');
-  await page.getByLabel('Number of the slab').fill('123');
+  await page.getByLabel('Certificate number').fill('123');
   await page.getByLabel('Serial number').fill('abc');
   await price(page).fill('0');
   await seenBy(page, /^Everyone/).check();
@@ -1214,7 +1214,7 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await expect(page.getByLabel('Year')).toBeFocused();
   await check(page);
   await page.getByLabel('Year').fill('2025');
-  await page.getByLabel('Number of the slab').fill('41852963');
+  await page.getByLabel('Certificate number').fill('41852963');
   await save(page).click();
   await expect(page.getByLabel('Serial number')).toBeFocused();
   await page.getByLabel('Serial number').fill('12 / 99');

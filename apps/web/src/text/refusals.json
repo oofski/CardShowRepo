@@ -102,7 +102,7 @@
       }
     },
     "plan_limit": {
-      "text": "Your plan shows {limit} cards at the same time. Take one down, or sell one.",
+      "text": "Your plan has room for {limit} published cards. Take one down, or sell one.",
       "plain": "Your plan has no room for one more card. Take one down, or sell one.",
       "todo": {
         "label": "See the plan",
@@ -136,7 +136,7 @@
       "text": "Somebody changed this show at the same moment. Look at it and save again."
     },
     "POST /v1/items/{itemId}/photos/{photoId}/confirm version_conflict": {
-      "text": "The number of this slab was just changed. Compare it again."
+      "text": "The certificate number was just changed. Compare it again."
     },
     "not_available": {
       "text": "This card is on hold or sold, so it cannot be changed now."
@@ -154,7 +154,7 @@
       "text": "This card is sold online, so it needs a photo of the front. Take a new one, which replaces it."
     },
     "PATCH /v1/items/{itemId} payments_off": {
-      "text": "Nobody can buy online at the moment. Show it for the table only?"
+      "text": "Nobody can buy online at the moment. Publish it for the table only?"
     },
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."
@@ -205,7 +205,7 @@
       "plain": "You cannot check this number at the moment. Look it up on the page of the grader."
     },
     "no_number": {
-      "text": "Save the number of the slab first."
+      "text": "Save the certificate number first."
     },
     "check_limit": {
       "text": "All checks of today are used. Look it up on the page of {grader}.",
@@ -228,7 +228,7 @@
       "text": "This code is from another grader."
     },
     "not_a_cert": {
-      "text": "This is not the number of a slab. Scan the code on the label, or type the number."
+      "text": "This is not a certificate number. Scan the code on the label, or type the number."
     },
     "not_a_upc": {
       "text": "This is not the barcode of a box. Scan it again, or type the digits."

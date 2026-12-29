@@ -1,13 +1,13 @@
 'use client';
 import './browse.css';
 
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { OWN_OFFERS } from '../../api/queries.ts';
 import { useAnswer } from '../../api/use-answer.ts';
-import { Button, IconButton } from '../../parts/Button.tsx';
-import { Frame } from '../../parts/Frame.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { Frame, fromWidth } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { useMe, usePayments } from '../../person.tsx';
@@ -27,6 +27,9 @@ import { WantSheet } from './WantSheet.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
 type Offer = Answer<'GET /v1/deals'>['deals'][number];
+
+/** From here on the price stands beside the photo, as in card.css, and the main button below the price. */
+const useIsWide = fromWidth(1_100);
 
 /** What is open over the page, and what somebody had typed there before they signed in. */
 type Open =
@@ -49,6 +52,8 @@ export default function Card({ id }: { id: string }) {
     if (wish.what !== 'offer' || mayOffer) setOpen(wish);
   };
   useWish(id, openAgain, data !== undefined);
+  const first = useAccountFirst();
+  const isWide = useIsWide();
   useReadNews(id);
   // Sold, taken down, or a link that is cut. Nobody but its seller learns which.
   const isGone = error?.status === 404 || error?.status === 400;
@@ -57,13 +62,14 @@ export default function Card({ id }: { id: string }) {
 
   const name = data && cardName(data);
   const close = () => setOpen(undefined);
+  const main = data && mainButton({ listing: data, isOwn, offer, payments, onOpen: setOpen });
   return (
     <Frame
       title={name?.line1 ?? 'Card'}
       isTitleHidden={name !== undefined}
       back="/cards"
       icons={data && <Icons listing={data} isOwn={isOwn} onOpen={setOpen} />}
-      bar={data && <Bar listing={data} isOwn={isOwn} offer={offer} onOpen={setOpen} />}
+      bar={!isWide && main}
     >
       <Loaded by={listing} shapes="page">
         {(found) => (
@@ -71,6 +77,9 @@ export default function Card({ id }: { id: string }) {
             listing={found}
             isOwn={isOwn}
             hasOffer={offer !== undefined}
+            main={isWide && main}
+            onAlert={() => first(() => setOpen({ what: 'want' }), { what: 'want', itemId: id })}
+            onMessage={() => setOpen({ what: 'message' })}
             onBroken={listing.reload}
           />
         )}
@@ -111,7 +120,7 @@ interface PartProps {
 }
 
 function Icons({ listing, isOwn, onOpen }: PartProps) {
-  const { id, card } = listing;
+  const { id } = listing;
   const { spoken } = cardName(listing);
   const isAdmin = useMe()?.isAdmin ?? false;
   const first = useAccountFirst();
@@ -120,14 +129,6 @@ function Icons({ listing, isOwn, onOpen }: PartProps) {
       {!isOwn && <Heart target={{ itemId: id }} name={spoken} isInTop />}
       <Menu>
         <Share name={spoken} />
-        {card && (
-          <Line
-            icon="bell"
-            onTap={() => first(() => onOpen({ what: 'want' }), { what: 'want', itemId: id })}
-          >
-            Tell me about others like this one
-          </Line>
-        )}
         {!isOwn && (
           <Line icon="flag" onTap={() => first(() => onOpen({ what: 'report' }))}>
             Report
@@ -144,9 +145,17 @@ function Icons({ listing, isOwn, onOpen }: PartProps) {
   );
 }
 
-/** The one thing to do. The sheets for an offer and a message ask a stranger to sign in, and keep what was typed. */
-function Bar({ listing, isOwn, offer, onOpen }: PartProps & { offer: Offer | undefined }) {
-  const payments = usePayments();
+/**
+ * The one thing to do with this card now, if there is one. It stands in the bar at the bottom or below the price, and
+ * never in both. The sheet for an offer asks a stranger to sign in, and keeps what was typed.
+ */
+function mainButton({
+  listing,
+  isOwn,
+  offer,
+  payments,
+  onOpen,
+}: PartProps & { offer: Offer | undefined; payments: boolean }): ReactNode {
   if (isOwn) {
     return (
       <Button kind="main" href={`/inventory/${listing.id}`}>
@@ -154,26 +163,17 @@ function Bar({ listing, isOwn, offer, onOpen }: PartProps & { offer: Offer | und
       </Button>
     );
   }
-  const write = () => onOpen({ what: 'message' });
-  if (offer === undefined && offerNote(listing, payments) !== undefined) {
+  if (offer !== undefined) {
     return (
-      <Button kind="main" icon="message" onTap={write}>
-        Message the seller
+      <Button kind="main" href={`/deals/offers/${offer.id}`}>
+        {ownOfferText(offer)}
       </Button>
     );
   }
+  if (offerNote(listing, payments) !== undefined) return undefined; // the page says why
   return (
-    <>
-      {offer === undefined ? (
-        <Button kind="main" onTap={() => onOpen({ what: 'offer' })}>
-          Make offer
-        </Button>
-      ) : (
-        <Button kind="main" href={`/deals/offers/${offer.id}`}>
-          {ownOfferText(offer)}
-        </Button>
-      )}
-      <IconButton icon="message" label="Message the seller" onTap={write} />
-    </>
+    <Button kind="main" onTap={() => onOpen({ what: 'offer' })}>
+      Make offer
+    </Button>
   );
 }

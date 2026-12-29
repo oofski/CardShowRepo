@@ -552,7 +552,7 @@ test('a photo that was not deleted is named on the next page', async ({ people }
   expect(left).toHaveLength(1);
 });
 
-test('whoever leaves the inventory while many cards are shown or taken down hears what did not work', async ({
+test('whoever leaves the inventory while many cards are published or taken down hears what did not work', async ({
   people,
 }) => {
   const seller = await people.addSeller();
@@ -573,15 +573,15 @@ test('whoever leaves the inventory while many cards are shown or taken down hear
   // One of the two has no name, so the API does not show it.
   await select(card.player, slab.certNumber);
   const first = await holdBack(page, 'POST', '**/v1/items/bulk');
-  await button(page, 'Show 2').click();
-  const ways = page.getByRole('dialog', { name: 'Show 2 cards' });
-  await ways.getByRole('button', { name: 'Show 2 cards' }).click();
+  await button(page, 'Publish 2').click();
+  const ways = page.getByRole('dialog', { name: 'Publish 2 cards' });
+  await ways.getByRole('button', { name: 'Publish 2 cards' }).click();
   await first.isOut;
   await ways.getByRole('button', { name: 'Close' }).click();
   await leave();
   first.arrive();
-  const notShown = page.getByRole('dialog', { name: 'Not all cards are shown' });
-  await expect(notShown).toContainText('1 shown, 1 not. The inventory says how each card is.');
+  const notShown = page.getByRole('dialog', { name: 'Not all cards are published' });
+  await expect(notShown).toContainText('1 published, 1 not. The inventory says how each card is.');
   await check(page);
   await notShown.getByRole('button', { name: 'All right' }).click();
   await expect(notShown).toBeHidden();
@@ -689,11 +689,11 @@ test('what a colleague has added meanwhile does not make two numbers of cards th
   await isKept(page);
   const second = await people.addItem(seller);
   await page.reload();
-  await expect(page.getByText('1 card', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText(/^Unsold cards/)).toHaveText('Unsold cards 1');
+  await expect(page.getByText('1 of 50 cards published')).toBeVisible();
   await button(page, 'Load again').click();
   await expect(rowOf(page, second.player)).toBeVisible();
-  await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText('2 of 50 cards published')).toBeVisible();
 });
 
 test('a sale that is changed says that it is final, and what became of it when another tab was quicker', async ({
@@ -804,8 +804,8 @@ test.describe('with payments on', () => {
     const page = await seller.open('/inventory');
     await button(page, 'Select').click();
     await rowOf(page, card.player).getByRole('checkbox').check();
-    await button(page, 'Show 1').click();
-    const ways = page.getByRole('dialog', { name: 'Show 1 card' });
+    await button(page, 'Publish 1').click();
+    const ways = page.getByRole('dialog', { name: 'Publish 1 card' });
     const theyEnd = ways.getByText(/^Open offers .+ end\.$/);
     await expect(theyEnd).toHaveCount(0);
     await ways.getByRole('radio', { name: /^At my next show/ }).check();

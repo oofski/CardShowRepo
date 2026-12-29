@@ -10,6 +10,27 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.25',
+    date: '2026-12-29',
+    points: [
+      'On a computer you can search all cards from almost every page.',
+      'The page of a card has a larger photo and uses the whole width on a computer, with "Make offer" right below the price.',
+      '"Add price alert" and "Message seller" are buttons on the page of a card.',
+      '"Ask me" is as large as a price, the order of the cards stands in a box, and a switch that is on is black.',
+      'The filter for slabs is called "Graded only", and the number of a slab is called "Certificate number".',
+    ],
+  },
+  {
+    version: '1.0.24',
+    date: '2026-12-29',
+    points: [
+      'Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.',
+      'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
+      'Under Sell, the two scans are large areas that are easy to hit.',
+      'Team says what the owner and the staff may do.',
+    ],
+  },
+  {
     version: '1.0.23',
     date: '2026-12-29',
     points: [

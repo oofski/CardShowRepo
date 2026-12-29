@@ -40,7 +40,7 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 
 **Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
 
-**What to tell the sellers meanwhile:** go on selling, and tap "Sold" in the app as always. The phone keeps each sale with its price and its time, and sends it when we are back ([A sale is missing](#a-sale-is-missing)). **Nobody may delete the app or its data meanwhile.** Whoever cannot open the app writes down card and price, and taps "Sold" later. That sale then has the later time. Offers and held cards end by the clock, also while everything is down.
+**What to tell the sellers meanwhile:** go on selling, and tap "Sold at booth" in the inventory as always. The phone keeps each sale with its price and its time, and sends it when we are back ([A sale is missing](#a-sale-is-missing)). **Nobody may delete the app or its data meanwhile.** Whoever cannot open the app writes down card and price, and taps "Sold at booth" later. That sale then has the later time. Offers and held cards end by the clock, also while everything is down.
 
 **Who is called:** ______ (phone ______). **Who else can deploy:** ______. An alarm that reaches nobody is none, so fill this in before the first show.
 
@@ -341,9 +341,9 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
    where u.handle = '<handle of the owner>' and s.channel = 'booth' order by s.created_at desc limit 20;
    ```
 
-   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
+   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold at booth" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
 4. **Two people have sold the same card:** the first sale that reached us counts. The other person reads who it was, when and for how much, and says "It is the same sale" or "It was another card". After "It was another card" the app asks for that card as before every sale.
-5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold" there.
+5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold at booth" there.
 
 **In Safari on an iPhone** what waits is deleted when nobody uses the page for 7 days. On the home screen it stays. The page Waiting says so.
 
@@ -1496,8 +1496,8 @@ All but "Nothing to do" need a reason and a note, for example "The font on the l
 
   Take a rating down for an insult or personal data, never because it is bad.
 - **Answers:** each notice can be answered once, also by someone who is suspended. **Answers to our messages** in the "Owner dashboard" has what waits, with what each is about. Without "Open the report" an admin did it without a report. What came in about the person later was not the reason. "Keep it" leaves everything as it is. "Take it back" undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. Both need a note, which the person reads. Before anyone has answered, "Take it back" is on the page of the person, under "What we have told them".
-- **"Same number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
-- **"A photo shows the number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
+- **"Same certificate number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
+- **"A photo shows the certificate number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
 - What an admin has decided about these two never comes back for the same item.
 
 ## Every week

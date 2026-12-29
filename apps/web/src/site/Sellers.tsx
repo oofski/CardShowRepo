@@ -100,8 +100,8 @@ export function Sellers({ known }: { known: Known }) {
       </Pair>
       <Loud lines={['Get paid at your booth.', 'We take no fee.']}>
         <p className="lead">
-          The buyer pays you directly.{planned && ' It is the same on every plan.'} You tap “Sold”,
-          and the app keeps the price and the day.
+          The buyer pays you directly.{planned && ' It is the same on every plan.'} You tap “Sold at
+          booth”, and the app keeps the price and the day.
         </p>
         <More href="/pricing">{isOpen ? 'See the prices' : 'See the planned prices'}</More>
       </Loud>
