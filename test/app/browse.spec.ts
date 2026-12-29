@@ -426,8 +426,12 @@ test('a list, a card and the way back need one request each', async ({ people })
   await page.goto(`/cards?q=${player}`);
   await expect(tile(page, player)).toBeVisible();
   await waitAWhile();
+  asked.length = 0;
   await search(page, other.player);
   await expect(tile(page, other.player)).toBeVisible();
+  // The shows and what else a page shows a bit of are known already.
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([expect.stringMatching(/^GET \/v1\/listings\?q=/)]);
   asked.length = 0;
   await page.goBack();
   await expect(tile(page, player)).toBeVisible();

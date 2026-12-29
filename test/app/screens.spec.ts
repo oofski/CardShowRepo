@@ -39,7 +39,7 @@ async function isThere(page: Page, says: string | undefined): Promise<void> {
   );
 }
 
-/** '/shows/{id}/manage' is the picture shows-id-manage-390.png. */
+/** '/shows/{id}/manage' is the pictures shows-id-manage-390.png and shows-id-manage-1200.png. */
 const nameOf = ({ path }: Address) => path.slice(1).replaceAll(/[{}]/g, '').replaceAll('/', '-');
 
 async function look(page: Page, address: Address, folder: string): Promise<void> {
@@ -55,7 +55,7 @@ async function look(page: Page, address: Address, folder: string): Promise<void>
       document.documentElement.style.fontSize = `${percent}%`;
     }, text);
     await check(page);
-    if (width === 390 && text === 100) await takePicture(page, `${folder}/${nameOf(address)}`);
+    if (width !== 320 && text === 100) await takePicture(page, `${folder}/${nameOf(address)}`);
   }
 }
 

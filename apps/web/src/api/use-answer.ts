@@ -150,8 +150,10 @@ export function useList<R extends ListRoute>(
       return callFor(call, route, next, { signal });
     },
     getNextPageParam: (last) => (last as { next: string | null }).next ?? undefined, // see ListRoute
-    // Each of them loads all pages again, so only when that is needed.
-    refetchOnMount: ({ state }) => !cameBack() || state.isInvalidated,
+    // Each of them loads all pages again, so only when that is needed. queries.ts has a rule of its own for the shows.
+    refetchOnMount:
+      queries.getQueryDefaults(queryKey).refetchOnMount ??
+      (({ state }) => !cameBack() || state.isInvalidated),
     refetchOnReconnect: ({ state }) => state.error !== null,
     refetchOnWindowFocus: ({ state }) => Math.abs(Date.now() - state.dataUpdatedAt) > LONG_AWAY_MS,
     ...watching(every, queries, queryKey),

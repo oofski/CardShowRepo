@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.21 (2026-12-29)
+
+- The app asks our server for less while you search, so it uses less of your data.
+
 ## 1.0.20 (2026-12-29)
 
 - Sold prices have a chart now, with a dot for each sale. It appears once a card has its first sale here.
