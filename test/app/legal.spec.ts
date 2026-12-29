@@ -565,7 +565,7 @@ test.describe('in the app', () => {
     await expect(what.getByRole('link')).toHaveAttribute('href', '/');
     await checkAllSizes(page, 'sign-in');
     await what.getByRole('link').click();
-    await expect(heading(page)).toHaveText('The online market for card shows.');
+    await expect(heading(page)).toHaveText('The marketplace for card shows.');
     await page.goBack();
     await expect(heading(page)).toHaveText('Sign in or sign up');
 
