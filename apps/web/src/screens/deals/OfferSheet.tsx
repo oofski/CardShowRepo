@@ -37,7 +37,7 @@ interface OfferSheetProps {
 /** Makes an offer, and opens its page afterwards. */
 export function OfferSheet({ isOpen, onClose, ...form }: OfferSheetProps) {
   return (
-    <Sheet title="Make offer" isOpen={isOpen} onClose={onClose}>
+    <Sheet title="Send a private offer" isOpen={isOpen} onClose={onClose}>
       <OfferForm {...form} />
     </Sheet>
   );

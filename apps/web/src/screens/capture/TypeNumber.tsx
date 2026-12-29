@@ -42,7 +42,8 @@ export function TypeNumber({ what, grader, onGrader, onDone }: TypeNumberProps) 
         </div>
       )}
       <Field
-        label={isSlab ? 'Number on the label' : 'Digits below the barcode'}
+        label={isSlab ? 'Certificate number' : 'Digits below the barcode'}
+        hint={isSlab ? 'It is on the label' : undefined}
         // Some numbers begin with a letter.
         inputMode={isSlab && grader === 'TAG' ? 'text' : 'numeric'}
         autoCapitalize="characters"

@@ -761,7 +761,9 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
 | Filters at the left of the cards | The same from 1200 px on, and below that a sheet has them. One button clears the filters and keeps the words, the sort and what a link was about. They appear together with "At the show" | The menu is on the left from 900 px on, and there would be only about 370 px left for cards. Table numbers, "Watching" and "Has bids" are no filters, for the reasons in the other rows |
-| A price of 26 in the list, of any length | 26, and 20 for a long one such as $12,500.50 on a phone. The page of a card has 44, on the smallest phone 40, and titles have 24 on a computer | An amount stays in one line next to another card. The founder asked for the sizes of the design on 2026-12-29 |
+| A price of 26 in the list, of any length | 26, also for "Ask me", and 20 for a long one such as $12,500.50 on a phone. "Coming soon" has 17. The page of a card has 44, on the smallest phone 40, and titles have 24 on a computer. With online payments a long price on that page is smaller from the start, so that the highest bid fits beside it | An amount stays in one line next to another card, and nothing moves when the bid arrives. The founder asked for the sizes of the design on 2026-12-29 |
+| "Buy now", "Make offer" and "Place bid" in one row | On a computer the main button has a line of its own, and "Place bid" and "Add price alert" stand below it | The main button also says how the own offer stands, which is long and comes a moment later. Nothing below it may move then |
+| The search for cards at the top of every page | On a computer on every page with the menu, in the place that it has on All cards. On a phone only on All cards. Not where a camera or a form step by step fills the page. It scrolls away with the page, and the line of the page below it stays | On a phone it takes a whole row. The founder said yes to it on 2026-12-29 |
 
 What the prototype does not show:
 

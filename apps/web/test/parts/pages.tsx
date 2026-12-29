@@ -119,7 +119,7 @@ export function CardsPage() {
           chips={[
             { label: 'Filters', icon: 'sliders' },
             { label: 'At the show', isOn: true },
-            { label: 'Graded', isOn: false },
+            { label: 'Graded only', isOn: false },
             { label: 'Rookies', isOn: false },
             { label: 'Autographs', isOn: false },
           ]}
@@ -212,7 +212,7 @@ export function CardPage() {
               <dd>PSA 10</dd>
             </div>
             <div>
-              <dt>Number of the slab</dt>
+              <dt>Certificate number</dt>
               <dd>12345678</dd>
             </div>
           </dl>

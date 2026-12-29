@@ -1,0 +1,156 @@
+/* The page of a card. */
+
+/* The amounts stand on one line, whatever is above them. */
+.price-line {
+  container-type: inline-size;
+  align-items: flex-end;
+  margin-top: var(--s3);
+}
+.price-line + p {
+  margin-top: var(--s2);
+}
+.price-line .price-page {
+  display: block;
+}
+.price-label {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+/* With bids the price is only so large that the highest one fits beside it, also before that is here. A price takes half
+   of its size for each letter and 0.6 more, and a bid takes 5 at the most: nobody may bid more than $10,000. */
+.price-line:has(.price-label) .price-page {
+  font-size: min(var(--price-page), (100cqi - var(--s3)) / (0.5 * var(--letters) + 5.6));
+}
+/* The main button has a line of its own. What it says can change, and then the others stay where they are. The form for a
+   bid is in here too, and its buttons are not meant. */
+.card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+.card-buttons:empty {
+  display: none;
+}
+.card-buttons > .button {
+  flex: 1 1 auto;
+}
+.card-buttons > .main {
+  flex-basis: 100%;
+}
+/* Beside the name of the seller, or below it with the whole width. */
+.seller-buttons {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.seller-buttons .button {
+  font-weight: 600;
+}
+.seller-buttons .button:not(:only-child) {
+  flex: 1 1 auto;
+}
+/* Easy to read in a bright hall. */
+.about-card .facts dt {
+  color: var(--ink);
+}
+
+/* As long as nobody else has one it takes no room, also not that between two parts of the page. */
+.buy-from:empty {
+  margin-top: calc(-1 * var(--s4));
+}
+/* They come in where the button below them was, and a tap that was on its way to it must not open one of them. It has to
+   work for somebody who wants no movement too: nothing moves here. */
+.buy-from .rows {
+  transition: pointer-events 0s 0.7s allow-discrete !important;
+}
+@starting-style {
+  .buy-from .rows {
+    pointer-events: none;
+  }
+}
+
+/* The menu is on the left there. The photo stands beside the facts and stays while they go by. */
+@media (min-width: 1100px) {
+  .about-top {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    align-items: start;
+    gap: var(--s6);
+  }
+  .about-top > :first-child {
+    position: sticky;
+    top: calc(60px + var(--safe-top) + var(--s4)); /* below the bar at the top */
+  }
+  /* One photo at a time. The next one would be cut off right beside the name. */
+  .about-top .sides {
+    --photo: min(55svh, 660px);
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  /* Its room is there before the photo is. */
+  .about-top .sides button {
+    display: grid;
+    flex: 0 0 100%;
+    place-items: center;
+    height: var(--photo);
+  }
+  /* What stands out of the box would be cut off. */
+  .about-top .sides button:focus-visible {
+    outline-offset: -3px;
+  }
+  /* Never larger than it is, because that would blur it. */
+  .about-top .sides img {
+    height: auto;
+    max-width: 100%; /* in a window that is narrow and high */
+    max-height: var(--photo);
+  }
+  /* It has about half of the width here, and with large text the longest one has to fit too. */
+  .about-card .price-page {
+    font-size: min(var(--price-page), 5vw);
+  }
+
+  /* Below them the sold prices are on the left and the rest on the right, down to the same end of the page. A panel that
+     opens makes only its own side longer. */
+  .about-more {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 0 var(--s4);
+  }
+  .about-more:has(> .panel) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .about-more > * {
+    grid-column: -2; /* the last one, which is the only one without sold prices */
+  }
+  .about-more > .panel {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+  .about-more > .button {
+    grid-row: 2;
+  }
+  /* A box like the one beside it. */
+  .buy-from:not(:empty) {
+    margin-bottom: var(--s4);
+    padding: var(--s4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+  }
+  .buy-from .rows {
+    margin-bottom: calc(-1 * var(--s2)); /* each line has room below it already */
+    border: 0;
+    border-radius: 0;
+  }
+  .buy-from .row {
+    padding-right: 0;
+  }
+  .buy-from .row-main {
+    padding-inline: 0;
+  }
+}

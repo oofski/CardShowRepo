@@ -1,7 +1,7 @@
 'use client';
-import './buy-from.css';
+import './card.css';
 
-import { lazy, Suspense } from 'react';
+import { type CSSProperties, lazy, type ReactNode, Suspense } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
@@ -15,12 +15,14 @@ import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, gradeText } from '../../text/card-name.ts';
+import { cardName, gradeText, SPORT_NAMES } from '../../text/card-name.ts';
+import { money, priceText } from '../../text/money.ts';
 import { placeText } from '../../text/place.ts';
 import { collectionHref } from '../collection/words.ts';
+import { useBidding } from './bidding.ts';
 import { offerNote } from './card-state.ts';
-import { HighBid } from './HighBid.tsx';
 import { Place } from './Place.tsx';
+import { PlaceBid } from './PlaceBid.tsx';
 import { type OneGrade, SoldPrices } from './SoldPrices.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
@@ -34,48 +36,89 @@ interface AboutCardProps {
   isOwn: boolean;
   /** This person has an open offer for it. Then the button of the page says how it stands. */
   hasOffer: boolean;
+  /** The button of the page, when it stands below the price and not in a bar. */
+  main: ReactNode;
+  /** Opens the form that puts others like this one on the want list. */
+  onAlert: () => void;
+  /** Opens the form for a message to the seller. */
+  onMessage: () => void;
   onBroken: () => void;
 }
 
 /** Everything about one card, from its photos to what others have paid. */
-export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps) {
+export function AboutCard({
+  listing,
+  isOwn,
+  hasOffer,
+  main,
+  onAlert,
+  onMessage,
+  onBroken,
+}: AboutCardProps) {
   const payments = usePayments();
   const { line1, line2, line3, spoken } = cardName(listing);
   const { card, seller, slab, photos } = listing;
   const { isOn: isFollowed } = useFollow({ itemId: listing.id });
   const grade = gradeOf(slab);
+  const { about, highestCents } = useBidding(listing, payments);
+  // The highest bid comes a moment later. The size of the amounts leaves room for it from the start, see card.css.
+  const letters = about && ({ '--letters': priceText(listing.price).length } as CSSProperties);
   const note = isOwn || hasOffer ? undefined : offerNote(listing, payments, isFollowed);
   return (
     <div className="about-card stack">
-      <Photos name={spoken} photos={photos} onBroken={onBroken} />
-      <div className="stack">
-        <section>
-          <CardBadges of={listing} />
-          <h2 className="page-name">{line1}</h2>
-          <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
-          <div className="line price-line">
-            <Price price={listing.price} isLarge />
-            {payments && <HighBid listing={listing} isOwn={isOwn} />}
-          </div>
-          {note && <p>{note}</p>}
-        </section>
-        <Place listing={listing} />
-        <section className="panel">
-          <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
-            <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
-          </PersonLine>
-          {seller.hasCollection && (
-            <Link className="out" href={collectionHref(seller.handle)}>
-              See the collection of this seller
-            </Link>
-          )}
-        </section>
-        {card && <Details listing={listing} />}
+      <div className="about-top stack">
+        <Photos name={spoken} photos={photos} onBroken={onBroken} />
+        <div className="stack">
+          <section>
+            <CardBadges of={listing} />
+            <h2 className="page-name">{line1}</h2>
+            <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
+            <div className="line price-line" style={letters}>
+              <div>
+                {about && <span className="price-label">Price</span>}
+                <Price price={listing.price} isLarge />
+              </div>
+              {highestCents !== undefined && (
+                <p>
+                  <span className="price-label">High bid</span>{' '}
+                  <span className="price-page bid">{money(highestCents)}</span>
+                </p>
+              )}
+            </div>
+            {note && <p>{note}</p>}
+            <div className="card-buttons">
+              {main}
+              {about && !isOwn && <PlaceBid about={about} kind="second" />}
+              {card && (
+                <Button kind="second" icon="bell" onTap={onAlert}>
+                  Add price alert
+                </Button>
+              )}
+            </div>
+          </section>
+          <Place listing={listing} />
+          <section className="panel">
+            <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
+              <div className="seller-buttons">
+                {!isOwn && <Button onTap={onMessage}>Message seller</Button>}
+                <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
+              </div>
+            </PersonLine>
+            {seller.hasCollection && (
+              <Link className="out" href={collectionHref(seller.handle)}>
+                See the collection of this seller
+              </Link>
+            )}
+          </section>
+          {card && <Details listing={listing} />}
+        </div>
+      </div>
+      <div className="about-more stack">
         {card && (
           <SoldPrices
             cardId={card.id}
             copy={grade ?? {}}
-            chart={grade && { grade, itemId: listing.id }}
+            chart={grade && { grade, hasAlert: true }}
           />
         )}
         <Suspense fallback={null}>
@@ -96,7 +139,8 @@ function gradeOf(slab: Listing['slab']): OneGrade | undefined {
 function Details({ listing: { card, slab, serial } }: { listing: Listing }) {
   const facts = [
     ['Grade', gradeText(slab) ?? 'Not graded'],
-    ['Number of the slab', slab?.certNumber],
+    ['Sport', card && card.sport !== 'other' ? SPORT_NAMES[card.sport] : null],
+    ['Certificate number', slab?.certNumber],
     ['Serial number', serial],
     ['Rookie card', card?.isRookie ? 'Yes' : null],
     ['Autograph', card?.isAutograph ? 'Yes' : null],

@@ -9,7 +9,7 @@ import { choose } from '../../parts/ask.tsx';
 import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Select } from '../../parts/Field.tsx';
-import { Frame, fromWidth, PersonIcons } from '../../parts/Frame.tsx';
+import { Frame, fromWidth } from '../../parts/Frame.tsx';
 import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
@@ -36,7 +36,7 @@ const useSoldBar = later(() => import('./SoldBar.tsx'));
 const useIsWide = fromWidth(1_200);
 
 const SWITCHES = [
-  { name: 'graded', label: 'Graded' },
+  { name: 'graded', label: 'Graded only' },
   { name: 'rookie', label: 'Rookies' },
   { name: 'autograph', label: 'Autographs' },
 ] as const;
@@ -104,6 +104,7 @@ export default function AllCards() {
   return (
     <Frame
       title="All cards"
+      hasSearch={false}
       top={
         <SearchField
           label="Search cards"
@@ -115,7 +116,6 @@ export default function AllCards() {
           onSearch={(text) => go(addressWith(path, { ...filters, q: text }))}
         />
       }
-      icons={<PersonIcons />}
       under={
         isWide ? (
           <Chips label="This list" chips={[lookUp, ...chosen]} />

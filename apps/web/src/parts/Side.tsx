@@ -9,23 +9,21 @@ import { Icon } from './icons.tsx';
 import { Sheet } from './Sheet.tsx';
 import { toast } from './toast.tsx';
 
-const SIDES: { side: Side; name: string; label: string; hint: string; done: string }[] = [
+const SIDES: { side: Side; label: string; hint: string; done: string }[] = [
   {
     side: 'buyer',
-    name: 'Buyer',
     label: 'I buy',
     hint: 'Find cards, follow them, make offers',
     done: 'You are buying now.',
   },
   {
     side: 'seller',
-    name: 'Seller',
     label: 'I sell',
     hint: 'Photograph cards, inventory, tables, sales',
     done: 'You are selling now.',
   },
 ];
-const nameOf = (side: Side) => SIDES.find((one) => one.side === side)?.name;
+export const nameOf = (side: Side) => (side === 'buyer' ? 'Buyer' : 'Seller');
 
 /**
  * Opens <SideSheet>. The frame of a page has it once for both chips: when somebody turns a tablet, the chip that has
@@ -51,27 +49,6 @@ export function SideChip() {
         <Icon name="sides" />
       </span>
     </button>
-  );
-}
-
-/** The same as a line of a list, for a page that has no chip on a phone. */
-export function SideRow() {
-  const side = useSide();
-  const setOpen = use(SideSheetOpener);
-  if (side === undefined) return null;
-  return (
-    <li className="row">
-      <button
-        type="button"
-        className="row-main"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <span className="row-text">Buying or selling</span>
-        <span className={`side ${side}`}>{nameOf(side)}</span>
-        <Icon name="next" />
-      </button>
-    </li>
   );
 }
 

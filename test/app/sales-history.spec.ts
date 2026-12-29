@@ -136,6 +136,9 @@ const more = (page: Page) => latest(page).getByRole('button', { name: 'More' });
 const table = (page: Page) => figure(page).locator('table');
 const tell = (page: Page) =>
   panel(page).getByRole('button', { name: 'Tell me when one is for sale' });
+/** The page of one card has the button near the price, and not in the panel. */
+const tellAt = (page: Page, path: string) =>
+  path.startsWith('/items/') ? page.getByRole('button', { name: 'Add price alert' }) : tell(page);
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Tell me when one is for sale' });
 
 /** Everything that the panel says about the sales agrees with what the API has sent. */
@@ -255,6 +258,7 @@ test('the page of a card has a chart, the numbers and the latest sales, for each
   await expect(panel(page).getByRole('link', { name: 'Look up sold prices' })).toHaveCount(2);
   await expect(panel(page).getByText(/ has the most sales/)).toHaveCount(0);
   await expect(panel(page).getByText(/^The newest /)).toHaveCount(0);
+  await expect(tell(page)).toHaveCount(0); // the page has "Add price alert"
   await check(page);
   await takeWidePictures(page, 'sales-history', figure(page));
 
@@ -308,7 +312,6 @@ test('a range that takes long says so, without the numbers of the one before', a
   await expect(figure(page)).toHaveCount(0);
   await expect(fact(page, 'Low')).toHaveCount(0);
   await expect(latest(page)).toHaveCount(0);
-  await expect(tell(page)).toBeVisible();
   // The page does not jump below the finger.
   expect((await panel(page).boundingBox())?.height).toBe(before?.height);
 
@@ -436,13 +439,13 @@ test('the alert begins with the grade of the chart, also for whoever has to sign
   ] as const) {
     await page.goto(path);
     await open(page);
-    await tell(page).click();
+    await tellAt(page, path).click();
     expect(await wanted(page), path).toEqual(expected);
     await check(page);
     await takePicture(page, 'sales-history-alert');
     await page.keyboard.press('Escape');
     await expect(sheet(page)).toHaveCount(0);
-    await expect(tell(page)).toBeFocused();
+    await expect(tellAt(page, path)).toBeFocused();
   }
 
   const session = JSON.stringify(await buyer.signIn());
@@ -454,7 +457,7 @@ test('the alert begins with the grade of the chart, also for whoever has to sign
     await makeUp(visitor, sold);
     await visitor.goto(path);
     await open(visitor);
-    await tell(visitor).click();
+    await tellAt(visitor, path).click();
     await expect(visitor).toHaveURL(`/sign-in?next=${encodeURIComponent(back)}`);
     await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('Sign in or sign up');
     // They have typed their code.
@@ -584,7 +587,7 @@ test('while nobody can pay there is no word about it', async ({ people, page }) 
     await page.goto(path);
     await open(page);
     await expect(chip(page, '90D')).toBeVisible();
-    if (!path.startsWith('/boxes')) await expect(tell(page)).toBeVisible();
+    if (!path.startsWith('/boxes')) await expect(tellAt(page, path)).toBeVisible();
     const labels = await panel(page)
       .locator('[aria-label]')
       .evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')).join('\n'));

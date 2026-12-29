@@ -221,7 +221,7 @@ test.describe('with a grader', () => {
     const { certNumber, itemId, path } = await addSlab(people, seller);
     await say(world, certNumber, found('GEM MT 10'));
     const page = await seller.open(path);
-    const number = page.getByLabel('Number of the slab');
+    const number = page.getByLabel('Certificate number');
     const grade = page.getByLabel('Grade', { exact: true });
     const answer = page.getByText('PSA knows this number, with the same grade.');
     await button(page).click();
@@ -265,7 +265,7 @@ test.describe('with a grader', () => {
     await page.goto('/sell/type');
     await page.getByRole('button', { name: 'It is not in the list' }).click();
     await page.getByLabel('Is it graded?').selectOption('PSA');
-    await page.getByLabel('Number of the slab').fill(certNumber);
+    await page.getByLabel('Certificate number').fill(certNumber);
     await expect(link(page)).toBeVisible();
     await expect(button(page)).toHaveCount(0);
     expect(await askedFor(world, certNumber)).toBe(2);

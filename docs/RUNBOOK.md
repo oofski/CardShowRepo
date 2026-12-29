@@ -1501,8 +1501,8 @@ All but "Nothing to do" need a reason and a note, for example "The font on the l
 
   Take a rating down for an insult or personal data, never because it is bad.
 - **Answers:** each notice can be answered once, also by someone who is suspended. **Answers to our messages** in the "Owner dashboard" has what waits, with what each is about. Without "Open the report" an admin did it without a report. What came in about the person later was not the reason. "Keep it" leaves everything as it is. "Take it back" undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. Both need a note, which the person reads. Before anyone has answered, "Take it back" is on the page of the person, under "What we have told them".
-- **"Same number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
-- **"A photo shows the number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
+- **"Same certificate number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
+- **"A photo shows the certificate number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
 - What an admin has decided about these two never comes back for the same item.
 
 ## Every week
