@@ -526,7 +526,8 @@ test('a second tap on "Add to my shop" types no price', async ({ people }) => {
   for (const [width, height, key, reducedMotion] of [
     [390, 844, '2', 'no-preference'],
     [844, 390, '1', 'no-preference'],
-    [1_440, 900, '2', 'reduce'], // whoever wants no movement gets it just as suddenly
+    // Whoever wants no movement gets it just as suddenly. The search for cards is above the button, and not above the pad.
+    [1_440, 900, '5', 'reduce'],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion });

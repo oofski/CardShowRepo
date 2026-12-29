@@ -165,7 +165,7 @@ interface SelectProps<T extends string> extends Around {
   /** The first line while nothing is chosen, such as "Choose a sport". */
   empty?: string;
   isDisabled?: boolean;
-  /** Only its value, without a border. A screen reader still gets the label. For an order at the top of a list. */
+  /** Without its label, which only a screen reader gets, and as wide as its value. For an order at the top of a list. */
   isBare?: boolean;
 }
 

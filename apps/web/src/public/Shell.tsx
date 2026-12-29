@@ -2,6 +2,7 @@ import '../screens/browse/browse.css';
 import type { ReactNode } from 'react';
 
 import { Brand } from '../look/Brand.tsx';
+import { FindCards } from '../parts/FindCards.tsx';
 import { Icon } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
 import { menuOf } from '../side.ts';
@@ -48,6 +49,9 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
           Version {VERSION}
         </a>
       </nav>
+      <FindCards>
+        <Person />
+      </FindCards>
       <header className="top">
         <div className="top-row">
           {back !== undefined && (
@@ -57,11 +61,7 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
           )}
           <h1 className="title">{title}</h1>
           <div className="top-end">
-            {back === undefined && (
-              <a className="icon-button" href="/account" aria-label="Sign in, or your account">
-                <Icon name="person" />
-              </a>
-            )}
+            {back === undefined && <Person className="only-narrow" />}
             {icons}
           </div>
         </div>
@@ -75,6 +75,12 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
     </div>
   );
 }
+
+const Person = ({ className = '' }: { className?: string }) => (
+  <a className={`icon-button ${className}`} href="/account" aria-label="Sign in, or your account">
+    <Icon name="person" />
+  </a>
+);
 
 /** Where the app has a heart. Nobody can follow anything before it is there. */
 export function StillHeart({ isInTop = false }: { isInTop?: boolean }) {

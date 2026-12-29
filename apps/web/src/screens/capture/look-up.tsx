@@ -148,6 +148,7 @@ function Finder({ reader, acceptor, onFound }: FinderProps) {
     <Frame
       title={TITLE}
       back="/cards"
+      hasSearch={false}
       bar={
         <Button
           kind="second"
