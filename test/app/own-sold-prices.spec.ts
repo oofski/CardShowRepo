@@ -197,3 +197,73 @@ test('whoever only keeps a collection sees it too, and a lost connection comes b
   await expect(panel(page).getByText(NONE)).toBeVisible();
   await expect(words(page)).toContainText('2001 Upper Deck Golf');
 });
+
+test('a colleague changes the grade, and the prices of the new one are there', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { visibility: 'private' });
+  const path = { itemId: id };
+  const start = Date.now();
+  const page = await (await people.addStaff(seller)).open(`/inventory/${id}`);
+  /** On another phone. This one hears of it when its owner comes back to the app, so many seconds after the start. */
+  const change = async (grade: string, seconds: number): Promise<void> => {
+    const { version } = await seller.ask('GET /v1/items/{itemId}', { path });
+    const slab = { grader: 'PSA', grade } as const;
+    await seller.ask('PATCH /v1/items/{itemId}', { path, body: { version, slab } });
+    await page.clock.setSystemTime(start + seconds * 1_000);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    );
+    await expect(page.getByLabel('Grade', { exact: true })).toHaveValue(grade);
+  };
+  await expect(title(page)).toBeVisible();
+  await page.clock.setSystemTime(start + 30_000);
+  await title(page).click();
+  await expect(words(page)).toHaveText(/ PSA 10$/);
+  // Closed meanwhile, and what it had shown is only a few seconds old.
+  await title(page).click();
+  await expect(words(page)).toBeHidden();
+  await change('8', 40);
+  await title(page).click();
+  await expect(words(page)).toHaveText(/ PSA 8$/);
+
+  await change('7', 80); // still open
+  await expect(words(page)).toHaveText(/ PSA 7$/);
+  await expect(panel(page).getByRole('link').first()).toHaveAttribute('href', /PSA\+7&/);
+});
+
+test('nothing moves when the rest of the panel comes late, and a tap before that counts', async ({
+  people,
+  openPhone,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { visibility: 'private' });
+  const page = await (await openPhone(await seller.signIn())).newPage();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route('**/_next/static/**/*.js', async (route) => {
+    const answer = await route.fetch();
+    if ((await answer.text()).includes('Look up sold prices')) await promise;
+    await route.fulfill({ response: answer });
+  });
+  await page.goto(`/inventory/${id}`);
+  await expect(page.getByRole('heading', { name: 'Photos' })).toBeVisible();
+  const space = () =>
+    page.getByRole('main').evaluate((main) => {
+      const [form, photos] = ['form', '#photos'].map((one) =>
+        main.querySelector(one)?.getBoundingClientRect(),
+      );
+      return (photos?.top ?? NaN) - (form?.bottom ?? NaN);
+    });
+  const before = await space();
+  await title(page).click({ timeout: 2_000 });
+  await expect(panel(page).getByText('Loading')).toBeAttached();
+  await check(page);
+  resolve();
+  await expect(words(page)).toBeVisible();
+  await expect(panel(page).getByText('Loading')).toHaveCount(0);
+  await expect(panel(page).locator('summary')).toBeFocused();
+  await title(page).click();
+  await expect(words(page)).toBeHidden();
+  expect(await space()).toBe(before);
+});

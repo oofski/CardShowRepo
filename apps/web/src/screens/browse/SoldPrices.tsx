@@ -14,21 +14,34 @@ import { dayText } from '../../text/times.ts';
 
 type Comps = Answer<'GET /v1/cards/{cardId}/comps'>;
 
-type SoldPricesProps =
-  | {
-      cardId: string;
-      /** The copies that count: a grade, those without a slab, or all when it is empty. */
-      copy: Pick<
-        NonNullable<Input<'GET /v1/cards/{cardId}/comps'>['query']>,
-        'grader' | 'grade' | 'raw'
-      >;
-    }
-  /** An own card, also while nobody else sees it. Its card and its grade count as they are saved. */
-  | { itemId: string };
+interface CardProps {
+  cardId: string;
+  /** The copies that count: a grade, those without a slab, or all when it is empty. */
+  copy: Pick<
+    NonNullable<Input<'GET /v1/cards/{cardId}/comps'>['query']>,
+    'grader' | 'grade' | 'raw'
+  >;
+}
+/** An own card, also while nobody else sees it. Its card and its grade count as they are saved. */
+interface OwnProps {
+  itemId: string;
+}
 
 /** What others have paid. Only few people look at it, so it is loaded when somebody opens it. */
-export function SoldPrices(of: SoldPricesProps) {
+export function SoldPrices(of: CardProps) {
   const [isOpen, setOpen] = useState(false);
+  return (
+    <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <h2>Sold prices</h2>
+      </summary>
+      <InSoldPrices {...of} isOpen={isOpen} />
+    </details>
+  );
+}
+
+/** What the panel has in it. The page of an own card has the panel itself, and loads this a moment later. */
+export function InSoldPrices({ isOpen, ...of }: (CardProps | OwnProps) & { isOpen: boolean }) {
   const isOwn = 'itemId' in of;
   const input = isOwn
     ? { path: { itemId: of.itemId } }
@@ -37,23 +50,17 @@ export function SoldPrices(of: SoldPricesProps) {
     isOwn ? 'GET /v1/items/{itemId}/comps' : 'GET /v1/cards/{cardId}/comps',
     isOpen ? input : 'skip',
   );
+  if (!isOpen) return null;
   return (
-    <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>
-        <h2>Sold prices</h2>
-      </summary>
-      {isOpen && (
-        <Loaded by={list}>
-          {(pages) => (
-            <div className="stack">
-              {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
-              <More list={list} />
-              {pages[0] && <Elsewhere {...pages[0].elsewhere} />}
-            </div>
-          )}
-        </Loaded>
+    <Loaded by={list}>
+      {(pages) => (
+        <div className="stack">
+          {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
+          <More list={list} />
+          {pages[0] && <Elsewhere {...pages[0].elsewhere} />}
+        </div>
       )}
-    </details>
+    </Loaded>
   );
 }
 
