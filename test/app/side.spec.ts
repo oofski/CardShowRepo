@@ -30,7 +30,7 @@ const says = (page: Page, text: string) =>
 
 const STRANGER = ['Cards', 'Booths', 'Sell', 'Watching', 'Deals'];
 const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
-const SELLER = ['Sell', 'Inventory', 'Tables', 'Deals', 'Cards'];
+const SELLER = ['Sell', 'Inventory', 'Booths', 'Deals', 'Cards'];
 const WITHOUT_SHOP = ['Sell', 'Deals', 'Booths', 'Watching', 'Cards'];
 
 /** A phone has room for five. A computer also has the collection when it is none of them. */
@@ -194,9 +194,9 @@ for (const width of [390, 1_440])
     await isSeller(page);
     await expect(page.getByRole('listitem').filter({ hasText: card.player })).toBeVisible();
     await takePicture(page, 'side-selling');
-    await menu(page).getByRole('link', { name: 'Tables' }).click();
-    await expect(heading(page)).toHaveText('My tables');
-    await expect(menu(page).locator('[aria-current]')).toHaveText('Tables');
+    await menu(page).getByRole('link', { name: 'Booths' }).click();
+    await expect(heading(page)).toHaveText('My booths');
+    await expect(menu(page).locator('[aria-current]')).toHaveText('Booths');
     await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
     await check(page);
     await takePicture(page, 'side-tables');
@@ -458,8 +458,8 @@ test('whoever turns a tablet while the sheet is open still has it, and can go on
     await page.keyboard.press('Escape');
     await expect(sheet(page)).toBeHidden();
     await expect(heading(page)).toBeFocused(); // and not nowhere
-    await menu(page).getByRole('link', { name: 'Tables' }).click();
-    await expect(heading(page)).toHaveText('My tables');
+    await menu(page).getByRole('link', { name: 'Booths' }).click();
+    await expect(heading(page)).toHaveText('My booths');
   }
   await page.setViewportSize(wide);
   await chip(page).click();

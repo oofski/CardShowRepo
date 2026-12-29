@@ -228,10 +228,10 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'follow "sale" in the answer. You pay for shipping. Sending it again changes nothing. A block of ' +
           'yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting ' +
           'shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it ' +
-          `to someone else at the table. After ${givenUpLimit} of them within ${givenUpDays} days no bid ` +
+          `to someone else at the booth. After ${givenUpLimit} of them within ${givenUpDays} days no bid ` +
           `can be accepted until the older ones are ${givenUpDays} days old, so say this first. A sale ` +
           'whose payment has failed does not count, whoever ends it, and ends by itself when the bidder ' +
-          'does not pay in time (payBy). When the bidder pays at the table after all, send the id of this ' +
+          'does not pay in time (payBy). When the bidder pays at the booth after all, send the id of this ' +
           `offer as offerId to POST /items/{id}/mark-sold: the first ${atTableLimit} of these within ` +
           `${givenUpDays} days do not count. A 409 is one of other_card (the item is another card or ` +
           `grade), removed (${REMOVED}), on_hold (someone has it on hold: take another one, or wait), ` +

@@ -30,7 +30,7 @@ const PICTURES = {
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'Table 214 at a card show with six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
+    alt: 'A booth at a card show with the sign “Table 214” and six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
   },
   field: {
     width: 1000,
@@ -81,7 +81,7 @@ const PICTURES = {
     width: 780,
     height: 1688,
     widths: [780],
-    alt: 'The app: a Bryce Young football card with the grade 10 for $85, at table 214 of the Lakeport Card Show, with the button “Make offer”.',
+    alt: 'The app: a Bryce Young football card with the grade 10 for $85, with “Table 214” at the Lakeport Card Show and the button “Make offer”.',
   },
   'app-who': {
     width: 780,

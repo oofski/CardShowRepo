@@ -254,7 +254,7 @@ test('the page of a card has a chart, the numbers and the latest sales, for each
   await expect(figure(page)).toHaveAccessibleName('PSA 10');
   await agree(page, within(90, TENS));
   await expect(latest(page).getByRole('term')).toHaveCount(10);
-  await expect(panel(page).getByText('Sales at a table are not counted.')).toBeVisible();
+  await expect(panel(page).getByText('Sales at a booth are not counted.')).toBeVisible();
   await expect(panel(page).getByRole('link', { name: 'Look up sold prices' })).toHaveCount(2);
   await expect(panel(page).getByText(/ has the most sales/)).toHaveCount(0);
   await expect(panel(page).getByText(/^The newest /)).toHaveCount(0);

@@ -1120,3 +1120,16 @@ The founder, who owns Dealt Cards, wants to see all users in the dashboard, abov
 - **Known limits:** when somebody takes over the account of an admin, nobody can say whose email they have looked at, so the [RUNBOOK](RUNBOOK.md#an-admin-account-was-taken-over) takes all of them. A search looks at every row. With 50,000 people it took half a second, and an index would need a migration.
 - **For the lawyer:** the privacy notice has to say that we see this (question 15 in [LAW.md](LAW.md)).
 - API 1.13.0, no migration.
+
+### D71. Booth, and not table (2026-12-29)
+
+The founder has compared the app with their own design and said yes to three changes. The older decisions keep their words.
+
+- **One word for the place of a seller: "Booth".** The app said "Booths" in one menu, "Tables" in the other, and "Table 214" on every card. Now it says "Booth" wherever a person reads it: lists, cards, deals, refusals, news, the sign with the QR code, the pages for admins, the website and the document of the API. The seller has "Booths" in the menu, and the page is "My booths".
+- **The booths of a show are boxes next to each other from 900 px on**, two or three as they fit. On a phone they stay one box with lines. The whole box opens the booth, and all of a row are equally high.
+- **The number is large and the seller below it is small**, because people look for "214" in a list of hundreds.
+- **What stays:** the addresses (`/seller/tables`, `/booths/...`), the names in the API (`tableNumber`, `table_taken`), the columns of the database and of a file, and the names in the code. So old links, printed QR codes and an app that was open before the update keep working. API 1.13.0, no migration.
+- **Whoever types is understood with both words:** "Booth 214", "booth #214", "Table 214" and "214" are all 214, and the field to find a booth takes both too. A place with a name keeps the words of its seller: "Hall 2, Table 14" stays as it is, and the app puts no "Booth" before it.
+- What was written before keeps its words: news that is stored, and "What is new".
+- A test reads every text in the code and fails when "table" comes back for the place of a seller (`apps/web/test/booth-word.test.ts`). It has a list of the texts that may say it, each with the reason.
+- **Known limit:** four pictures of the website still show the old words: `table` (the sign "Table 214"), `app-card` and `app-who` ("Table 214"), and `app-offer` ("Sold at the table").

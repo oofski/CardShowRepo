@@ -74,7 +74,7 @@ export function SaleTrouble({ entry, onDone }: TroubleProps<SaleEntry>) {
             )
           }
         >
-          Yes, sold at the table
+          Yes, sold at the booth
         </Button>
       </Question>
     );

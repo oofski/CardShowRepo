@@ -55,14 +55,14 @@ export function ShowPage({ show, shows, now, children }: ShowPageProps) {
         {!isClosed && <MainLink href={`/cards?showId=${show.id}`}>Open its cards</MainLink>}
       </section>
       {!isClosed && (
-        <section className="stack tight" data-nosnippet="">
+        <section className="stack tight booths" data-nosnippet="">
           <h2>Sellers who use this app</h2>
           {show.boothCount === 0 ? (
-            <Empty text="No seller has added a table yet." />
+            <Empty text="No seller has added a booth yet." />
           ) : (
             <>
               <p className="muted">
-                {countText({ count: show.boothCount, isMore: false }, ['table', 'tables'])}
+                {countText({ count: show.boothCount, isMore: false }, ['booth', 'booths'])}
               </p>
               {/* The room for them, or the shows below would jump. */}
               <div className="shapes stack" aria-hidden="true">

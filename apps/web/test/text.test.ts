@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { cleanTableNumber } from '@app/domain';
 import { expect, test } from 'vitest';
 
 import { cardName } from '../src/text/card-name.ts';
@@ -171,11 +172,11 @@ const place = (
 };
 
 test('says where a card is', () => {
-  expect(place([booth('214')])).toBe('Table 214');
+  expect(place([booth('214')])).toBe('Booth 214');
   expect(place([booth('Lobby')])).toBe('Lobby');
-  expect(place([booth(null)])).toBe('At Dallas Card Show, table not known yet');
+  expect(place([booth(null)])).toBe('At Dallas Card Show, booth not known yet');
   // On the clock of the show it is still the day before.
-  expect(place([booth('214', later)])).toBe('Austin Card Fair, Jan 3 · Table 214');
+  expect(place([booth('214', later)])).toBe('Austin Card Fair, Jan 3 · Booth 214');
   expect(place([booth(null, later)])).toBe('Austin Card Fair, Jan 3');
   expect(place([], { visibility: 'next_show' })).toBe('Next show, date not known yet');
   expect(place([])).toBe('Ask the seller where to see it');
@@ -186,21 +187,39 @@ test('says where a card is', () => {
 });
 
 test('says a word about shipping only while people can pay online', () => {
-  expect(place([booth('214')], { ships: true, payments: true })).toBe('Table 214 · Ships');
+  expect(place([booth('214')], { ships: true, payments: true })).toBe('Booth 214 · Ships');
   expect(place([], { ships: true, payments: true })).toBe('Ships');
-  expect(place([booth('214')], { ships: true })).toBe('Table 214');
+  expect(place([booth('214')], { ships: true })).toBe('Booth 214');
   expect(place([], { ships: true })).toBe('Ask the seller where to see it');
 });
 
-test('writes a table as it is on the sign', () => {
+test('writes a booth as it is on the sign', () => {
   expect(['214', 'A12', '214-216', '533, 537', 'Lobby', 'B-12'].map(tableText)).toEqual([
-    'Table 214',
-    'Table A12',
-    'Tables 214-216',
-    'Tables 533, 537',
+    'Booth 214',
+    'Booth A12',
+    'Booths 214-216',
+    'Booths 533, 537',
     'Lobby',
-    'Table B-12',
+    'Booth B-12',
   ]);
+});
+
+test('says "booth" once, however somebody has typed it', () => {
+  const shown = (typed: string) => tableText(cleanTableNumber(typed) ?? '');
+  for (const typed of ['214', 'Booth 214', 'booth #214', 'Booth 214', 'BOOTH: 214']) {
+    expect(shown(typed)).toBe('Booth 214');
+  }
+  expect(shown('Booths 214-216')).toBe('Booths 214-216');
+  // A name stays as it was typed, also one from before that says "table".
+  for (const typed of [
+    'Booth North 5',
+    'Hall 2, Booth 14',
+    'Hall 2, Table 14',
+    'booth by door 3',
+  ]) {
+    expect(shown(typed)).toBe(typed);
+  }
+  expect(shown('North 5')).toBe('Booth North 5');
 });
 
 test('times are on the clock of the phone', () => {

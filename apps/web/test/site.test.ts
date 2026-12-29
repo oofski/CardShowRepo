@@ -750,24 +750,24 @@ describe('the home page', () => {
     };
     const past = '2020-01-09T14:00:00Z';
     const future = '2999-01-09T14:00:00Z';
-    expect(await whereIn({ booths: atTable(past) })).toBe('Table 214 · Lakeport Card Show');
+    expect(await whereIn({ booths: atTable(past) })).toBe('Booth 214 · Lakeport Card Show');
     expect(await whereIn({ booths: atTable(future) })).toBe(
-      'Lakeport Card Show, Jan 9 · Table 214',
+      'Lakeport Card Show, Jan 9 · Booth 214',
     );
     const [booth] = atTable(past);
     const unknown = booth ? [{ ...booth, tableNumber: null }] : [];
-    expect(await whereIn({ booths: unknown })).toBe('At Lakeport Card Show, table not known yet');
+    expect(await whereIn({ booths: unknown })).toBe('At Lakeport Card Show, booth not known yet');
     expect(await whereIn({ booths: [] })).toBe('Ask the seller where to see it');
     expect(await whereIn({ booths: [] }, true)).toBe('Ships');
     // The show stands next to its table, and not behind what comes after that.
     expect(await whereIn({ booths: atTable(past) }, true)).toBe(
-      'Table 214 · Lakeport Card Show · Ships',
+      'Booth 214 · Lakeport Card Show · Ships',
     );
     expect(await whereIn({ booths: atTable(future) }, true)).toBe(
-      'Lakeport Card Show, Jan 9 · Table 214 · Ships',
+      'Lakeport Card Show, Jan 9 · Booth 214 · Ships',
     );
     expect(await whereIn({ booths: unknown }, true)).toBe(
-      'At Lakeport Card Show, table not known yet · Ships',
+      'At Lakeport Card Show, booth not known yet · Ships',
     );
     // A place can have the name with which that of the show begins.
     const lake = (startsAt: string) =>

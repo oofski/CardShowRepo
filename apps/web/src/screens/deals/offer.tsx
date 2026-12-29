@@ -101,7 +101,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
   });
   const steps = isOnline
     ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete']
-    : ['Sent', 'Accepted', inCollection ? 'Done' : 'Sold at the table'];
+    : ['Sent', 'Accepted', inCollection ? 'Done' : 'Sold at the booth'];
   const done = doneOf(offer);
   const { handledBy } = offer;
   return (

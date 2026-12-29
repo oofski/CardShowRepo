@@ -222,7 +222,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
       schema: {
         summary: 'Add an expense',
         description:
-          'A table, gas and the like. An app that was offline can send a clientId of its own: the same ' +
+          'A booth, gas and the like. An app that was offline can send a clientId of its own: the same ' +
           'one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show.',
         tags,
         body: z.strictObject({
@@ -232,7 +232,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
             .describe('What it was for, also when that show is over or cancelled. null = no show'),
           spentOn: day.describe('2026-03-07'),
           amountCents: centsSchema.min(1),
-          note: lineSchema(200).describe('Table at the show'),
+          note: lineSchema(200).describe('Booth at the show'),
         }),
         response: { 200: expenseSchema, 201: expenseSchema, 409: errorBodySchema },
       },

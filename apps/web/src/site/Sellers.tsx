@@ -81,10 +81,10 @@ export function Sellers({ known }: { known: Known }) {
         <Screen name="app-who" isWhole />
       </Pair>
       <Full picture={<Picture name="sign" wide="100vw" />}>
-        <h2>One code for your whole table.</h2>
+        <h2>One code for your whole booth.</h2>
         <p className="lead">
           Print your QR code and stand it next to your cards. Whoever scans it sees every card that
-          you show online, also those that are not on the table.
+          you show online, also those that are not at your booth.
         </p>
       </Full>
       <Pair>
@@ -110,7 +110,7 @@ export function Sellers({ known }: { known: Known }) {
           <div className="words">
             <h2>Did the show pay off?</h2>
             <p className="lead">
-              Type in what your cards and your table cost you. The {planned.seller.price} plan shows
+              Type in what your cards and your booth cost you. The {planned.seller.price} plan shows
               your profit. The {planned.team.price} plan also shows it for each show.
             </p>
           </div>
@@ -152,7 +152,7 @@ export function Sellers({ known }: { known: Known }) {
               NO_SIGNAL,
               {
                 title: 'Say where you stand.',
-                text: 'Choose the show and type your table number. Buyers see it at once. Until the show confirms it, they read that only you say so.',
+                text: 'Choose the show and type your booth number. Buyers see it at once. Until the show confirms it, they read that only you say so.',
               },
             ]}
           />

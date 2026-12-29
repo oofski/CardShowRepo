@@ -39,7 +39,7 @@ function readTables(item: string): Tables | undefined {
   return HALF_TABLE.test(item) ? named(item) : undefined;
 }
 
-/** "Tables #537 #533" becomes "537, 533". Names stay as typed. undefined = it says nothing. */
+/** "Booths #537 #533" and "Tables #537 #533" become "537, 533". Names stay as typed. undefined = it says nothing. */
 export function cleanTableNumber(typed: string): string | undefined {
   const text = typed
     .replaceAll(/\p{Cf}/gu, '') // cannot be seen, so nobody would know why 214 is not 214
@@ -54,7 +54,9 @@ export function cleanTableNumber(typed: string): string | undefined {
 /** Which tables a table number means. */
 export function tablesIn(tableNumber: string | null): Tables[] {
   if (tableNumber === null) return [];
-  return readNumbers(tableNumber)?.tables ?? [named(tableNumber.toUpperCase())];
+  // One seller says "Hall 2, Table 14" and another "Hall 2, Booth 14".
+  const name = tableNumber.toUpperCase().replaceAll(/\bTABLE(?=S?(?![A-Z]))/g, 'BOOTH');
+  return readNumbers(tableNumber)?.tables ?? [named(name)];
 }
 
 /** Whether two sellers have a table in common, which can be right: some dealers share one. */

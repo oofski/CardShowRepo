@@ -469,11 +469,11 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
   const sheet = page.getByRole('dialog', { name: 'Add a show' });
   await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
   await expect(sheet.getByText('Convention Center, Dallas')).toBeVisible();
-  const field = sheet.getByLabel('Table number');
+  const field = sheet.getByLabel('Booth number');
   await field.fill('#');
   await check(page);
   await sheet.getByRole('button', { name: 'I will be there' }).click();
-  await expect(field).toHaveAccessibleDescription(/Write the number on your table/);
+  await expect(field).toHaveAccessibleDescription(/Write the number of your booth/);
   await expect(field).toBeFocused();
   await field.fill('table 214');
   // The answer gets lost. It is no second table, and nobody has to know.
@@ -482,7 +482,7 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
   await lost.done;
   await expect(sheet).toBeHidden();
   const mine = place(page, name);
-  await expect(mine.getByText('Table 214')).toBeVisible();
+  await expect(mine.getByText('Booth 214')).toBeVisible();
   await expect(
     mine.getByText('Everyone sees it. The show has not confirmed it yet.'),
   ).toBeVisible();
@@ -495,10 +495,10 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
   ]);
   await check(page);
 
-  await mine.getByRole('button', { name: 'Change table' }).click();
-  await page.getByRole('dialog').getByLabel('Table number').fill('');
+  await mine.getByRole('button', { name: 'Change booth' }).click();
+  await page.getByRole('dialog').getByLabel('Booth number').fill('');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(mine.getByText('Table not known yet')).toBeVisible();
+  await expect(mine.getByText('Booth not known yet')).toBeVisible();
 
   await mine.getByRole('button', { name: 'Leave' }).click();
   const question = page.getByRole('dialog', { name: `Leave ${name}?` });
@@ -620,7 +620,7 @@ test('a table that somebody of the team was faster to add is not passed over', a
   await page.getByRole('button', { name: 'Add a show' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a show' });
   await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
-  await sheet.getByLabel('Table number').fill('214');
+  await sheet.getByLabel('Booth number').fill('214');
   const { days } = await staff.ask('GET /v1/shows/{showId}', { path: { showId } });
   await staff.ask('POST /v1/shows/{showId}/booths', {
     path: { showId },
@@ -628,14 +628,14 @@ test('a table that somebody of the team was faster to add is not passed over', a
   });
   await sheet.getByRole('button', { name: 'I will be there' }).click();
   await expect(sheet).toBeHidden();
-  const note = page.getByText(`Your team has added ${name} already. It says: Table 9.`);
+  const note = page.getByText(`Your team has added ${name} already. It says: Booth 9.`);
   await expect(note).toBeVisible();
   await check(page);
   // They have seen it, and say themselves which one it is.
-  await place(page, name).getByRole('button', { name: 'Change table' }).click();
-  await page.getByRole('dialog').getByLabel('Table number').fill('215');
+  await place(page, name).getByRole('button', { name: 'Change booth' }).click();
+  await page.getByRole('dialog').getByLabel('Booth number').fill('215');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(place(page, name).getByText('Table 215')).toBeVisible();
+  await expect(place(page, name).getByText('Booth 215')).toBeVisible();
   await expect(page.getByText(/^Your team has added/)).toHaveCount(0);
 });
 
@@ -648,14 +648,14 @@ test('a table that the show gave to somebody else says so under its number', asy
   await page.getByRole('button', { name: 'Add a show' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a show' });
   await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
-  await sheet.getByLabel('Table number').fill('214');
+  await sheet.getByLabel('Booth number').fill('214');
   await sheet.getByRole('button', { name: 'I will be there' }).click();
-  await expect(sheet.getByLabel('Table number')).toHaveAccessibleDescription(
-    /The show gave this table to another seller. Look at your number again./,
+  await expect(sheet.getByLabel('Booth number')).toHaveAccessibleDescription(
+    /The show gave this booth to another seller. Look at your number again./,
   );
-  await sheet.getByLabel('Table number').fill('215');
+  await sheet.getByLabel('Booth number').fill('215');
   await sheet.getByRole('button', { name: 'I will be there' }).click();
-  await expect(place(page, name).getByText('Table 215')).toBeVisible();
+  await expect(place(page, name).getByText('Booth 215')).toBeVisible();
 });
 
 /** What a phone reads in a picture. */
@@ -692,9 +692,9 @@ test('the QR code for the table opens the shop, also from paper', async ({
   const loaded = () =>
     page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name));
   const file = expect.stringContaining(await fileWith('Data too long'));
-  await page.getByRole('button', { name: 'QR code for my table' }).waitFor();
+  await page.getByRole('button', { name: 'QR code for my booth' }).waitFor();
   expect(await loaded()).not.toContainEqual(file);
-  await page.getByRole('button', { name: 'QR code for my table' }).click();
+  await page.getByRole('button', { name: 'QR code for my booth' }).click();
   const code = page.getByRole('img', { name: 'QR code with the address below' });
   await expect(code.locator('path')).toHaveAttribute('d', /^M/);
   expect(await loaded()).toContainEqual(file);
@@ -781,7 +781,7 @@ test('somebody on the team finds no page of the owner, and their phone asks for 
   const page = await staff.open('/account');
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await expect(page.getByRole('main').getByRole('link', { name: 'Tables' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Booths' })).toBeVisible();
   for (const name of ['Team', 'Money', 'Plan', 'Payouts']) {
     await expect(page.getByRole('link', { name })).toHaveCount(0);
   }

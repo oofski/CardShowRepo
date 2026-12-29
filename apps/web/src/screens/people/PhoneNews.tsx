@@ -104,7 +104,7 @@ export function AskForNews({ after }: AskForNewsProps) {
   let question: { text: string; yes: string; onYes: () => unknown } | undefined;
   if (push.state === 'off') {
     const { boothOfferMinutes } = settings.times;
-    const atTheTable = `An offer at the table lasts ${boothOfferMinutes} minutes. Shall this phone tell you of new ones, also while the app is closed?`;
+    const atTheTable = `An offer at the booth lasts ${boothOfferMinutes} minutes. Shall this phone tell you of new ones, also while the app is closed?`;
     const text = {
       offer: 'Shall this phone tell you when they answer, also while the app is closed?',
       want: 'Shall this phone tell you when one is for sale, also while the app is closed?',

@@ -56,7 +56,7 @@ export default function Account() {
           <section className="stack tight">
             <h2>Your shop</h2>
             <ul className="rows">
-              <Row href="/seller/tables">Tables</Row>
+              <Row href="/seller/tables">Booths</Row>
               {own && <Row href="/seller/team">Team</Row>}
               {own && <Row href="/seller/money">Money</Row>}
               {own && <Row href="/seller/plan">Plan</Row>}

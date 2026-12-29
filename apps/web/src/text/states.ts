@@ -122,7 +122,7 @@ const SHOWN_HOLD_OVER: Partial<typeof HOLD_OVER> = {
 };
 
 interface AboutOffer {
-  /** Where the seller is, such as Table 214. */
+  /** Where the seller is, such as Booth 214. */
   table?: string | undefined;
   /** What was paid at the table. It can be less than the offer, which does not say so. */
   paidCents?: number | undefined;
@@ -188,7 +188,7 @@ function sentOffer(offer: Offer, until: string, isStuck = false): State {
 function heldOffer(
   { you, other, amountCents, hold }: Offer,
   now: number,
-  table = 'the table of the seller',
+  table = 'the booth of the seller',
 ): State {
   const until = hold?.expiresAt ? ` until ${timeText(hold.expiresAt, now)}` : '';
   return you === 'buyer'
@@ -198,7 +198,7 @@ function heldOffer(
       }
     : {
         text: `On hold for ${other.displayName}${until}.`,
-        next: `They come to your table and pay ${money(amountCents)}.`,
+        next: `They come to your booth and pay ${money(amountCents)}.`,
       };
 }
 
@@ -293,7 +293,7 @@ const ENDED: Record<NonNullable<Sale['endedBecause']>, Both> = {
   payment_failed: both('It was not paid in time.'),
   cancelled_by_buyer: { buyer: 'You cancelled it.', seller: 'The buyer cancelled it.' },
   cancelled_by_seller: { buyer: 'The seller cancelled it.', seller: 'You cancelled it.' },
-  sold_at_booth: both('It was sold at the table.'),
+  sold_at_booth: both('It was sold at the booth.'),
   not_shipped: {
     buyer: 'The seller did not send it in time.',
     seller: 'You did not send it in time.',

@@ -132,7 +132,7 @@ test('shows and takes down many, with the reason for each that was refused', asy
   await check(page);
   await page.getByRole('button', { name: 'Publish 3', exact: true }).click();
   const ways = page.getByRole('dialog', { name: 'Publish 3 cards' });
-  await expect(ways.getByText('Table 214 at Card Show')).toBeVisible();
+  await expect(ways.getByText('Booth 214 at Card Show')).toBeVisible();
   await check(page);
   await ways.getByRole('button', { name: 'Publish 3 cards' }).click();
   const outcome = page.getByRole('dialog', { name: '2 published, 1 not' });
@@ -1350,7 +1350,7 @@ test.describe('with payments', () => {
     await page.getByRole('link', { name: '1 needs you' }).click();
     await expect(page.getByText('they get all their money back')).toBeVisible();
     expect(await salesOf(world, card.id)).toHaveLength(1);
-    await page.getByRole('button', { name: 'Yes, sold at the table' }).click();
+    await page.getByRole('button', { name: 'Yes, sold at the booth' }).click();
     await expect.poll(async () => (await salesOf(world, card.id)).length, SOON).toBe(2);
     expect(await salesOf(world, card.id)).toMatchObject([
       { channel: 'online', state: 'refunded' },
@@ -1358,7 +1358,7 @@ test.describe('with payments', () => {
     ]);
   });
 
-  test('cards that cannot be sent are shown for the table only', async ({ people }) => {
+  test('cards that cannot be sent are shown for the booth only', async ({ people }) => {
     const seller = await people.addSeller();
     const card = await people.addItem(seller, { ships: true, visibility: 'private' });
     const page = await seller.open('/inventory');
@@ -1376,8 +1376,8 @@ test.describe('with payments', () => {
     const outcome = page.getByRole('dialog', { name: 'Not published' });
     await expect(outcome.getByText('1 card not published')).toBeVisible();
     await check(page);
-    await outcome.getByRole('button', { name: 'For the table only' }).click();
-    await page.getByRole('button', { name: 'Yes, for the table only' }).click();
+    await outcome.getByRole('button', { name: 'For the booth only' }).click();
+    await page.getByRole('button', { name: 'Yes, for the booth only' }).click();
     await expect(page.getByText('1 is published now.')).toBeVisible();
     await expect(rowOf(page, card.player)).toContainText('$390');
     const [item] = (await seller.ask('GET /v1/items')).items;
@@ -1418,8 +1418,8 @@ test.describe('with payments', () => {
         const headers = { 'access-control-allow-origin': origin };
         return route.fulfill({ status, headers, json });
       });
-      await outcome.getByRole('button', { name: 'For the table only' }).click();
-      await page.getByRole('button', { name: 'Yes, for the table only' }).click();
+      await outcome.getByRole('button', { name: 'For the booth only' }).click();
+      await page.getByRole('button', { name: 'Yes, for the booth only' }).click();
       await isOut;
       await outcome.getByRole('button', { name: 'Close' }).click();
       await page.getByRole('link', { name: 'News', exact: true }).click();

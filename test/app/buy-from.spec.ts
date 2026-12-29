@@ -105,7 +105,7 @@ test('the page of a card shows who else has the same one, the cheapest first', a
   await readOn(page);
   await expect(rows(page)).toHaveCount(4);
   expect(await pathsIn(page)).toEqual([cheap, middle, dear, soon].map((one) => `/items/${one}`));
-  await expect(rows(page).nth(0)).toHaveText(`Northside Cards@${near.handle}Table 214$380`);
+  await expect(rows(page).nth(0)).toHaveText(`Northside Cards@${near.handle}Booth 214$380`);
   // Nobody has to walk to a table for one that somebody else gets.
   await expect(rows(page).nth(1)).toHaveText(
     `No photo yetLone Star Breaks@${far.handle}LobbyOn hold$450`,

@@ -302,10 +302,10 @@ test.each(SHOWN_CASES)(
   },
 );
 
-test('an offer for a card that is only shown never speaks of a table or a seller', () => {
+test('an offer for a card that is only shown never speaks of a booth or a seller', () => {
   expect(SHOWN_CASES.length).toBeGreaterThan(30);
   const all = Object.values(SHOWN_SENTENCES).flatMap((said) => Object.values(said).flat());
-  expect(all.join(' ')).not.toMatch(/table|seller|authentic|verified|guarantee|safe/i);
+  expect(all.join(' ')).not.toMatch(/table|booth|seller|authentic|verified|guarantee|safe/i);
 });
 
 test('a card that is only shown can be done late, and nobody promises what the owner has switched off', () => {
@@ -369,12 +369,12 @@ test('an offer at the table, from both sides', () => {
 
 test('a hold says until when, and where to pay', () => {
   const held = { status: 'accepted', hold: { ...hold, isActive: true } } as const;
-  expect(say(offerState({ ...offer, ...held }, NOW, { table: 'Table 214' }))).toBe(
-    'It is yours until 2:47 PM. Pay $380 at Table 214 and show this page.',
+  expect(say(offerState({ ...offer, ...held }, NOW, { table: 'Booth 214' }))).toBe(
+    'It is yours until 2:47 PM. Pay $380 at Booth 214 and show this page.',
   );
   // Nobody knows the table yet.
   expect(ofOffer('buyer', held)).toBe(
-    'It is yours until 2:47 PM. Pay $380 at the table of the seller and show this page.',
+    'It is yours until 2:47 PM. Pay $380 at the booth of the seller and show this page.',
   );
   expect(ofOffer('seller', held)).toMatch(/^On hold for Jordan until 2:47 PM\./);
 });

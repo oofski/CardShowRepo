@@ -11,7 +11,7 @@ const settingsSchema = z
       .describe(
         'false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. ' +
           'Hide saving a card, the address, bidding and accepting bids, online offers, "ships" of items and ' +
-          'listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the table: offers there, ' +
+          'listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the booth: offers there, ' +
           'holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, ' +
           'so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any',
       ),
@@ -42,8 +42,8 @@ const settingsSchema = z
       ),
     times: z
       .object({
-        boothOfferMinutes: z.int().describe('An offer at the table'),
-        boothHoldMinutes: z.int().describe('To buy at the table what was accepted'),
+        boothOfferMinutes: z.int().describe('An offer at the booth'),
+        boothHoldMinutes: z.int().describe('To buy at the booth what was accepted'),
         onlineOfferMinutes: z.int(),
         bidMinutes: z.int(),
         collectionOfferMinutes: z

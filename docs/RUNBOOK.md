@@ -303,7 +303,7 @@ This does not go back:
 - Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
 - A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`.
 - Collections of people without a shop. For a version from before migration 0017 each of them is a small shop: they see an inventory, and could publish a card. Nothing gets public by itself, and the pages of collections are not there. After the next deploy it is as before. A card that somebody has published meanwhile stays for sale without a shop. `select a.id from app.seller_accounts a where not a.is_shop and exists (select from app.items i where i.seller_id = a.id and i.visibility <> 'private');` finds them. Set `is_shop = true` there, because they wanted one.
-- Offers for cards of a collection (migration 0018). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before takes such an offer for one at the table: an owner without a shop does not see theirs, a yes holds for 30 minutes, and any change of the card ends the open ones. The clock ends all the others. No money can move.
+- Offers for cards of a collection (migration 0018). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before takes such an offer for one at the booth: an owner without a shop does not see theirs, a yes holds for 30 minutes, and any change of the card ends the open ones. The clock ends all the others. No money can move.
 - The rule about answers of PSA (migration 0019). It has the line `-- contract:`, but no version has a grader connected, so none writes there and a way back works.
 
 Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
@@ -332,7 +332,7 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
    | "This phone cannot keep anything new. It may be full." | The phone has no room | What waits still goes out. Leave the app open, and make room on the phone. Never delete the app. When the sentence stands next to a button, that tap has changed nothing: make room first, and tap again |
 
 2. **"Something waits on this phone. Sign in again to send it.",** and nobody is signed in: only the person who has done it can send it. They sign in on this phone. When somebody else is signed in, their account says "Something of another person waits on this phone."
-3. **Nothing waits, and it is not under Deals, Sales?** Then look from our side. In the SQL editor, the last sales at a table of one shop. `sold_at` is when somebody tapped, and `created_at` when it reached us:
+3. **Nothing waits, and it is not under Deals, Sales?** Then look from our side. In the SQL editor, the last sales at a booth of one shop. `sold_at` is when somebody tapped, and `created_at` when it reached us:
 
    ```sql
    select s.item_id, s.price_cents, s.sold_at, s.created_at, w.handle as sold_by
@@ -369,7 +369,7 @@ Not tried on a real phone.
 | "Another app is using the camera." or "The camera has stopped." | A call, or another app | Close that app, then "Try again" |
 | "The scanner did not load" | The file that reads the codes is not on the phone | It tries again by itself when there is a connection. "Try again" does it at once |
 | Nothing opens, but the camera runs | The code is scratched, too bright or too small | Light on, hold the slab at an angle, 2x. After 8 seconds the page offers the other ways |
-| "You have this one." or "Your shop had this number before." | The slab has been added already | Nothing. The first has "Sold" as its button, for a sale at the table. The second has "Open it" |
+| "You have this one." or "Your shop had this number before." | The slab has been added already | Nothing. The first has "Sold" as its button, for a sale at the booth. The second has "Open it" |
 | "This photo shows the number ..." | The photo shows another slab than the card. It never counts | Take the photo of the right slab |
 | "This photo did not work. Take it again." | The file did not arrive or was broken | Take it again |
 | "This photo is not here at the moment." | Supabase Storage does not give the picture | See "Photos" below. Everything else goes on |
@@ -508,7 +508,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    ```
 
    Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. `new-project` works only this once. Then start the schedule again, as it was before.
-9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again. What still waited on a phone is sent after the sign-in, so nobody deletes the app.
+9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the booth since then look unsold, so they mark them as sold again. What still waited on a phone is sent after the sign-in, so nobody deletes the app.
 
 **`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
 
@@ -1059,13 +1059,13 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 | --- | --- | --- |
 | `on` | Needed | Everything works |
 | `off` | Still there (only staging) | Nothing new begins: no card, bid, online offer, payout check or plan, and nothing that ships goes live. **What had begun runs to its end:** charges, refunds, payouts, disputes, plans that are cancelled |
-| `off` | None (production) | The same, and the worker asks Stripe nothing. Offers at the table, holds, booth sales, messages, want lists, search and photos work as always |
+| `off` | None (production) | The same, and the worker asks Stripe nothing. Offers at the booth, holds, booth sales, messages, want lists, search and photos work as always |
 
 Whoever tries it all the same gets a 409 with the code `payments_off`, and nobody gets an error report for it.
 
 **Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
 
-**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Owner dashboard", People, "See all", the person, "Give them a plan".
+**While payments are off,** new items are only for the booth. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Owner dashboard", People, "See all", the person, "Give them a plan".
 
 **Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
 
@@ -1096,7 +1096,7 @@ A bank can still take money back months after a sale. Without the key we only le
 
 - The buyer reads "A purchase needs you", and has **24 hours** to pay in the app, with another card or after a question of their bank. Nobody else can buy the item meanwhile. The seller is told nothing, but sees that the payment has failed.
 - When the buyer does not pay, the sale is cancelled and the item is for sale again, at once and by itself. Both are told.
-- The seller can cancel earlier, and also sell the card at the table. That does not count against them.
+- The seller can cancel earlier, and also sell the card at the booth. That does not count against them.
 - Whoever has two purchases in 30 days that ended unpaid cannot bid for a while: [Bids and news](#bids-and-news).
 
 **Somebody asks about it?** In the SQL editor. `declined`: another card can help. `confirm`: the bank wants to ask the buyer. Only their bank knows why it said no.
@@ -1409,8 +1409,8 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Bids and news
 
-- **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the table, the seller has to choose them under "Who bought it?", and then the first five a month do not count either. Offers still work.
-- **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid. That counts too when the seller ended the sale after the card was declined. It does not when the bank only wanted to ask the buyer, when the buyer paid at the table, or when the money came after all.
+- **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the booth, the seller has to choose them under "Who bought it?", and then the first five a month do not count either. Offers still work.
+- **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid. That counts too when the seller ended the sale after the card was declined. It does not when the bank only wanted to ask the buyer, when the buyer paid at the booth, or when the money came after all.
 - **The bids on a card look old:** everyone sees them as they were at the last full hour, the sellers too (D31).
 - **Past prices, feed and market page** read the sales themselves. They have no job and no copy. To take an invented sale out everywhere, take its item down.
 - **These jobs catch up by themselves** after the worker was down, and tell nobody twice:
@@ -1448,7 +1448,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 - **Add a show:** in the app under Your account, "Owner dashboard", **Add a show**. The days and hours are those on the door of the hall. Everyone sees it at once.
 - **Let somebody else run it:** write their short name into "Who runs it?". They can run this show and no other. The app has no list of these shows, so send them the address `https://<the app>/shows/<id>/manage`. To find it, open the show in the "Owner dashboard" in a browser on a computer, and copy it from there.
-- **A show moves or is cancelled:** "Change it" and "Cancel it" on the same page. With another day all sellers are asked again, and nobody sees their tables until they say yes. A cancelled show stays cancelled.
+- **A show moves or is cancelled:** "Change it" and "Cancel it" on the same page. With another day all sellers are asked again, and nobody sees their booths until they say yes. A cancelled show stays cancelled.
 - **A country changes its rules for the clock:** the stored moments of all future shows come from the old rules. The app only saves what somebody has changed, so this needs [a call](#call-the-api-as-an-admin) for each of them, with the same days again. The first one shows the version and the days, for the second:
 
   ```bash
@@ -1456,7 +1456,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   ask PATCH /shows/<id> '{"version": <version>, "days": [{"date": "2027-03-06", "opens": "09:00", "closes": "17:00"}]}'
   ```
 
-- **Two sellers say that they have the same table:** the page of the show says "Another seller has this table too" at both. Whoever runs it confirms one.
+- **Two sellers say that they have the same booth:** the page of the show says "Another seller has this booth too" at both. Whoever runs it confirms one.
 
 ## Search
 
@@ -1551,7 +1551,7 @@ The result names anonymous buyers. Do not copy it anywhere.
 
 PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only they can say. For the other two the period is 90 days, and both are lower bounds.
 
-- **10% of offers become sales.** Each negotiation counts once, with its last offer. An offer that a bid became is not one of them. A sale at the table without an offer in the app is missing.
+- **10% of offers become sales.** Each negotiation counts once, with its last offer. An offer that a bid became is not one of them. A sale at the booth without an offer in the app is missing.
 
   ```sql
   select count(*) as negotiations, count(*) filter (where is_sold) as sold,
@@ -1566,7 +1566,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ) ended;
   ```
 
-- **Under 5% of listings are wrongly shown as available.** Found out later: the seller cancelled the online sale, sold the card to someone else or did not send it, a sale at the table reached us more than an hour later, or we took the listing down because the card was gone. A sale whose payment had failed does not count. Nobody tells us of a card that was sold elsewhere.
+- **Under 5% of listings are wrongly shown as available.** Found out later: the seller cancelled the online sale, sold the card to someone else or did not send it, a sale at the booth reached us more than an hour later, or we took the listing down because the card was gone. A sale whose payment had failed does not count. Nobody tells us of a card that was sold elsewhere.
 
   ```sql
   with shown as (

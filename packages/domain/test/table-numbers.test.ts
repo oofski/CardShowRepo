@@ -15,6 +15,13 @@ describe('a table number that a person typed', () => {
     ['Table: 214', '214'],
     ['Table-214', '214'],
     ['Table #: 214.', '214'],
+    // The app says "booth", and shows say one or the other.
+    ['Booth 214', '214'],
+    ['booth #214', '214'],
+    ['BOOTH No. 214', '214'],
+    ['Tables 214-216', '214-216'],
+    ['Booths 214 - 216', '214-216'],
+    ['Booth A12, Booth A13', 'A12, A13'],
     ['214\u200b', '214'], // looks like 214 to everyone
     ['a12', 'A12'],
     ['b-14', 'B-14'],
@@ -58,6 +65,8 @@ describe('two table numbers', () => {
     ['014', '14'],
     ['1-99999', '500'],
     ['Lobby', 'LOBBY'],
+    ['Hall 2, Table 14', 'Hall 2, booth 14'], // the same place, whatever its seller calls it
+    ['Table North 5', 'Booth North 5'],
   ])('%s and %s clash', (a, b) => {
     expect([clash(a, b), clash(b, a)]).toEqual([true, true]);
   });

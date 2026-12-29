@@ -31,7 +31,7 @@ Every change goes through a row of checks. Open [the checks of the pull request 
 - [ ] These gaps stay open:
   - Whoever steals the phone session of someone can add their own number to that account. The owner only gets a mail.
   - Whoever gets an old phone number gets the account.
-  - Everyone can see which table has which cards at what price.
+  - Everyone can see which booth has which cards at what price.
   - One attacker in a hall can stop searches for people there who are not signed in. For those who are signed in they go on.
   - One person can use up our emails and text messages for an hour, and then nobody else can sign in. The check of Q77 would stop that.
 
@@ -76,7 +76,7 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | Both: Your account, "Confirm it", and type your phone number. Best where the reception is bad | A text message with 6 numbers comes, and the app takes them |
 | [ ] | Both: Your account, switch on "News on this phone", and lock the phone | Within a minute "This phone gets your news now" is on the locked screen |
 | | **The seller gets ready** | |
-| [ ] | iPhone: open a shop. Then Your account, Tables, "Add a show". Choose the show of today, and tap "I will be there" | The Android phone finds the table under Booths |
+| [ ] | iPhone: open a shop. Then Your account, Booths, "Add a show". Choose the show of today, and tap "I will be there" | The Android phone finds the booth under Booths |
 | [ ] | Computer: write a list of 40 cards in Excel, one of them for more than $10,000. The page "Add a list" of the app says which columns it needs. Save it as "CSV UTF-8" in your cloud | |
 | [ ] | iPhone: choose the list on the page "Add a list", and add the cards. Then Inventory, "Select", "Select all", "Publish", "Everyone, for sale now" | The app says "We found 40 cards", or that you have to save the file on the phone first. At the end the Android phone finds the cards |
 | | **Real slabs** | Take some of PSA, BGS, SGC and CGC, old and new ones, and stand where the light is as in a hall |
@@ -90,7 +90,7 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | Take the front of one slab for the card of another one | The app says that it shows another number, before it goes on |
 | [ ] | Have somebody call you while the camera is on | After the call the camera goes on, or "Try again" does it. What you have typed is still there |
 | [ ] | Both: flight mode on, and scan the slabs that are left, two of them with photos. Close the app, open it, and switch flight mode off | All of them are in the inventory, each once, and only your shop sees them. Give one of them its name later, on its page |
-| | **An offer at the table** | |
+| | **An offer at the booth** | |
 | [ ] | Lock the iPhone and put it into your pocket. Android: make an offer for a card | The iPhone rings within two minutes. The text names no card, no price and no person. A tap opens the offer |
 | [ ] | Android: make a second offer, for another card, and lock the phone. iPhone: accept both offers, two minutes apart. Do not touch the first message on the Android phone | The Android phone rings twice, and only one message is there |
 | [ ] | iPhone: open one of the two offers under Deals, tap "Sold for" and then "Yes, sold" | Before the sale both phones say until when the card is held. After it nobody finds the card any more, and the buyer has it under Deals, Purchases |
@@ -107,7 +107,7 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | Android: sign in as the seller, in Chrome and with the app open in two tabs. Do the first three lines of "Without reception" once more | You see nothing of the buyer. Each sale is there once |
 | [ ] | iPhone, in Safari: sign in as the seller, open a card in the inventory, then another website in the same tab. Sign out in a second tab. Go back in the first tab | Nothing of the seller is there any more. Do not use the app on the home screen for this |
 | [ ] | Open Deals on the iPhone. On the computer: Your account, "Sign out on all my phones" | At the next tap at the latest the iPhone shows All cards, and nobody is signed in. Then sign in again on both |
-| [ ] | Both: Your account, Tables, "QR code for my table", "Print it". Scan the paper from two steps away. Then sign in as the buyer again on the Android phone | On the paper are the name of the shop, the code and the address, and no buttons. The code opens the shop. As long as the app says "Do not print this yet", the paper is only for this test (Q90) |
+| [ ] | Both: Your account, Booths, "QR code for my booth", "Print it". Scan the paper from two steps away. Then sign in as the buyer again on the Android phone | On the paper are the name of the shop, the code and the address, and no buttons. The code opens the shop. As long as the app says "Do not print this yet", the paper is only for this test (Q90) |
 | | **Hands and eyes** | |
 | [ ] | Both: search for a card, clear the search, go to the end of the list, open a card and go back. Send a card to somebody with "Share" (three dots) | The keyboard goes away after the search. The list stands at the same place. The link opens the card |
 | [ ] | iPhone: write a long message, and scroll while the keyboard is open. Then tap "Sold at booth" on a card of the inventory, type a price, and close it with "No" | The keyboard never covers the field or the button |

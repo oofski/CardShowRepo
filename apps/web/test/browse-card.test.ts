@@ -96,7 +96,16 @@ test('the button says what somebody has offered, or that it is theirs', () => {
 const seller = { handle: 'northside_cards', displayName: 'Northside Cards' };
 test.each([
   ['214', '214', true],
-  ['214', 'table 214', true],
+  ['214', 'booth 214', true],
+  ['214', 'Booth #214', true],
+  ['214', 'table 214', true], // the word on the signs of many shows
+  ['214', 'booth 2', true], // while somebody types
+  ['214', 'table 2', true],
+  ['214', 'table 3', false],
+  ['214-216', 'booths 214-216', true],
+  ['214-216', 'tables 214-216', true],
+  ['214-216', 'table 215', true],
+  ['Hall 2, Table 14 and Table 15', 'booth 15', true],
   ['214-216', '215', true],
   ['214-216', '217', false],
   ['A12', 'a12', true],
@@ -107,6 +116,6 @@ test.each([
   [null, 'northside', true],
   ['3', '@north', true],
   ['3', '', true],
-])('table %s, looked for as "%s": %s', (tableNumber, text, isFound) => {
+])('booth %s, looked for as "%s": %s', (tableNumber, text, isFound) => {
   expect(fitsTable({ tableNumber, seller }, text)).toBe(isFound);
 });

@@ -71,7 +71,7 @@ test('a seller sees what the same card sold for, while only they see it', async 
   await title(page).click();
   await expect(
     panel(page).getByText(
-      '12 sales on Dealt Cards in the last 365 days. Sales at a table are not counted.',
+      '12 sales on Dealt Cards in the last 365 days. Sales at a booth are not counted.',
       { exact: true },
     ),
   ).toBeVisible();

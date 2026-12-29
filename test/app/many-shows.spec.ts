@@ -51,7 +51,7 @@ test('a seller chooses a show that comes after many others', async ({ people }) 
   await page.getByRole('button', { name: 'Add a show' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a show' });
   await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
-  await sheet.getByLabel('Table number').fill('214');
+  await sheet.getByLabel('Booth number').fill('214');
   await check(page);
   await sheet.getByRole('button', { name: 'I will be there' }).click();
   await expect(page.getByText(name)).toBeVisible();
