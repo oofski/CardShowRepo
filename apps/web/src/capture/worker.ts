@@ -1,11 +1,11 @@
 import { type Corners, DEFAULT_STUDIO_SETTINGS, type PhotoWarning } from '@app/domain';
 import {
+  checkLight,
   type FillProblem,
   fillSpots,
   findOutline,
   findSlab,
   findSpots,
-  isTooDark,
   measure,
   measureGlare,
   present,
@@ -191,7 +191,7 @@ function checkCard(picture: ImageBitmap): Checked {
     corners: found?.corners,
     isSure: found?.isSure ?? false,
     warnings: isSmall ? ['too_small'] : [],
-    isDark: isTooDark(small),
+    isDark: checkLight(small, undefined, 'card').isDark,
     codes: undefined,
   };
 }
