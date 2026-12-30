@@ -51,6 +51,7 @@ const offer: Offer = {
   parentOfferId: null,
   bidId: null,
   hold: null,
+  booth: null,
   canBeDone: false,
   sale: null,
   youGetCents: null,

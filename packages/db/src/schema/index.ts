@@ -17,7 +17,15 @@ export { certLookups, graderCalls, itemImports, itemPhotos, items } from './inve
 export { listings } from './listings.ts';
 export { blocks, messages, reports, threads } from './messages.ts';
 export { cardJoins, notices } from './moderation.ts';
-export { follows, notifications, pushDevices, wantItems, wantMatches } from './news.ts';
+export {
+  follows,
+  itemWatchers,
+  notifications,
+  pushDevices,
+  wantedCards,
+  wantItems,
+  wantMatches,
+} from './news.ts';
 export { chargebacks, moneyMoves, subscriptions, webhookEvents } from './payments.ts';
 export { booths, publicBooths, shows } from './shows.ts';
 export { testPairs } from './test-pairs.ts';

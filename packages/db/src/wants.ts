@@ -26,8 +26,15 @@ export const mayHearOf = (userId: Column, sellerId: Column): SQL => sql`coalesce
  *
  * It does not compare the players. The number of a card is enough to find it, and a mistake in one would announce
  * the card of somebody else: see isSamePlayer().
+ *
+ * @param mayHear only for whoever has asked mayHearOf() for each of the sellers in `which` before. It takes as long as all
+ * the rest, and there are many items of few sellers.
  */
-export const offeredItems = (db: Pick<Database, 'select'>, which: SQL | undefined) =>
+export const offeredItems = (
+  db: Pick<Database, 'select'>,
+  which: SQL | undefined,
+  mayHear: SQL | undefined = mayHearOf(wantItems.userId, listings.sellerId),
+) =>
   db
     .select({
       // A name that no other table has: Drizzle writes it without the table.
@@ -35,8 +42,10 @@ export const offeredItems = (db: Pick<Database, 'select'>, which: SQL | undefine
       userId: wantItems.userId,
       wantedPlayer: sql<string>`${wantItems.card} ->> 'player'`.as('wanted_player'),
       itemId: listings.itemId,
+      sellerId: sql<string>`${listings.sellerId}`.as('offered_seller_id'),
       player: cards.player,
       priceCents: listings.priceCents,
+      maxPriceCents: wantItems.maxPriceCents,
       // Since when they could know of it if nobody has told them. Never from before they looked for it at this
       // price: that would tell how long the item has been listed (D21).
       since: sql<Date>`greatest(${listings.listedAt}, ${wantItems.updatedAt})`.as('offered_since'),
@@ -60,7 +69,7 @@ export const offeredItems = (db: Pick<Database, 'select'>, which: SQL | undefine
             or(isNull(wantItems.grade), eq(wantItems.grade, items.grade)),
           ),
         ),
-        mayHearOf(wantItems.userId, listings.sellerId),
+        mayHear,
       ),
     )
     .as('offered');

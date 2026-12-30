@@ -111,6 +111,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     { name: 'news.clean', cron: '19 9 * * *', timezone: 'UTC' },
     { name: 'news.send', cron: '* * * * *', timezone: 'UTC' },
     { name: 'payments.check', cron: '*/10 * * * *', timezone: 'UTC' },
+    { name: 'people.count', cron: '0 * * * *', timezone: 'UTC' },
     { name: 'photos.clean', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'provider.check', cron: '23 * * * *', timezone: 'UTC' },
     { name: 'reports.find', cron: '17 * * * *', timezone: 'UTC' },

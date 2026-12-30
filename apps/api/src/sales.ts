@@ -371,18 +371,20 @@ export function isTurnOf(userId: string, you: DealSide): SQL<boolean> {
   return sql`(${isTheirs} and ${stillRuns} and (${canSend} or ${isDisputed(['seller', 'returning'])}))`;
 }
 
-/** The sales and purchases that wait for this person, or for anyone who works for the same seller. */
-export async function countWaitingSales(
+/** The sales that wait for this person, or for anyone who works for the same seller, or their purchases that do. */
+export function countWaitingFor(
   db: Pick<Database, '$count'>,
   { id, memberships }: LoadedAccount,
+  you: DealSide,
 ): Promise<number> {
+  if (you === 'buyer') return db.$count(sales, isTurnOf(id, 'buyer'));
   const sellerIds = memberships.map(({ sellerId }) => sellerId);
-  // Two queries, because each side has an index of its own.
-  return (
-    (await db.$count(sales, isTurnOf(id, 'buyer'))) +
-    (await db.$count(sales, and(inArray(sales.sellerId, sellerIds), isTurnOf(id, 'seller'))))
-  );
+  return db.$count(sales, and(inArray(sales.sellerId, sellerIds), isTurnOf(id, 'seller')));
 }
+
+/** Two queries, because each side has an index of its own. */
+export const countWaitingSales = async (db: Pick<Database, '$count'>, account: LoadedAccount) =>
+  (await countWaitingFor(db, account, 'buyer')) + (await countWaitingFor(db, account, 'seller'));
 
 type ListedSale = Awaited<ReturnType<typeof listSales>>['rows'][number];
 

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -147,6 +148,17 @@ export const follows = appSchema.table(
     toldUntil: moment(),
     /** Of an item: the lowest price that they know. null = none, or Ask me. */
     lowPriceCents: integer(),
+    /**
+     * Of an item: what it cost when they followed it, or the first price that it got after that. It never changes.
+     * null = it has had none yet, or they followed it before we kept this and have had news of another price since.
+     */
+    firstPriceCents: integer(),
+    /**
+     * Of an item: it has become something else since they followed it, such as another card or another grade. They still have
+     * it in their list, but they are none of those who watch what it is now, and never knew a price of that. Only
+     * closeMistaken() writes it.
+     */
+    knownAsOther: boolean().notNull().default(false),
     /** Of an item: it was a teaser when they followed it, and they still have to hear that it is for sale. */
     knownAsTeaser: boolean().notNull().default(false),
     currency: currency(),
@@ -175,6 +187,52 @@ export const follows = appSchema.table(
         and (${table.itemId} is not null or ${table.lowPriceCents} is null)`,
     ),
     check('follows_price_check', sql`${table.lowPriceCents} >= 0`),
+    check(
+      'follows_first_price_check',
+      sql`${table.firstPriceCents} >= 0 and (${table.itemId} is not null or ${table.firstPriceCents} is null)`,
+    ),
     check('follows_currency_check', sql`${table.currency} = 'USD'`),
+  ],
+);
+
+/**
+ * How many people watch an item, as of the last midnight in UTC (D76). countPeople() writes it, all of it at once, and an
+ * item that becomes something else loses its row. An item with fewer than `watchers.from` has none, so also we find no
+ * small number anywhere. Without a foreign key: it would lock thousands of items.
+ */
+export const itemWatchers = appSchema.table(
+  'item_watchers',
+  {
+    itemId: uuid().primaryKey(),
+    people: integer().notNull(),
+    /** The day in UTC whose first run has counted it. */
+    countedOn: date().notNull(),
+  },
+  (table) => [check('item_watchers_people_check', sql`${table.people} >= 3`)],
+);
+
+/**
+ * What people want, as of the last full hour (D76): one row for each card, in the grade that most of them look for. Only
+ * countPeople() writes it, all of it at once.
+ */
+export const wantedCards = appSchema.table(
+  'wanted_cards',
+  {
+    /** As in the wants, and not the id: a card that is corrected or joined meanwhile is not the one that they want. */
+    productKey: text().primaryKey(),
+    player: text().notNull(),
+    /** null = without a slab. */
+    grader: text({ enum: GRADERS }),
+    grade: text(),
+    /** Not how many, but the step that they reach: `wanted.steps`. */
+    people: integer().notNull(),
+    /** Online in the last days. null = too few to say it. */
+    sold: integer(),
+    /** Of the typical price, in basis points. null = too few sellers, or without a slab. */
+    changeBps: integer(),
+  },
+  (table) => [
+    check('wanted_cards_people_check', sql`${table.people} >= 10`),
+    check('wanted_cards_slab_check', sql`(${table.grader} is null) = (${table.grade} is null)`),
   ],
 );

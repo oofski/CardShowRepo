@@ -44,6 +44,8 @@ export interface JobPayloads {
   'listings.changed': { itemIds: string[] };
   /** Tells followers what a seller has published. */
   'follows.tell': Record<string, never>;
+  /** Counts how many people watch an item, and how many want a card. */
+  'people.count': Record<string, never>;
   /** Sends news to phones. */
   'news.send': Record<string, never>;
   /** The first message to a phone, so that its owner sees that it works. */
@@ -99,6 +101,7 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   'bids.tell': { policy: 'exclusive', retryLimit: 0 },
   'listings.changed': { retryLimit: 10, retryDelay: 5, retryDelayMax: 600, retryBackoff: true },
   'follows.tell': { policy: 'exclusive', retryLimit: 0 },
+  'people.count': { policy: 'exclusive', retryLimit: 0 },
   'news.send': { policy: 'exclusive', retryLimit: 0 },
   'push.hello': { retryLimit: 2, retryDelay: 5, expireInSeconds: 60 },
   'news.clean': { policy: 'exclusive', retryLimit: 0 },

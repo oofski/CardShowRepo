@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.33',
+    date: '2026-12-30',
+    points: [
+      'A card shows how many people are watching it, from 3 people on. Never who.',
+      'The want list says what others can see: how many people look for a card, from 10 people on. Never who.',
+    ],
+  },
+  {
     version: '1.0.32',
     date: '2026-12-30',
     points: [
@@ -105,10 +113,5 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'The website has less small print.',
       'A small repair: whoever works in a shop always reads whose collection a card leaves.',
     ],
-  },
-  {
-    version: '1.0.21',
-    date: '2026-12-29',
-    points: ['The app asks our server for less while you search, so it uses less of your data.'],
   },
 ];

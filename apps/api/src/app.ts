@@ -49,6 +49,7 @@ import { collectionRoutes } from './routes/collections.ts';
 import { deviceRoutes } from './routes/devices.ts';
 import { disputeRoutes } from './routes/disputes.ts';
 import { healthRoutes } from './routes/health.ts';
+import { homeRoutes } from './routes/home.ts';
 import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
 import { itemRoutes } from './routes/items.ts';
@@ -158,7 +159,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.15.0', // from here on it can only grow, see contract.ts
+        version: '1.16.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -293,6 +294,7 @@ async function v1Routes(app: FastifyInstance, deps: RouteDependencies): Promise<
   await app.register(deviceRoutes, { pool, jobs });
   await app.register(wantRoutes, photos);
   await app.register(followRoutes, photos);
+  await app.register(homeRoutes, photos);
   await app.register(noticeRoutes, { pool });
   await app.register(adminRoutes, { pool, jobs, reportError, networkFor });
   await app.register(teamRoutes, {

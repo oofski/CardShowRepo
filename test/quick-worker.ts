@@ -11,6 +11,7 @@ import type { Pool } from 'pg';
 
 import type { TestApi } from '../apps/api/test/test-api.ts';
 import { registerBidJobs } from '../apps/worker/src/bids.ts';
+import { registerCountJobs } from '../apps/worker/src/counts.ts';
 import { registerEvidenceJobs } from '../apps/worker/src/evidence.ts';
 import { registerFollowJobs } from '../apps/worker/src/follows.ts';
 import { registerNewsJobs } from '../apps/worker/src/news.ts';
@@ -65,6 +66,7 @@ export async function startQuickWorker(
   await registerBidJobs(worker, deps);
   await registerWantJobs(worker, deps);
   await registerFollowJobs(worker, deps);
+  await registerCountJobs(worker, deps);
   await registerNewsJobs(worker, deps);
   await registerReportJobs(worker, deps);
   await worker.handle('deals.expire', (_payload, stopped) => expireDeals(pool, stopped));

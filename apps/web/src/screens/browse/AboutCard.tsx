@@ -10,6 +10,7 @@ import { CardBadges } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
 import { useFollow } from '../../parts/Heart.tsx';
+import { Icon } from '../../parts/icons.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
@@ -85,6 +86,12 @@ export function AboutCard({
                 </p>
               )}
             </div>
+            {listing.watchers !== undefined && (
+              <p className="watching">
+                <Icon name="heart" />
+                {listing.watchers} people are watching
+              </p>
+            )}
             {note && <p>{note}</p>}
             <div className="card-buttons">
               {main}

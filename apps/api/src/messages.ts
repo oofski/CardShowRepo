@@ -54,7 +54,7 @@ function viewMessage<Message, Writer>(
  * Conversations as this person sees them, the last message first. sides has the ids that the code needs
  * and no answer may have.
  */
-async function readThreads(
+export async function readThreads(
   db: Reader,
   account: Account,
   where: { which: SQL | undefined; itemId?: string | undefined },
