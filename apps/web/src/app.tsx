@@ -13,11 +13,11 @@ import { later, loadLater, NEXT_AFTER_MS } from './later.ts';
 import './offline/install.ts'; // hears the browser from the first page on
 import { loadAgain, Start } from './offline/start.tsx';
 import { readUnsent, sendNow } from './offline/waiting.ts';
-import { Questions } from './parts/ask.tsx';
+import { ask, Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
+import { Empty } from './parts/Empty.tsx';
 import { CurrentTab, Frame } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
-import { NotHere } from './parts/NotHere.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
 import { admit, useSettings, useShop, useSide, useWho, WhoIsHere } from './person.tsx';
@@ -69,6 +69,8 @@ export function App({ settings, ...drawn }: AppProps) {
 const loadBar = () => import('./parts/Testing.tsx');
 const useBar = later(loadBar);
 const FOR_BAR = {
+  ask,
+  hasUnsaved,
   Button,
   setLeave,
   stopTesting,
@@ -106,7 +108,10 @@ function World({ settings, first, page }: AppProps) {
       openLostSignIn(auth.read() !== undefined);
       setTidy(true);
     });
-    return watchPerson(auth);
+    return watchPerson(auth, (go) => {
+      if (!hasUnsaved()) return go();
+      run(async () => (await (await loadLater(loadBar)).mayFollow(FOR_BAR)) && go());
+    });
   }, [settings, auth]);
 
   const isLoading = shown?.address.path === page?.path && shown?.Content === undefined;
@@ -368,9 +373,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
             </Button>
           </div>
         ) : (
-          <NotHere text={query.has('testing') ? 'Testing has ended.' : NOT_FOR_THEM}>
+          <Empty text={query.has('testing') ? 'Testing has ended.' : NOT_FOR_THEM}>
             <Button href="/cards">All cards</Button>
-          </NotHere>
+          </Empty>
         )}
       </Frame>
     );

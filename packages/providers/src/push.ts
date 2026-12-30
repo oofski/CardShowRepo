@@ -136,7 +136,8 @@ export function createPush(options: PushOptions): PushNotifier {
       if (!isAllowed(to.endpoint)) throw refused('gone');
       // Safari shows a message of this form by itself, also when our service worker is broken. In other browsers the
       // service worker does it. With the same tag and topic the last message replaces the one before.
-      const notification = { title: text, navigate: `${appUrl}${path}`, tag: 'news' };
+      // After a tap Safari opens the address by itself too, and only #own ends testing there (apps/web/src/world.ts).
+      const notification = { title: text, navigate: `${appUrl}${path}#own`, tag: 'news' };
       const body = encryptFor(to, { web_push: 8030, notification });
       let status: number;
       try {

@@ -5,12 +5,14 @@ import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { countUnsent } from '../../leave.ts';
 import { useWaiting } from '../../offline/waiting.ts';
+import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { startTesting } from '../../parts/Testing.tsx';
 import { useServices } from '../../services.tsx';
 import type { Side } from '../../side.ts';
+import { mayGo, startTesting } from '../../start-testing.ts';
+import { hasUnsaved } from '../../unsaved.ts';
 import { type Testing, write } from '../../world.ts';
 
 /** From this moment it counts for 12 hours, by the clock of this phone. */
@@ -26,6 +28,7 @@ export function TestingMode() {
   const unsent = useWaiting().filter(({ state }) => state !== 'done');
 
   const be = async (next: Side) => {
+    if (!(await mayGo({ ask, hasUnsaved }))) return;
     setSide(next);
     const { answer } = await start.send({});
     const by = auth.read()?.userId;
@@ -73,9 +76,10 @@ export function TestingMode() {
               </p>
             )}
             <p className="muted">
-              Your team shares one test world. Paying, shipping, bids and reports to us are not in
-              it yet. The website and its waitlist stay the real ones. On a second phone or computer
-              you can be the other one at the same time.
+              Your team shares one test world. It has only a few example cards. Type in any other
+              card yourself. Paying, shipping, bids and reports to us are not in it yet. The website
+              and its waitlist stay the real ones. On a second phone or computer you can be the
+              other one at the same time.
             </p>
           </div>
         ) : (

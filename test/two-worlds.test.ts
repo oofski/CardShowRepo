@@ -3,6 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 
 import { businessConfig } from '@app/config';
 import {
+  createJobSender,
   createPool,
   type Database,
   itemPhotos,
@@ -16,15 +17,24 @@ import {
 import { sendTestJob } from '@app/db/testing';
 import { photoKeys, uploadKey } from '@app/domain';
 import { createLogger } from '@app/observability';
-import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
+import { createSupabaseStorage } from '@app/providers';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
-import { buildBareApp } from '../apps/api/test/bare-app.ts';
 import { ROUTES } from '../apps/api/test/permission-routes.ts';
 import { createScene, prepare, ROLES } from '../apps/api/test/permission-table.ts';
-import { asTestWorld } from '../apps/api/test/test-api.ts';
+import { asTestWorld, type TestApi } from '../apps/api/test/test-api.ts';
 import {
   everythingIn,
   type Pair,
@@ -42,10 +52,8 @@ import { startTestWorker } from '../apps/worker/src/test-world.ts';
 let two: TwoWorlds;
 let queries: Recorder;
 let shopId: string;
-/** Of the real world: a photo that waits for the worker, and one that everybody sees. */
+/** A photo of the real world that waits for the worker. */
 let upload: string;
-let shown: string;
-let realItem: string;
 beforeAll(async () => {
   two = await startTwoWorlds(inject('databaseServerUrl'), {
     // Everything that could reach somebody. The test world gets none of it.
@@ -55,8 +63,8 @@ beforeAll(async () => {
   });
   const { real, world, pair } = two;
   const scene = await createScene(real);
-  realItem = await real.addItem(scene.sellerId, { visibility: 'live', priceCents: 5_000 });
-  shown = await real.addPhoto(realItem);
+  const realItem = await real.addItem(scene.sellerId, { visibility: 'live', priceCents: 5_000 });
+  const shown = await real.addPhoto(realItem); // one that everybody sees
   upload = await real.addPhoto(realItem, { kind: 'back', status: 'processing', rendering: 0 });
   await putFiles(real.photoStorage, shown, 'real');
   await real.photoStorage.upload(uploadKey(upload), bytes('waits'), 'image/webp');
@@ -363,53 +371,85 @@ it('the cleaning of one world leaves the files of the other alone', async () => 
 });
 
 describe('the memory of the process', () => {
-  /** Without what is new in each answer. */
-  const plain = (text: string) => text.replaceAll(/token=[\w-]+/g, 'token');
-  const PAGES = ['/v1/sitemap', `/v1/listings?q=${WORD.replace('ck', 'kc')}`];
+  /** The same word with a mistake in it. */
+  const mistyped = (word: string) => word.replace('ck', 'kc');
+  const REAL_WORD = 'glockenspieler';
 
-  it('gives the real world the same bytes as an API that has no test world', async () => {
-    const { real, world, pair } = two;
-    // One photo with the same id in both worlds, and the test world is asked first.
-    const copy = await world.addItem(shopId, { visibility: 'live' });
-    await world.addPhoto(copy, { id: shown });
-    await putFiles(world.photoStorage, shown, 'test');
-    const pages = [...PAGES, `/v1/listings/${realItem}`];
-    const inTest = await Promise.all(
-      [...PAGES, `/v1/listings/${copy}`].map((path) =>
-        two.askAs(two.admin, pair.buyer.id, 'GET', path),
-      ),
-    );
-    const [, corrected, tile] = inTest.map((response) => response.body);
-    expect(corrected).toContain(WORD); // it has the word that only a test card has
-    expect(tile).toContain(`/testing/photos/${shown}/1-large.webp`);
-
-    const pool = createPool(real.database.config, {
-      applicationName: 'alone',
-      onConnectionError: () => {},
-    });
-    const { app } = await buildBareApp({
-      pool,
-      serveDocs: false,
-      auth: createSupabaseAuth({ url: real.auth.url, publishableKey: 'test' }),
-      storage: createSupabaseStorage({
-        url: real.storage.url,
-        secretKey: 'sb_secret_test',
-        maxBytes: businessConfig.photos.uploadBytes,
-      }),
-    });
-    for (const url of pages) {
-      const alone = await app.inject({ method: 'GET', url });
-      const next = await real.call(undefined, 'GET', url);
-      expect([url, plain(next.body)]).toEqual([url, plain(alone.body)]);
-      expect(next.body).not.toContain('/testing/');
-      expect(next.statusCode).toBe(200);
+  // Two APIs in one process would both remember the same wrong thing. So the tables say what is right.
+  it('gives the real world what its own tables have, although the test world was asked first', async () => {
+    const own = await startTwoWorlds(inject('databaseServerUrl')); // nobody has asked these two anything yet
+    onTestFinished(() => own.close());
+    const { real, world, admin, pair, askAs } = own;
+    const shops = {
+      real: await real.addSeller(await real.addPerson()),
+      test: await world.addSeller(await world.addPerson()),
+    };
+    const add = async (api: TestApi, sellerId: string, word: string) => {
+      const cardId = await api.addCard({ player: `Otto ${word}` });
+      const itemId = await api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 9_000 });
+      return { cardId, itemId };
+    };
+    const inTest = await add(world, shops.test, WORD);
+    const inReal = await add(real, shops.real, REAL_WORD);
+    // One photo with the same id in both.
+    const id = randomUUID();
+    for (const [api, { itemId }] of [[world, inTest] as const, [real, inReal] as const]) {
+      await api.addPhoto(itemId, { id });
+      await putFiles(api.photoStorage, id, 'a photo');
     }
-    await app.close();
-    await pool.end();
-    expect((await real.call(undefined, 'GET', PAGES[1] ?? '')).json()).toMatchObject({
-      listings: [],
+
+    interface Found {
+      listings: { id: string }[];
+      corrections: { typed: string; used: string[] }[];
+    }
+    const PAGES = {
+      sitemap: '/v1/sitemap',
+      testWord: `/v1/listings?q=${mistyped(WORD)}`,
+      realWord: `/v1/listings?q=${mistyped(REAL_WORD)}`,
+    };
+    type Ask = (url: string) => ReturnType<TestApi['call']>;
+    const askAll = async (ask: Ask, itemId: string) => ({
+      sitemap: (await ask(PAGES.sitemap)).json<{ cards: string[]; boxes: string[] }>(),
+      testWord: (await ask(PAGES.testWord)).json<Found>(),
+      realWord: (await ask(PAGES.realWord)).json<Found>(),
+      page: (await ask(`/v1/listings/${itemId}`)).body,
     });
+    const there = await askAll((url) => askAs(admin, pair.buyer.id, 'GET', url), inTest.itemId);
+    const here = await askAll((url) => real.call(undefined, 'GET', url), inReal.itemId);
+
+    const NOTHING = { listings: [], corrections: [] };
+    const corrected = (word: string, itemId: string) => ({
+      listings: [{ id: itemId }],
+      corrections: [{ typed: mistyped(word), used: [word] }],
+    });
+    expect(there.sitemap.cards).toContain(inTest.cardId);
+    expect(there.sitemap.cards).not.toContain(inReal.cardId);
+    expect(there).toMatchObject({
+      testWord: corrected(WORD, inTest.itemId),
+      realWord: NOTHING,
+      page: expect.stringContaining(`/testing/photos/${id}/1-large.webp`) as string,
+    });
+    // The only thing that is for sale in the real world.
+    expect(here.sitemap).toEqual({ cards: [inReal.cardId], boxes: [], collections: [] });
+    expect(here).toMatchObject({
+      testWord: NOTHING,
+      realWord: corrected(REAL_WORD, inReal.itemId),
+      page: expect.stringContaining(`/photos/${id}/1-large.webp`) as string,
+    });
+    expect(here.page).not.toContain('/testing/');
   });
+});
+
+it('does not take what a sender of jobs asks by itself for a question of a request', async () => {
+  const { real } = two;
+  // It reads its list of queues when it starts, and then again each minute.
+  const jobs = createJobSender(real.database.config, () => {});
+  onTestFinished(() => jobs.stop());
+  queries.start();
+  await real.db.transaction((tx) => jobs.send(tx, 'system.heartbeat', {}));
+  const isThatOne = (text: string) => /^\s*select\s+q\.name,/i.test(text);
+  expect(queries.all().some(isThatOne)).toBe(true);
+  expect(queries.sentTo(real.database).filter(isThatOne)).toEqual([]);
 });
 
 describe('a request of the real world never asks the test world', () => {

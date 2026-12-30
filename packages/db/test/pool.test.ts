@@ -112,16 +112,21 @@ describe('a pool that must be in one database', () => {
     expect(String(error)).not.toMatch(/testing|test_/);
   });
 
-  it('knows a database that is not there, has no tables or gives no rights', async () => {
+  it('knows a database that is not there, is shut, has no tables or gives no rights', async () => {
     const address = new URL(database.config.url);
     address.pathname = '/there_is_none';
+    const shut = await createEmptyTestDatabase(inject('databaseServerUrl'));
+    onTestFinished(() => shut.drop());
+    const nameOfShut = new URL(shut.config.url).pathname.slice(1);
+    await database.query(`alter database ${nameOfShut} allow_connections false`);
     const asked = [
       open('there_is_none', address.href).query('select 1'),
+      open(nameOfShut, shut.config.url).query('select 1'),
       open(name()).query('select from app.users'),
       open(name()).query('create schema mine'),
     ];
     const errors = await Promise.all(asked.map((one) => one.catch((error: unknown) => error)));
-    expect(errors.map(isDatabaseMissing)).toEqual([true, true, true]);
+    expect(errors.map(isDatabaseMissing)).toEqual([true, true, true, true]);
     const typo: unknown = await open(name())
       .query('selct 1')
       .catch((error: unknown) => error);

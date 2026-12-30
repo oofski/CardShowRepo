@@ -15,7 +15,7 @@ import {
 import { photoKeys } from '@app/domain';
 import { updatePlan } from '@app/payments';
 import type { PhotoStorage } from '@app/providers';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 import { createAccount } from '../accounts.ts';
@@ -53,16 +53,18 @@ export async function startTesting(pool: Pool, world: TestWorld, admin: Admin) {
 async function fillWorld(world: TestWorld, pair: TestPair, admin: Admin) {
   const db = createDatabase(world.pool);
   const dates = await withTransaction(world.pool, openShow);
-  if (!(await areThere(db, pair))) {
-    const photos = await storePictures(world.storage, pair.sellerId);
-    await withTransaction(world.pool, async (tx) => {
-      const lock = `test shop of ${pair.sellerId}`;
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
-      if (await areThere(tx, pair)) return; // from another phone, at the same moment
+  const photos = (await areThere(db, pair))
+    ? undefined
+    : await storePictures(world.storage, pair.sellerId);
+  await withTransaction(world.pool, async (tx) => {
+    const lock = `test shop of ${pair.sellerId}`;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
+    // Or another phone has made them at the same moment.
+    if (photos !== undefined && !(await areThere(tx, pair))) {
       await makePeople(tx, pair, admin);
       await fillShop(tx, world, pair.sellerId, { photos, dates });
-    });
-  }
+    } else await takeBooth(tx, pair.sellerId, dates);
+  });
   return { buyer: await loadPerson(db, pair.buyerId), seller: await loadPerson(db, pair.sellerId) };
 }
 
@@ -158,6 +160,30 @@ async function addExample(
   }
 }
 
+/**
+ * Gives the shop of this person a booth that the show has said yes to. Also one that has changed its booth or left the show
+ * since: nobody runs this show, so nobody would ever say yes to it again.
+ */
+async function takeBooth(tx: Transaction, userId: string, dates: string[]): Promise<void> {
+  const [shop] = await tx
+    .select({ sellerId: sellerAccounts.id })
+    .from(sellerAccounts)
+    .where(eq(sellerAccounts.ownerUserId, userId));
+  if (shop === undefined) throw new Error('The test person has no shop');
+  const { sellerId } = shop;
+  const isTheirs = and(eq(booths.showId, TEST_SHOW), eq(booths.sellerId, sellerId));
+  const [booth] = await tx.select().from(booths).where(isTheirs);
+  if (booth?.status === 'confirmed') return;
+  if (booth === undefined) await claimBooth(tx, userId, { showId: TEST_SHOW, sellerId, dates });
+  // Two shops can be at one booth.
+  const own = String(100 + (parseInt(userId.slice(0, 6), 16) % 900));
+  const agreed = { status: 'confirmed', showAgrees: true } as const;
+  await tx
+    .update(booths)
+    .set({ ...agreed, tableNumber: booth?.tableNumber ?? own })
+    .where(isTheirs);
+}
+
 /** In the way of the app itself, so that the search, the levels and the history are as after a real person. */
 async function fillShop(
   tx: Transaction,
@@ -171,11 +197,7 @@ async function fillShop(
   await tx.update(sellerAccounts).set({ grantedPlan: 'team' }).where(isThis);
   await updatePlan(tx, sellerId, null);
 
-  // A booth that the show has said yes to, and nobody runs this show. Two shops can be at one booth.
-  const boothId = await claimBooth(tx, userId, { showId: TEST_SHOW, sellerId, dates });
-  const tableNumber = String(100 + (parseInt(userId.slice(0, 6), 16) % 900));
-  const agreed = { status: 'confirmed', showAgrees: true, tableNumber } as const;
-  await tx.update(booths).set(agreed).where(eq(booths.id, boothId));
+  await takeBooth(tx, userId, dates);
 
   const author = { sellerId, userId };
   for (const [index, { picture, visibility, ...item }] of EXAMPLES.entries()) {

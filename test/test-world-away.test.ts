@@ -97,9 +97,16 @@ async function makeOld(): Promise<string> {
   onTestFinished(() => database.drop());
   return nameOf(database);
 }
+/** One that somebody has closed to work on it. */
+async function makeShut(): Promise<string> {
+  const name = await makeOld();
+  await real.query(`alter database ${name} allow_connections false`);
+  return name;
+}
 const WRONG: [name: string, make: () => Promise<string>][] = [
   ['is not there', async () => 'there_is_none'],
   ['is too old', makeOld],
+  ['takes no connections', makeShut],
 ];
 
 describe.each(WRONG)('a test world whose database %s', (_name, makeIt) => {

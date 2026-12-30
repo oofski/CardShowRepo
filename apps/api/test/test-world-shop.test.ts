@@ -198,6 +198,53 @@ it('gives the show its days again each time, and tells nobody', async () => {
   );
 });
 
+it('gives a shop its booth back that has changed it or left, because nobody else would', async () => {
+  const { world, admin, pair } = two;
+  interface Booth {
+    id: string;
+    status: string;
+    tableNumber: string | null;
+    show: { id: string };
+  }
+  const own = async () =>
+    (await ask<{ booths: Booth[] }>(pair.seller, '/seller/booths')).booths[0] ?? 'none';
+  const before = await own();
+  if (before === 'none') throw new Error('No booth');
+  const change = async (
+    method: 'PATCH' | 'DELETE',
+    id: string,
+    body?: { tableNumber: null | string },
+  ) => {
+    const { statusCode } = await two.askAs(admin, pair.seller.id, method, `/v1/booths/${id}`, body);
+    expect(statusCode).toBeLessThan(300);
+  };
+  const asEveryoneSeesIt = async () =>
+    (
+      await ask<{ booths: { seller: { handle: string } }[] }>(
+        pair.buyer,
+        `/shows/${before.show.id}/booths`,
+      )
+    ).booths.find(({ seller }) => seller.handle === pair.seller.handle);
+
+  // The show has said yes to another one.
+  await change('PATCH', before.id, { tableNumber: '214' });
+  expect(await own()).toMatchObject({ status: 'claimed', tableNumber: '214' });
+  expect((await start(admin)).statusCode).toBe(200);
+  expect(await own()).toEqual({ ...before, tableNumber: '214' });
+  expect(await asEveryoneSeesIt()).toMatchObject({ isConfirmed: true, tableNumber: '214' });
+
+  for (const leave of [
+    () => change('PATCH', before.id, { tableNumber: null }),
+    () => change('DELETE', before.id),
+  ]) {
+    await leave();
+    expect((await start(admin)).statusCode).toBe(200);
+    expect(await own()).toEqual({ ...before, id: expect.any(String) as string });
+  }
+  expect(await asEveryoneSeesIt()).toMatchObject({ isConfirmed: true });
+  expect(await world.database.query('select from app.notifications')).toEqual([]);
+});
+
 describe('a start that breaks', () => {
   it('goes on with the same pair, wherever it was', async () => {
     const { real, world } = two;

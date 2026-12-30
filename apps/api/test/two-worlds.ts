@@ -122,23 +122,29 @@ const nameOf = ({ config }: TestDatabase) => new URL(config.url).pathname.slice(
  * What belongs to no request: whoever has sent a job reads the list of queues again each minute, and a new connection gets
  * its settings.
  */
-const BY_ITSELF = /^\s*select (?:q\.name, q\.policy|set_config\()/i;
+const BY_ITSELF = /^\s*select\s+(?:q\.name,\s*q\.policy|set_config\()/i;
 
 export interface Recorder {
   /** The texts that this process has sent to a database since the last start(), whoever has the connection. */
   sentTo: (database: TestDatabase) => string[];
+  /** To whatever database, and also those that belong to no request. */
+  all: () => string[];
   start: () => void;
   stop: () => void;
 }
 /** Writes down every query of this process, also those of pg-boss, and to which database it goes. */
 export function recordQueries(): Recorder {
   const query = vi.spyOn(Client.prototype, 'query');
+  const all = () =>
+    query.mock.calls.map(([asked]) =>
+      typeof asked === 'string' ? asked : (asked as unknown as QueryConfig).text,
+    );
   return {
+    all,
     sentTo: (database) =>
-      query.mock.calls.flatMap(([asked], index) => {
+      all().filter((text, index) => {
         const client = query.mock.contexts[index] as Client;
-        const text = typeof asked === 'string' ? asked : (asked as unknown as QueryConfig).text;
-        return client.database !== nameOf(database) || BY_ITSELF.test(text) ? [] : [text];
+        return client.database === nameOf(database) && !BY_ITSELF.test(text);
       }),
     start: () => query.mockClear(),
     stop: () => query.mockRestore(),

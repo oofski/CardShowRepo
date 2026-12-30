@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { FakePhone } from '@app/providers/testing';
 import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, type BrowserType, expect, type Page } from '@playwright/test';
 
@@ -293,6 +294,19 @@ export async function push(page: Page, data: string): Promise<void> {
   const { origin } = new URL(scopeURL);
   await devtools.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data });
 }
+
+/** Tells the stand-in for the servers of the browsers what to do, or asks what it has seen (host.ts). */
+export async function askStandIn<T>({ controlUrl }: Site, name: string): Promise<T> {
+  const answer = await fetch(controlUrl, {
+    method: 'POST',
+    body: JSON.stringify({ name, args: [] }),
+  });
+  return ((await answer.json()) as { result: T }).result;
+}
+/** What our worker has sent to this phone. */
+export const messagesTo = async (site: Site, { endpoint }: Pick<FakePhone, 'endpoint'>) =>
+  (await askStandIn<FakePhone[]>(site, 'phones')).find((phone) => phone.endpoint === endpoint)
+    ?.messages as { notification: { title: string; navigate: string } }[];
 
 export interface RealPhone {
   /** Of the app that is open now. */

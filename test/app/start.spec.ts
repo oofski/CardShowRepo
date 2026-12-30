@@ -137,9 +137,12 @@ test.describe('news while the app is closed', () => {
     const did = () => worker.evaluate(() => (globalThis as unknown as InWorker).did);
 
     // Whoever looks at the app needs no sound. The app opens the page itself.
-    await arrives(message('An offer of $380', `${world.appUrl}/news?id=1`), { path: '/news?id=1' });
+    // Safari needs the end of the address, which opens it as oneself (../../packages/providers/src/push.ts).
+    await arrives(message('An offer of $380', `${world.appUrl}/news?id=1#own`), {
+      path: '/news?id=1',
+    });
     const last = { title: 'You sold it', tag: 'news', path: '/news?id=2', silent: true };
-    await arrives(message('You sold it', `${world.appUrl}/news?id=2`), last);
+    await arrives(message('You sold it', `${world.appUrl}/news?id=2#own`), last);
     await tap();
     await expect.poll(did).toEqual(['focus']);
     // The worker does not wait for the browser that takes it away, and not for the page that hears of it.
@@ -152,7 +155,7 @@ test.describe('news while the app is closed', () => {
     await page.goto('about:blank');
     for (const id of ['3', '4']) {
       const next = { path: `/news?id=${id}`, silent: false, rings: true };
-      await arrives(message('An offer of $390', `${world.appUrl}/news?id=${id}`), next);
+      await arrives(message('An offer of $390', `${world.appUrl}/news?id=${id}#own`), next);
     }
     await tap();
     await expect.poll(did).toEqual(['focus', '/news?id=4#own']);

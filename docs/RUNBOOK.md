@@ -1016,7 +1016,7 @@ Everything else goes on: the real app never needs the test world, and `/ready` a
 
 - **"Testing mode is not switched on yet."** in the dashboard: `TESTING_DATABASE` is empty for the API.
 - **A tester cannot get out.** "Stop testing" is on the bar, under "Your account" and on the page that says "This page did not open." "Sign out on all my phones" on another one ends it too, and so do 12 hours.
-- **`The test world has no worker`** in the log, and `TestWorldAway` at Sentry: its database is missing, too old, away or another one. The API answers "try again" then, only for testing. Run the migration again and read what it says, then start the worker anew: it tries only when it starts.
+- **`The test world has no worker`** in the log, and `TestWorldAway` at Sentry: its database is missing, closed, too old, away or another one. The API answers "try again" then, only for testing. Run the migration again and read what it says, then start the worker anew: it tries only when it starts.
 - **`WrongDatabaseError`** in one of these lines: the pooler does not look at the name, and has led us to another database. Empty the setting. Nothing was asked or written there.
 - **Lines of the log with `"world":"testing"`** are of its worker, and a route that begins with `/v1/testing/` is one of the test world. An error there is a fault in the app like any other. Its job is in the table `pgboss.job` of the test database.
 - **After an upgrade or a pause of the project** nobody knows what happens to a second database. Ask step 1 again, and run the migration.

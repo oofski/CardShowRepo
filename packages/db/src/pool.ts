@@ -213,12 +213,24 @@ export function isDatabaseBusy(error: unknown): boolean {
   return (typeof code === 'string' && NETWORK_CODES.has(code)) || BUSY_MESSAGES.test(error.message);
 }
 
-/** The database, its tables or a column of them are not there, or the user has no rights or no password for them. */
-const MISSING_CODES = new Set(['3D000', '3F000', '42P01', '42703', '42501', '28000', '28P01']);
+/**
+ * The database, its tables or a column of them are not there, or the user has no rights or no password for them. And
+ * 55000: somebody has closed the database, for example to work on it.
+ */
+const MISSING_CODES = new Set([
+  '3D000',
+  '3F000',
+  '42P01',
+  '42703',
+  '42501',
+  '28000',
+  '28P01',
+  '55000',
+]);
 
 /**
- * Whether nobody can use this database before a person has done something: made it, run the migration or corrected a
- * setting. In the test world that is no fault of a request (D73).
+ * Whether nobody can use this database before a person has done something: made it, opened it, run the migration or
+ * corrected a setting. In the test world that is no fault of a request (D73).
  */
 export function isDatabaseMissing(error: unknown): boolean {
   if (error instanceof DrizzleQueryError) return isDatabaseMissing(error.cause);

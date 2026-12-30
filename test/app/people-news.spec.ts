@@ -8,8 +8,10 @@ import type { Page, Request } from '@playwright/test';
 import { build, type InlineConfig, preview } from 'vite';
 
 import {
+  askStandIn,
   check,
   expect,
+  messagesTo,
   type Person,
   push,
   refuse,
@@ -87,16 +89,6 @@ const offerInstall = (page: Page) =>
 const hasAddress = (page: Page) =>
   page.evaluate(() => localStorage.getItem('phone:address') !== null);
 
-async function askStandIn<T>(world: World, name: string): Promise<T> {
-  const answer = await fetch(world.controlUrl, {
-    method: 'POST',
-    body: JSON.stringify({ name, args: [] }),
-  });
-  return ((await answer.json()) as { result: T }).result;
-}
-const messagesTo = async (world: World, { endpoint }: Pick<FakePhone, 'endpoint'>) =>
-  (await askStandIn<FakePhone[]>(world, 'phones')).find((phone) => phone.endpoint === endpoint)
-    ?.messages as { notification: { title: string; navigate: string } }[];
 /** The API takes only addresses of the real services, so the phone gets on its list here. */
 async function takeDevices(page: Page, world: World, person: Person): Promise<unknown[]> {
   const sent: unknown[] = [];
@@ -326,7 +318,7 @@ test.describe('on the phone', () => {
       web_push: 8030,
       notification: {
         title: 'You have a new offer',
-        navigate: expect.stringMatching(/^http:\/\/[\w.:]+\/news\?id=[\w-]{36}$/),
+        navigate: expect.stringMatching(/^http:\/\/[\w.:]+\/news\?id=[\w-]{36}#own$/),
         tag: 'news',
       },
     });
@@ -341,7 +333,7 @@ test.describe('on the phone', () => {
         const event = new MessageEvent('message', { data: { open } });
         navigator.serviceWorker.dispatchEvent(event);
       }, path);
-    await tap(first?.notification.navigate.replace(world.appUrl, '') ?? '');
+    await tap(first?.notification.navigate.replace(world.appUrl, '').replace('#own', '') ?? '');
     await expect(page).toHaveURL(`${world.appUrl}/deals/offers/${offerId}`);
     await expect.poll(async () => (await unreadOf(seller)).length).toBe(1);
     await tap(`/news?id=${randomUUID()}`);

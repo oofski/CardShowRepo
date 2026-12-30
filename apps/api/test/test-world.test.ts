@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { items, sellerMembers, testPairs, users } from '@app/db';
+import { createPool, items, sellerMembers, testPairs, users } from '@app/db';
+import { createSupabaseAuth, InvalidTokenError } from '@app/providers';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished } from 'vitest';
 
+import { signedOut, signInRequired } from '../src/errors.ts';
 import { renderOpenApi } from '../src/openapi.ts';
 import { buildBareApp } from './bare-app.ts';
 import { ROUTES } from './permission-routes.ts';
@@ -323,6 +325,36 @@ describe('the door', () => {
     expect((await real.call(who, 'GET', '/v1/admin/overview')).statusCode).toBe(200);
     expect(real.auth.requests['/logout'] ?? 0).toBe(asked);
     expect(await everythingIn(real)).toEqual(before);
+  });
+
+  it('never answers 401 for what is behind it, and the app would forget the real sign-in', async () => {
+    const { real, admin, pair } = two;
+    const { testWorld } = real;
+    if (testWorld === undefined) throw new Error('There is no test world');
+    const pool = createPool(real.database.config, {
+      applicationName: 'test',
+      onConnectionError: () => {},
+    });
+    const auth = createSupabaseAuth({ url: real.auth.url, publishableKey: 'test' });
+    const authorization = `Bearer ${await real.auth.tokenFor(admin)}`;
+    const found = [];
+    // Nothing there throws one today. The photos stand for whatever does next year.
+    for (const error of [signedOut(), signInRequired(), new InvalidTokenError('expired')]) {
+      const createViewLinks = () => Promise.reject(error);
+      const storage = { ...testWorld.opened.storage, createViewLinks };
+      const { app } = await buildBareApp({
+        pool,
+        auth,
+        testWorld: { ...testWorld.opened, storage },
+        adminsNeedSecondFactor: true,
+        serveDocs: false,
+      });
+      const url = inTestWorld(pair.seller.id, '/v1/items');
+      found.push(outcomeOf(await app.inject({ url, headers: { authorization } })));
+      await app.close();
+    }
+    await pool.end();
+    expect(found).toEqual([OVER, OVER, OVER]);
   });
 
   it('gives nobody in the test world the rights of an admin', async () => {

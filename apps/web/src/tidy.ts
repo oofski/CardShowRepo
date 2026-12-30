@@ -54,18 +54,21 @@ export async function tidy(userId: string | undefined): Promise<boolean> {
 /**
  * Notices when somebody else is signed in, or nobody any more, whether this tab, another one or the server has ended
  * it. The page then starts anew, so that nothing of the person is left in its memory.
+ *
+ * `follow` does that when testing has begun or ended in another tab, once nothing that is typed here gets lost.
  */
-export function watchPerson(auth: Auth): () => void {
+export function watchPerson(auth: Auth, follow: (beginAnew: () => void) => void): () => void {
   let known = auth.read()?.userId;
   // '' is the same page once more: at its door our team signs out to use another account.
   const beginAnew = () => location.replace(location.pathname === '/portal' ? '' : '/cards');
   return auth.subscribe(() => {
+    const userId = auth.read()?.userId;
     // Somebody has begun or ended testing in another tab. This page belongs to the world of before.
     if (hasMoved()) {
-      beginAnew();
+      if (userId === known) follow(beginAnew);
+      else beginAnew(); // of whoever has signed out nothing stays
       return;
     }
-    const userId = auth.read()?.userId;
     if (userId === known) return;
     const isNew = known === undefined;
     known = userId;

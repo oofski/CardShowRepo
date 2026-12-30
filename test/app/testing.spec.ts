@@ -1,13 +1,16 @@
+import type { FakePhone } from '@app/providers/testing';
 import type { Page } from '@playwright/test';
 
 import { pictureOf } from '../../apps/web/test/capture-camera.ts';
 import { rawCard } from '../../apps/worker/test/slab/draw.ts';
 import {
   addEverything,
+  askStandIn,
   check,
   cutConnection,
   expect as quickExpect,
   findOnPhone,
+  messagesTo,
   restoreConnection,
   takePicture,
   talkNonsense,
@@ -38,8 +41,10 @@ async function begin(page: Page, who: 'buyer' | 'seller'): Promise<void> {
   await button(page, `Be a ${who}`).click();
   await isTesting(page, who);
 }
+const isStillTesting = (page: Page, who: 'buyer' | 'seller') =>
+  expect(bar(page)).toContainText(`Testing as a ${who}`);
 async function isTesting(page: Page, who: 'buyer' | 'seller'): Promise<void> {
-  await expect(bar(page)).toContainText(`Testing as a ${who}`);
+  await isStillTesting(page, who);
   await expect(page).toHaveURL(who === 'buyer' ? '/cards' : '/inventory');
   // Every admin of this run has a shop there, so nobody knows which cards come first for a buyer.
   const card = who === 'buyer' ? /Booth \d+/ : /Mickey Mantle/;
@@ -105,6 +110,7 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   const admin = await people.addAdmin();
   const page = await admin.open('/admin');
   await expect(box(page)).toContainText('No customer sees what you do there.');
+  await expect(box(page)).toContainText('It has only a few example cards.');
   await begin(page, 'buyer');
   const sent = writeDown(page, world);
 
@@ -417,7 +423,7 @@ test('what a tester has just made goes out before they go on, and without a conn
   await openShop(page);
   await expect(page.getByRole('link', { name: /Bryce Young/ })).toHaveCount(0);
 
-  await bar(page).getByRole('button', { name: 'Be the seller' }).click();
+  await be(page, 'seller'); // the page of the shop has that card too
   await expect(rowOf(page, 'Rui Hachimura')).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await cutConnection(page);
@@ -443,7 +449,7 @@ test('a link to something real is not there, and one tap opens it', async ({ peo
   const admin = await people.addAdmin();
   const page = await admin.open('/admin');
   await begin(page, 'seller');
-  const NOT_HERE = 'This is not in the test world.';
+  const NOT_HERE = 'It may also be something real, outside the test world.';
   const open = button(page, 'Stop testing and open it');
   const ofOthers = addresses.filter(({ path }) => path.includes('{id}') && !/admin/.test(path));
   expect(ofOthers.length).toBeGreaterThan(10);
@@ -453,9 +459,6 @@ test('a link to something real is not there, and one tap opens it', async ({ peo
     await expect(open, path).toBeVisible();
     await expect(page.getByText(says), path).toHaveCount(0);
   }
-  await page.goto('/cards/no/such/page');
-  await expect(title(page)).toHaveText('This is not here.');
-  await expect(page.getByText(NOT_HERE)).toBeVisible();
 
   for (const path of ['/admin', '/admin/people', '/portal', '/admin/code']) {
     await page.goto(path);
@@ -508,32 +511,258 @@ test('the pages say what is different while testing', async ({ people }) => {
   await isOneself(page);
 });
 
-test('real news opens as oneself, whether the app is open or not', async ({ people }) => {
-  const seller = await people.addSeller();
-  const card = await people.addItem(seller);
-  const admin = await people.addAdmin();
+test('real news opens as oneself, whether the app is open or not', async ({ people, world }) => {
+  const admin = await people.addSeller({ displayName: 'Kim Quartermain', isAdmin: true });
+  const card = await people.addItem(admin);
+  const customer = await people.addPerson({ displayName: 'Robin Vale' });
+  // The API takes only addresses of the real services, so the phone gets on its list here.
+  const phone = await askStandIn<FakePhone>(world, 'addPhone');
+  await world.query(
+    'insert into app.push_devices (user_id, endpoint, p256dh, auth) values ($1, $2, $3, $4)',
+    [admin.id, phone.endpoint, phone.p256dh, phone.auth],
+  );
   const page = await admin.open('/admin');
-  const waitForWorker = () =>
-    page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await begin(page, 'buyer');
-  await waitForWorker();
-  // As the service worker says it after a tap (start.spec.ts).
-  await page.evaluate((open) => {
-    navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { open } }));
-  }, `/items/${card.id}`);
-  await expect(page).toHaveURL(`/items/${card.id}`);
-  await expect(page.getByText(card.player).first()).toBeVisible();
-  await expect(bar(page)).toHaveCount(0);
+  await customer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: card.id },
+    body: { channel: 'booth', amountCents: 38_000 },
+  });
+  await quickExpect(async () => {
+    await world.runJob('news.send');
+    expect(await messagesTo(world, phone)).toHaveLength(1);
+  }).toPass();
+  const { navigate = '' } = (await messagesTo(world, phone))[0]?.notification ?? {};
+  const isTheOffer = async () => {
+    await expect(page.getByText(/^Robin Vale offers \$380/)).toBeVisible();
+    await expect(page).toHaveURL(/\/deals\/offers\/[\w-]+$/);
+    await expect(bar(page)).toHaveCount(0);
+  };
+  // Safari opens the address in the message by itself, and our service worker never hears of it.
+  await page.goto(navigate);
+  await isTheOffer();
 
+  // Then nothing loads, when they are on that page already.
   await page.goto('/admin');
   await begin(page, 'buyer');
-  await page.goto('about:blank');
-  await page.goto(`/news?id=${crypto.randomUUID()}#own`);
+  await page.goto('/news');
+  await expect(bar(page)).toBeVisible();
+  const { hash } = new URL(navigate);
+  await page.evaluate((address) => location.assign(address), `/news${hash}`);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText('You have a new offer');
+  await expect(page).toHaveURL('/news');
+
+  // In other browsers the service worker says it to the open app (start.spec.ts).
+  await page.goto('/admin');
+  await begin(page, 'buyer');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await page.evaluate(
+    (open) => {
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { open } }));
+    },
+    new URL(navigate).pathname + new URL(navigate).search,
+  );
+  await isTheOffer();
+});
+
+test('somebody who tests hears that real news has come, and one tap leads there', async ({
+  people,
+}) => {
+  const admin = await people.addSeller({ isAdmin: true });
+  const card = await people.addItem(admin);
+  const page = await admin.open('/admin');
+  await begin(page, 'seller');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  const news = bar(page).getByRole('button', { name: 'You have real news.' });
+  await expect(news).toHaveCount(0);
+  const customer = await people.addPerson();
+  await customer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: card.id },
+    body: { channel: 'booth', amountCents: 38_000 },
+  });
+  // The phone makes no sound for an app that is open, because the app shows the news itself.
+  await page.evaluate(() => {
+    navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: 'news' }));
+  });
+  await expect(news).toBeVisible();
+  await isBelowBar(page);
+  await check(page);
+  await takePicture(page, 'testing-real-news');
+  await news.click();
   await expect(page).toHaveURL('/news');
   await expect(bar(page)).toHaveCount(0);
-  await page.reload();
-  await expect(title(page)).toHaveText('News');
-  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText('You have a new offer');
+});
+
+test('nothing that somebody has typed and not saved is gone without a question', async ({
+  people,
+}) => {
+  const admin = await people.addSeller({ isAdmin: true });
+  const card = await people.addItem(admin);
+  const question = (page: Page) =>
+    page.getByRole('dialog', { name: 'You have not saved what you typed.' });
+  const answer = async (page: Page, name: 'Stay' | 'Go on') => {
+    await expect(question(page)).toBeVisible();
+    await question(page).getByRole('button', { name, exact: true }).click();
+    await expect(question(page)).toHaveCount(0);
+  };
+  const price = (page: Page) => page.getByLabel('Asking price');
+  const page = await admin.open('/inventory');
+  // Another tab, with a card of their own.
+  const other = await page.context().newPage();
+  await other.goto(`/inventory/${card.id}`);
+  await price(other).fill('999');
+  // And one that they begin to type here.
+  await page.goto('/sell');
+  await page.getByRole('link', { name: 'Type it in' }).click();
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Player').fill('Theo Marsh');
+  await page.goBack();
+  await page.getByRole('link', { name: 'Your account' }).click();
+  await page.getByRole('link', { name: 'Owner dashboard' }).click();
+
+  await button(page, 'Be a buyer').click();
+  await check(page);
+  await takePicture(page, 'testing-not-saved');
+  await answer(page, 'Stay');
+  await expect(box(page)).toBeVisible();
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('testing'))).toBeNull();
+  await button(page, 'Be a seller').click();
+  await answer(page, 'Go on');
+  await isTesting(page, 'seller');
+
+  // The other tab does not follow before they say so. It still saves in the real world.
+  await expect(question(other)).toContainText('in another tab');
+  await takePicture(other, 'testing-not-saved-other-tab');
+  await answer(other, 'Stay');
+  await expect(price(other)).toHaveValue('999');
+  await expect(bar(other)).toHaveCount(0);
+  await button(other, 'Save').click();
+  await expect(other.getByText('Saved.', { exact: true })).toBeVisible();
+  const saved = await admin.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
+  expect(saved.priceCents).toBe(99_900);
+  // With nothing to lose it follows, as soon as they come back to it.
+  await other.evaluate(() => dispatchEvent(new Event('pageshow')));
+  await expect(bar(other)).toContainText('Testing as a seller');
+  await other.close();
+
+  // The same for the test people.
+  await page.getByRole('link', { name: /Bryce Young/ }).click();
+  await price(page).fill('123');
+  await bar(page).getByRole('button', { name: 'Be the buyer' }).click();
+  await answer(page, 'Stay');
+  await expect(price(page)).toHaveValue('123');
+  await bar(page).getByRole('button', { name: 'Stop testing' }).click();
+  await answer(page, 'Stay');
+  await isStillTesting(page, 'seller');
+  await bar(page).getByRole('button', { name: 'Stop testing' }).click();
+  await answer(page, 'Go on');
+  await isOneself(page);
+});
+
+test('a test buyer who opens a shop stays a buyer until they choose', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await begin(page, 'buyer');
+  await page.goto('/sell');
+  await button(page, 'Open my shop').click();
+  await expect(chip(page)).toHaveText('Buyer');
+  await expect(bar(page)).toContainText('Testing as a buyer');
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  await expect(menu.getByRole('link', { name: 'Watching' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Inventory' })).toHaveCount(0);
+  await chip(page).click();
+  await button(page, /^I sell/).click();
+  await expect(menu.getByRole('link', { name: 'Inventory' })).toBeVisible();
+});
+
+test('something of the test world that is not for everybody is not called something real', async ({
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await begin(page, 'seller');
+  const id = await page
+    .getByRole('link', { name: /Tamarack/ })
+    .getAttribute('href')
+    .then((href) => href?.split('/').at(-1) ?? '');
+  await page.goto('/seller/team');
+  const hint = await page.getByText(/^Your test buyer has buyer-/).innerText();
+  await page.getByLabel('Their email address').fill(/buyer-\w+@example\.com/.exec(hint)?.[0] ?? '');
+  await button(page, 'Invite').click();
+  await expect(page.getByText(/^Tell them to sign up with/)).toBeVisible();
+  await be(page, 'buyer');
+  const open = button(page, 'Stop testing and open it');
+  // A card that only its shop sees.
+  await page.goto(`/items/${id}`);
+  await expect(page.getByText('This card is not for sale any more.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'All cards' })).toBeVisible();
+  await expect(open).toBeVisible(); // nobody knows whether it is a real one
+  // Staff see neither the team nor the money of a shop. That is the same in the real world.
+  await page.goto('/sell');
+  await button(page, 'Join').click();
+  await expect(chip(page)).toBeVisible();
+  for (const path of ['/seller/team', '/seller/money', '/cards/no/such/page']) {
+    await page.goto(path);
+    await expect(title(page), path).toHaveText('This is not here.');
+    await expect(page.getByText('The address is wrong, or it is only for others.')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'All cards' })).toBeVisible();
+    await expect(open, path).toHaveCount(0);
+  }
+  await expect(page.getByText(/test world/)).toHaveCount(0);
+});
+
+test('the bar works with one tap over a large photo and over a sheet', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await begin(page, 'buyer');
+  await openShop(page);
+  await page.getByRole('link', { name: /James Harden/ }).click();
+  /** With a finger, on what is there at this place. */
+  const tap = async (name: string) => {
+    const place = await bar(page).locator('button', { hasText: name }).boundingBox();
+    if (place === null) throw new Error('The bar has no such button');
+    await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+  };
+  await button(page, 'Add price alert').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await tap('Be the seller');
+  await isTesting(page, 'seller');
+  await be(page, 'buyer');
+  await openShop(page);
+  await page.getByRole('link', { name: /James Harden/ }).click();
+  await button(page, 'Front, show it large').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await tap('Stop testing');
+  await isOneself(page);
+});
+
+test('Share says that a link into the test world is only for testing', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.context().addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+  });
+  await begin(page, 'buyer');
+  await openShop(page);
+  const share = async () => {
+    await button(page, 'More').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Share' }).click();
+  };
+  await share();
+  await expect(page.getByText('The link is copied. It only opens in testing mode.')).toBeVisible();
+  // The list of apps of a phone.
+  await page.evaluate(() => {
+    const share = async () => {
+      document.title = document.querySelector('.toast')?.textContent ?? 'nothing';
+    };
+    Object.defineProperty(navigator, 'share', { value: share });
+  });
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await share();
+  await expect(page.getByText('This link only opens in testing mode.')).toBeVisible();
 });
 
 test.describe('testing ends by itself', () => {
@@ -635,6 +864,9 @@ test('the bar and the box fit on every screen, also with large letters and with 
   const page = await admin.open('/admin');
   const sizes = [
     [320, 100],
+    [344, 100],
+    [360, 100],
+    [375, 100],
     [390, 100],
     [900, 100],
     [1_200, 100],
@@ -670,6 +902,10 @@ test('the bar and the box fit on every screen, also with large letters and with 
       for (const size of sizes) {
         await setSize(size);
         await isBelowBar(page);
+        // One line, or two where that is not enough.
+        const { height = 0 } = (await bar(page).boundingBox()) ?? {};
+        const isNarrow = size[0] === 320 || size[1] === 200;
+        expect(height, String(size)).toBeLessThan(isNarrow ? 130 : 50);
         await check(page);
         const name = path.slice(1).replaceAll('/', '-');
         await takePicture(page, `testing-${who}-${name}-${size[1]}`);

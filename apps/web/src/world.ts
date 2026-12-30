@@ -39,7 +39,8 @@ export function testing(): Testing | undefined {
     const session = JSON.parse(localStorage.getItem('session') ?? '{}') as { userId?: string };
     // Also when somebody has set the clock of the phone back.
     const isYoung = Math.abs(Date.now() - found.since) < LONGEST_MS;
-    // The service worker writes #own behind an address that is about the person themselves, see openNews() there.
+    // The address of real news has #own behind it, whether Safari opens it (packages/providers/src/push.ts) or openNews()
+    // of our service worker.
     if (isYoung && found.by === session.userId && location.hash !== '#own') present = found;
   } catch {
     text ??= null; // it is nothing that we have written
@@ -74,9 +75,9 @@ export function endTesting(path = '/admin?testing=over'): void {
   location.replace(path);
 }
 
-/** Opens the next page. The bar makes it wait until this person has sent what they can (parts/Testing.tsx). */
-let leave = (open: () => void): void => open();
+/** Opens the next page. The bar makes it wait until this person has sent what they can (parts/Testing.tsx). For run(). */
+let leave = (open: () => void): unknown => open();
 export const setLeave = (next: typeof leave): void => {
   leave = next;
 };
-export const stopTesting = (path = '/admin'): void => leave(() => endTesting(path));
+export const stopTesting = (path = '/admin') => leave(() => endTesting(path));

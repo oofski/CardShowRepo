@@ -1180,26 +1180,28 @@ The founder wants to try every feature as a buyer or as a seller, without a cust
 - **Nothing gets out:** no payments, no grader, no messages to phones, no alarms for a person. Photos are in a folder of their own, which is in no backup.
 - **Each connection of the test world asks in which database it is** and gives up anywhere else, in case a pooler does not look at the name.
 - **The real app does not need it.** When the test database is missing, too old or away, only testing says that it is not possible now, and a deploy goes on.
-- **The team shares one test world,** with one show. Each admin has a buyer and a shop with nine example cards of their own.
+- **The team shares one test world,** with one show. Each admin has a buyer and a shop with nine example cards of their own. Nobody runs that show, so each start from the dashboard says yes to the booth of the shop again, also after "Change booth" or "Leave".
 
 **In the app** (`apps/web/src/world.ts`):
 
 - **A page belongs to one person and one world for as long as it lives.** Whoever begins, changes the person or stops gets a new page, and every other tab follows. So a late answer or a late tap still goes to the world that it was about.
+- **Nothing that is typed and not saved is lost without a question,** neither here nor in another tab. A tab where somebody stays keeps its own world until nothing is unsaved there.
 - **The test people have a room of their own on the phone:** the same things under other names. Nothing of the admin is cleaned away or read there, and what they have not sent yet waits until they stop. The next start as oneself deletes the room.
-- **The violet bar** stands at the top of every page of the test world, and no page uses that colour. Nothing of the test world shows before the bar is there. "Be the seller" and "Stop testing" work at once. What the test person has not sent yet goes out before that, for five seconds at most.
+- **The violet bar** stands at the top of every page of the test world, and no page uses that colour. Nothing of the test world shows before the bar is there. "Be the seller" and "Stop testing" work at once, also over a sheet and a large photo. What the test person has not sent yet goes out before that, for five seconds at most.
 - **While testing nobody can change the sign-in of the admin:** the app refuses it by itself, and only renews it. "Your account" has "Stop testing" in place of the sign-out.
 - **It ends by itself** when the app is opened more than 12 hours after testing began, when the second step is too old, when somebody is off the team, or when they have signed out. The dashboard then says "Testing has ended."
-- **Real news that somebody taps opens as oneself.** A link to something real says "This is not in the test world.", with a button that stops testing and opens it.
+- **Real news that somebody taps opens as oneself.** The address in the message ends with `#own`, because Safari opens it by itself and our service worker never hears of it. While the app is open the phone makes no sound, so the bar says "You have real news."
+- **Something that is not there says what it always says,** and below that "It may also be something real, outside the test world.", with a button that stops testing and opens it. "Share" says that the link only opens in testing mode.
 
 **Known limits:**
 
 - The test world has a catalog of its own, with only the examples and what testers type in. Paying, shipping, bids and stars are not in it, nor are reports to us.
 - It is a little slower than the real app, because each request asks Supabase Auth once more, as those of the dashboard do. Price alerts and other jobs in the background can take half a minute longer.
 - The website is always the real one, and so is its waitlist.
-- Real news still comes to the phone while somebody is testing.
 - When a page is opened for the first time, before the app is on the phone, a real public card can show for a moment.
 - Whoever gets the phone of a tester in the hand taps "Stop testing" and is in the dashboard, as they are without testing.
 - What a test person could not send within five seconds, such as a large photo on bad Wi-Fi, is lost when they stop.
 - Its connections can bring a deploy to 56 of 60, so nobody tests during a deploy or on the day of a show.
-- **Not tried:** a hosted Supabase project.
+- Real news that is tapped opens at once, and what the test person has typed is gone then.
+- **Not tried:** a hosted Supabase project, and a tap on real news on an iPhone.
 - API 1.15.0, which only grew. Migration 0022 adds the table `app.test_pairs`.

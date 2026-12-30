@@ -213,6 +213,17 @@ h2:focus {
 .test-bar .button:disabled {
   opacity: 0.6;
 }
+@media (max-width: 383px) {
+  /* One line on a small phone too. */
+  .test-bar {
+    column-gap: var(--s2);
+    padding-inline: var(--s1);
+    font-size: min(0.875rem, 7vw);
+  }
+  .test-bar .button {
+    padding-inline: var(--s1);
+  }
+}
 /* On a computer the search stands above the line of the page. Only the first of the two leaves room for the bar. */
 .test-bar ~ .frame > .find-cards ~ .top {
   top: var(--safe-top);

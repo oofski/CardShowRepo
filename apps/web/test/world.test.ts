@@ -2,6 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import type { Auth } from '../src/auth/session.ts';
 import { forgetAnswers } from '../src/forget-answers.ts';
 import { type Side, sideOf } from '../src/side.ts';
 import type { Testing } from '../src/world.ts';
@@ -75,7 +76,7 @@ async function openPage(address = '/cards') {
     import('../src/auth/steps.ts'),
     import('../src/capture/passed-on.ts'),
     import('../src/person.tsx'),
-    import('../src/parts/Testing.tsx'),
+    import('../src/start-testing.ts'),
   ]);
   const { tidy } = await import('../src/tidy.ts');
   world.testing(); // <App> asks for it before anything else
@@ -437,6 +438,57 @@ test('the bar makes a page wait that somebody wants to leave, and nothing else d
   expect(went).toEqual(['/items/i', '/cards', '/admin?testing=over']);
 });
 
+test('a page asks before it follows another tab, but not when somebody has signed out', async () => {
+  const { world } = await openPage('/inventory');
+  const { watchPerson } = await import('../src/tidy.ts');
+  let userId: string | undefined = OWN;
+  let hear = () => {};
+  const auth = {
+    read: () => (userId === undefined ? undefined : { userId }),
+    subscribe: (listener: () => void) => {
+      hear = listener;
+      return () => {};
+    },
+  } as Auth;
+  const asked: (() => void)[] = [];
+  watchPerson(auth, (beginAnew) => asked.push(beginAnew));
+  hear(); // somebody comes back to this tab, and nothing has changed
+  expect(asked).toHaveLength(0);
+  kept['testing'] = recordOf();
+  expect(world.hasMoved()).toBe(true);
+  hear();
+  expect([asked.length, went]).toEqual([1, []]);
+  asked[0]?.();
+  expect(went).toEqual(['/cards']);
+  userId = undefined;
+  hear();
+  expect([asked.length, went]).toEqual([1, ['/cards', '/cards']]);
+});
+
+test('with something that is not saved nobody leaves without a question, and there is only one', async () => {
+  const { mayFollow, mayGo } = await import('../src/start-testing.ts');
+  const answers: ((isSure: boolean) => void)[] = [];
+  const texts: (string | undefined)[] = [];
+  const ask = ({ text }: { text?: string }) => {
+    texts.push(text);
+    return new Promise<boolean>((resolve) => answers.push(resolve));
+  };
+  await expect(mayGo({ ask, hasUnsaved: () => false })).resolves.toBe(true);
+  expect(texts).toEqual([]);
+  const unsaved = { ask, hasUnsaved: () => true };
+  const first = mayFollow(unsaved);
+  await expect(mayFollow(unsaved)).resolves.toBe(false); // each time that they come back to the tab
+  answers[0]?.(false);
+  await expect(first).resolves.toBe(false);
+  const next = mayGo(unsaved);
+  answers[1]?.(true);
+  await expect(next).resolves.toBe(true);
+  expect(texts).toEqual([
+    'Testing has begun or ended in another tab. Save it first, or go on without it.',
+    'Save it first, or go on without it.',
+  ]);
+});
+
 /** These are about the phone, the app or the admin, and nothing of a test person is in them. */
 const WITHOUT_A_ROOM: Record<string, string[]> = {
   'app/error.tsx': ["'testing'", 'TRIED'], // it was loaded again in this tab
@@ -448,7 +500,7 @@ const WITHOUT_A_ROOM: Record<string, string[]> = {
   'src/kept.ts': ['key'], // made by ofPerson() and ofPhone()
   'src/offline/room.ts': ['key', 'name'],
   'src/offline/start.tsx': ['MARK'], // which version was loaded again
-  'src/parts/Testing.tsx': ['`testing-u:${next[next.side]}:side`'],
+  'src/start-testing.ts': ['`testing-u:${next[next.side]}:side`'],
   'src/world.ts': ["'session'", 'KEY'],
 };
 
