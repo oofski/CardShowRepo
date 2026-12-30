@@ -71,6 +71,9 @@ const ROUTES_OF: Record<LimitedRoute, string[]> = {
     'POST /v1/admin/changes',
     'PATCH /v1/admin/changes/{changeId}',
     'DELETE /v1/admin/changes/{changeId}',
+    'POST /v1/admin/team/{handle}',
+    'DELETE /v1/admin/team/{handle}',
+    'POST /v1/admin/testing',
   ],
 };
 
@@ -154,9 +157,11 @@ it.each(
   await removeAll(api); // so that comparing everything is quick
   const route = ROUTES[operation];
   if (route === undefined) throw new Error('No such route');
-  const role = (Object.keys(ROLES) as Role[]).find(
-    (one) => one !== 'anonymous' && typeof route.expected[one] === 'number',
-  );
+  const roles = (Object.keys(ROLES) as Role[]).filter((one) => one !== 'anonymous');
+  const role =
+    roles.find((one) => typeof route.expected[one] === 'number') ??
+    // This API has no test world, so the one who may start testing hears that.
+    roles.find((one) => route.expected[one] === '409 testing_off');
   if (role === undefined) throw new Error('Nobody may use this route');
   const [first] = limits.routes[kind].toSorted((a, b) => a.max - b.max);
   if (first === undefined) throw new Error('No limit');

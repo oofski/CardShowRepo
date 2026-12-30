@@ -1,7 +1,14 @@
 import type { DatabaseConfig } from '@app/config';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { DatabaseError, Pool, type QueryConfig, type QueryResult, type QueryResultRow } from 'pg';
+import {
+  type ClientBase,
+  DatabaseError,
+  Pool,
+  type QueryConfig,
+  type QueryResult,
+  type QueryResultRow,
+} from 'pg';
 
 import * as schema from './schema/index.ts';
 
@@ -20,6 +27,8 @@ export interface PoolOptions {
    * busy computer that takes longer than anybody waits in the app.
    */
   lockTimeoutMs?: number;
+  /** When a connection that nobody uses is closed. Short where others need it more. */
+  idleTimeoutMs?: number;
 }
 
 const STATEMENT_TIMEOUT_MS = 15_000;
@@ -30,8 +39,26 @@ const IDLE_IN_TRANSACTION_TIMEOUT_MS = 30_000;
  */
 const LOCK_TIMEOUT_MS = 4_000;
 
+/** We are in another database than the settings say. Nothing was asked there. */
+class WrongDatabaseError extends Error {
+  constructor() {
+    super('This is another database than TESTING_DATABASE says');
+    this.name = 'WrongDatabaseError';
+  }
+}
+
+/** Asks a new connection where it is, before anything else. See DatabaseConfig. */
+export async function refuseOtherDatabase(
+  client: Pick<ClientBase, 'query'>,
+  { mustBe }: Pick<DatabaseConfig, 'mustBe'>,
+): Promise<void> {
+  if (mustBe === undefined) return;
+  const { rows } = await client.query<{ name: string }>('select current_database() as name');
+  if (rows[0]?.name !== mustBe) throw new WrongDatabaseError();
+}
+
 export function createPool(database: DatabaseConfig, options: PoolOptions): Pool {
-  const { lockTimeoutMs = LOCK_TIMEOUT_MS } = options;
+  const { lockTimeoutMs = LOCK_TIMEOUT_MS, idleTimeoutMs = 30_000 } = options;
   const pool = new Pool({
     connectionString: database.url,
     ssl: database.tls,
@@ -39,7 +66,7 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
     max: database.poolMax,
     // Covers opening a connection and waiting for a free one. pg's default is to wait forever.
     connectionTimeoutMillis: 5_000,
-    idleTimeoutMillis: 30_000,
+    idleTimeoutMillis: idleTimeoutMs,
     maxLifetimeSeconds: 30 * 60,
     keepAlive: true,
     // The client-side limit, for when the server is gone. Longer than statement_timeout, so that a
@@ -50,6 +77,7 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
     // With a query and not as startup parameters: Supabase's pooler drops those without an error.
     // oxlint-disable-next-line typescript/no-misused-promises -- pg awaits this, @types/pg says void
     onConnect: async (client) => {
+      await refuseOtherDatabase(client, database);
       await client.query(
         `select set_config('statement_timeout', $1, false),
                 set_config('idle_in_transaction_session_timeout', $2, false),
@@ -183,4 +211,19 @@ export function isDatabaseBusy(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const code: unknown = Reflect.get(error, 'code');
   return (typeof code === 'string' && NETWORK_CODES.has(code)) || BUSY_MESSAGES.test(error.message);
+}
+
+/** The database, its tables or a column of them are not there, or the user has no rights or no password for them. */
+const MISSING_CODES = new Set(['3D000', '3F000', '42P01', '42703', '42501', '28000', '28P01']);
+
+/**
+ * Whether nobody can use this database before a person has done something: made it, run the migration or corrected a
+ * setting. In the test world that is no fault of a request (D73).
+ */
+export function isDatabaseMissing(error: unknown): boolean {
+  if (error instanceof DrizzleQueryError) return isDatabaseMissing(error.cause);
+  return (
+    error instanceof WrongDatabaseError ||
+    (error instanceof DatabaseError && MISSING_CODES.has(error.code ?? ''))
+  );
 }

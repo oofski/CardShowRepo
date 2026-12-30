@@ -12,7 +12,7 @@
 **Planned work**
 
 - **A new version:** [Changes that the owner asks for](#changes-that-the-owner-asks-for) · [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
-- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [The door for the team](#the-door-for-the-team) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
+- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [The door for the team](#the-door-for-the-team) · [Testing mode](#testing-mode) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
 - **On your own computer:** [Try real photos of slabs](#try-real-photos-of-slabs) · [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
 - **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Call the API as an admin](#call-the-api-as-an-admin) · [Measures of the pilot](#measures-of-the-pilot)
 
@@ -218,6 +218,8 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    ```
 
    `0` = done. Anything else: stop here, the old version runs on. See [A migration failed](#a-migration-failed).
+
+   With `TESTING_DATABASE` it then does the same for the test world. A `0` with the line `The real tables are done. Only the test world is not` is no reason to stop: go on with step 5, and look at [Testing mode](#testing-mode) later.
 5. **Start the new API** next to the old one, with the first three lines in [Host](#host) and the port that is free. Then ask it:
 
    ```bash
@@ -244,6 +246,8 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `pgboss` or `pg-boss` | Our tables are done, and it stopped at the job queues. Run it again, it goes on where it was |
 | `25006`, `53100`, `53300` or `XX000` | The migration is right. `25006` or `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: no connection is left, see [Connections](#connections). Then run step 4 again |
 | Anything else | Look at the address once more. When it is right, the migration is wrong: correct it and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand |
+
+**`The real tables are done. Only the test world is not` is none of this.** It ended with `0`, everything is ready for the new version, and only our own team cannot test until somebody has looked at it: [Testing mode](#testing-mode).
 
 It can also stop before it begins, and then the line is short:
 
@@ -425,6 +429,7 @@ It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 45
 | All our tables, the history and the jobs that wait | The settings of Supabase, all keys, and what is at Stripe and Sentry |
 | The sign-ins: email addresses, phone numbers and second factors | Who is signed in at the moment: after a restore everybody signs in again |
 | All photos. One that somebody has deleted stays for as long as the databases that name it | Uploads that the worker had not looked at yet |
+| | The [test world](#testing-mode), with its database and its photos (`testing/`). The migration makes a new one |
 
 - **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
 - **It is encrypted** before it leaves the machine, names too. **Without `BACKUP_PASSWORD` nobody can read it, and we cannot help.** It lies at ______ and at ______, neither of them the host or Supabase.
@@ -486,7 +491,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    - **It broke off, or you did not see the end:** run it again. When it says `This project is not empty`, see below.
    - **`The numbers are different`:** rows are missing, and there are no photos yet. The lines above it name the tables, with `<` for the backup and `>` for this project. Take the backup before that one, and another new project.
    - **`Unable to find image`:** build it first, as in [Backup](#backup).
-5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights.
+5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights. With `TESTING_DATABASE` it also makes an empty test world, because that is in no backup. Whoever starts testing again gets the same two test people, with new example cards.
 6. **Give the app its password.** This takes it from `DATABASE_URL` in `production.env`, and ends with `done`:
 
    ```bash
@@ -659,6 +664,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `DATABASE_URL` * | API, worker, migration | `postgres://app_service:<password>@<host>:5432/postgres`, with the limited user. See [Connections](#connections) for the host |
 | `DATABASE_CA_CERT` | All four | The certificate of Supabase (Database, SSL configuration), in one line with `\n` between its lines. The connection always uses TLS and checks it. Without this only certificates that every browser knows count, and Supabase's is none of them |
 | `DATABASE_POOL_MAX` | API, worker | 10. The worker never takes more than 5 |
+| `TESTING_DATABASE` | API, worker, migration | The name of a second database in the same Postgres, such as `testing`: small letters, digits and `_`. With it our team has a [Testing mode](#testing-mode). Empty: there is none. The name of the real database is refused. All three need the same one |
 | `MIGRATE_DATABASE_URL` * | Only the migration and `app-password.sh` | The same address with the owner of the tables, `postgres`, and its password. **It never goes into `production.env`:** with it the app could change its own history |
 | `SENTRY_DSN` * | API, worker, migration | Where error reports go |
 | `AUTH_URL` * | API, worker, migration | `https://<project>.supabase.co/auth/v1` |
@@ -822,8 +828,11 @@ Our own web server calls itself `card-show-web`. When it reaches the API from a 
 | Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
 | Both twice, during a deploy | 42 |
 | Migration and backup | 1 and 2 |
+| The [test world](#testing-mode), with `TESTING_DATABASE` | At most 7: 3 for the API and 4 for the worker. 1 while nobody tests |
 
 Counted while more people came than one API can serve: the API took all 12, and the worker 8.
+
+**The test world, counted on one machine:** while nobody tests, the worker keeps 1 and the API none, so it is 44 during a deploy. While one person opens pages that ask for ten things at once, it is 3 for the API and 1 for the worker, and 5 seconds later only that 1 again. **At most it could be 56 of 60 during a deploy, and then real people get "try again". So nobody tests during a deploy or on the day of a show.** They are called `api-testing` and `worker-testing`. More than 48 during a deploy while nobody tests is too many: empty the setting.
 
 - **That fits into the sizes Nano and Micro,** which allow 60. The rest is for Supabase itself.
 - **A second API** needs 12 more, 24 during a deploy. Then take the size Small at Supabase, which allows 90, and set the pool to 70.
@@ -977,6 +986,48 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    ```
 
 **At a show many people have one address.** For each address our limits allow 200 requests for a code, 300 tries to type one, and 1,800 new tokens in five minutes. Wrong passwords count as tokens. Nobody counts the tries for one person, so only the length of a code stops a guess: that is why it has 8 digits by email. For admins there is the second factor on top. [The check against bots](#the-check-against-bots) would stop more.
+
+## Testing mode
+
+**An admin can use the whole app as a test buyer or a test seller, and no customer sees anything of it** (D73). The test world is a second database in the same Postgres, and the folder `testing/` in the bucket for the photos. Everybody on the team shares it. No code of the app can ask one of the two databases about the other.
+
+### Switch it on, once
+
+**Not tried on a hosted project.** What it needs is that our addresses lead to a second database too, so look at that first:
+
+1. **Ask whether we get there,** with both users, over the same host and port as in `MIGRATE_DATABASE_URL` and `DATABASE_URL`. Only the name at the end is another one:
+
+   ```bash
+   psql 'postgres://postgres:<password>@<host>:5432/postgres' -c 'create database testing template template0'   # "already exists" is fine
+   psql 'postgres://postgres:<password>@<host>:5432/testing' -Atc 'select current_database()'
+   psql 'postgres://app_service:<password>@<host>:5432/testing' -Atc 'select current_database()'
+   ```
+
+   Behind the pooler the users are `postgres.<project>` and `app_service.<project>`. Both have to answer `testing`. **Any other answer: leave the setting empty.** The app would refuse to go on there by itself, because each connection of the test world asks the same before anything else.
+2. **Set `TESTING_DATABASE=testing`** in `production.env`, and run the migration (step 4 of [Deploy](#deploy)). It makes the database when it is missing, and all of its tables.
+3. **Start the API and then the worker anew,** as in [Host](#host). In the log of the worker there must be no line `The test world has no worker`.
+4. **Look:** [Connections](#connections) while nobody tests.
+
+**Switch it off:** empty the setting, and start both anew. Whoever tests at that moment is themselves again. The database and the photos stay until somebody throws them away.
+
+### When it does not work
+
+Everything else goes on: the real app never needs the test world, and `/ready` and `/status` say nothing about it.
+
+- **`The test world has no worker`** in the log, and `TestWorldAway` at Sentry: its database is missing, too old, away or another one. The API answers "try again" then, only for testing. Run the migration again and read what it says, then start the worker anew: it tries only when it starts.
+- **`WrongDatabaseError`** in one of these lines: the pooler does not look at the name, and has led us to another database. Empty the setting. Nothing was asked or written there.
+- **Lines of the log with `"world":"testing"`** are of its worker, and a route that begins with `/v1/testing/` is one of the test world. An error there is a fault in the app like any other. Its job is in the table `pgboss.job` of the test database.
+- **After an upgrade or a pause of the project** nobody knows what happens to a second database. Ask step 1 again, and run the migration.
+
+### Throw it away and begin anew
+
+Nothing real is lost. Empty `TESTING_DATABASE` for the API and the worker and start both anew, so that nobody is connected. Then, as the owner:
+
+```sql
+drop database if exists testing with (force);
+```
+
+In the dashboard of Supabase delete the folder `testing` of the bucket `photos` (Storage). **Only this one:** the folder `photos` next to it has the pictures of everybody. Set `TESTING_DATABASE` again, run the migration, and start both. The next one who starts testing gets new example cards.
 
 ## The door for the team
 

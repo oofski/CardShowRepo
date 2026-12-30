@@ -20,6 +20,7 @@ import {
   createPool,
   createReadinessCheck,
   isDatabaseBusy,
+  isDatabaseMissing,
   withReserve,
   withTransaction,
 } from '../src/index.ts';
@@ -74,6 +75,69 @@ describe('createPool', () => {
     await dropConnections();
     await expect.poll(() => connectionErrors).toContain('57P01'); // terminated by an administrator
     expect((await pool.query('select 1 as one')).rows).toEqual([{ one: 1 }]);
+  });
+});
+
+// R5 of the test world (D73). A pooler that does not look at the name would bring it into the real database.
+describe('a pool that must be in one database', () => {
+  const open = (mustBe: string, url = database.config.url) => {
+    const own = createPool(
+      { ...database.config, url, mustBe },
+      { applicationName: 'must be', onConnectionError: () => {} },
+    );
+    onTestFinished(() => own.end());
+    return own;
+  };
+  const name = () => new URL(database.config.url).pathname.slice(1);
+
+  it('works there, and gives up in any other one before it has asked anything', async () => {
+    expect((await open(name()).query('select 1 as one')).rows).toEqual([{ one: 1 }]);
+    const lost = open('testing');
+    for (let i = 0; i < 4; i += 1) {
+      const wrong = lost.query(`insert into notes values ('from the test world')`);
+      await expect(wrong).rejects.toThrow('This is another database');
+      const inTransaction = withTransaction(lost, (tx) => tx.execute(add('also not')));
+      await expect(inTransaction).rejects.toThrow('This is another database');
+    }
+    expect(await notes()).toEqual([]);
+    expect(lost.totalCount).toBe(0);
+  });
+
+  it('says so in a way that names neither of the two', async () => {
+    const error: unknown = await open('testing')
+      .query('select 1')
+      .catch((failure: unknown) => failure);
+    expect(isDatabaseMissing(error)).toBe(true);
+    expect(isDatabaseBusy(error)).toBe(false);
+    expect(String(error)).not.toMatch(/testing|test_/);
+  });
+
+  it('knows a database that is not there, has no tables or gives no rights', async () => {
+    const address = new URL(database.config.url);
+    address.pathname = '/there_is_none';
+    const asked = [
+      open('there_is_none', address.href).query('select 1'),
+      open(name()).query('select from app.users'),
+      open(name()).query('create schema mine'),
+    ];
+    const errors = await Promise.all(asked.map((one) => one.catch((error: unknown) => error)));
+    expect(errors.map(isDatabaseMissing)).toEqual([true, true, true]);
+    const typo: unknown = await open(name())
+      .query('selct 1')
+      .catch((error: unknown) => error);
+    expect(isDatabaseMissing(typo)).toBe(false);
+  });
+
+  it('lets go of its connections as soon as it is told to', async () => {
+    const own = createPool(database.config, {
+      applicationName: 'short',
+      onConnectionError: () => {},
+      idleTimeoutMs: 100,
+    });
+    onTestFinished(() => own.end());
+    await own.query('select 1');
+    expect(own.totalCount).toBe(1);
+    await expect.poll(() => own.totalCount).toBe(0);
   });
 });
 
