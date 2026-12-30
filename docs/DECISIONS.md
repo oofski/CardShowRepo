@@ -755,13 +755,13 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | The fee in dollars while a seller types a price | The rule in words. The amount stands with each offer, bid and sale | The app works out no amount by itself (D40) |
 | "Watching" as a switch among the filters | A page of its own, with cards, the want list, sellers and shows | A switch among the filters has no place for the other three |
 | "Team" as a main button, with a name for the company | Under Your account. The shop has the name of its owner | Five tabs fit on a phone, and most sellers are alone |
-| A row with the numbers of the tables among the filters of the list | Booths, then the table, then "Search them" | A show has hundreds of tables, and people walk from one to the next |
+| A row with the numbers of the booths among the filters of the list | Booths, then the booth, then "Search them" | A show has hundreds of booths, and people walk from one to the next |
 | A button "View and buy" or "Make offer" on each card of the list | The whole card opens its page, and the button is there | Two things to tap in one small card are easy to miss, and nobody should offer before they have seen the photo and the seller |
 | "2024 Court Series Marcus Vale Rookie #12, Gem Mint 10" | "2024 Court Series Marcus Vale RC #12, PSA 10": year, set, player, parallel, RC, number, print number, then grader and grade. Only for reading (`nameCard`). Whatever is compared keeps the old words with "(base)" (`describeCard`), and stored names are not rewritten | "RC" and the name of the grader are what the rest of the app says. Without "(base)" a base card and its parallel could look the same to a comparison |
 | Accept, Counter and Decline in the list of deals | On the page of the offer | There stand the time that is left, the other person and what the seller gets. Accept holds the card, so it should not happen with a slip |
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
-| Filters at the left of the cards | The same from 1200 px on, and below that a sheet has them. One button clears the filters and keeps the words, the sort and what a link was about. They appear together with "At the show" | The menu is on the left from 900 px on, and there would be only about 370 px left for cards. Table numbers, "Watching" and "Has bids" are no filters, for the reasons in the other rows |
+| Filters at the left of the cards | The same from 1200 px on, and below that a sheet has them. One button clears the filters and keeps the words, the sort and what a link was about. They appear together with "At the show" | The menu is on the left from 900 px on, and there would be only about 370 px left for cards. Booth numbers, "Watching" and "Has bids" are no filters, for the reasons in the other rows |
 | A price of 26 in the list, of any length | 26, also for "Ask me", and 20 for a long one such as $12,500.50 on a phone. "Coming soon" has 17. The page of a card has 44, on the smallest phone 40, and titles have 24 on a computer. With online payments a long price on that page is smaller from the start, so that the highest bid fits beside it | An amount stays in one line next to another card, and nothing moves when the bid arrives. The founder asked for the sizes of the design on 2026-12-29 |
 | "Buy now", "Make offer" and "Place bid" in one row | On a computer the main button has a line of its own, and "Place bid" and "Add price alert" stand below it | The main button also says how the own offer stands, which is long and comes a moment later. Nothing below it may move then |
 | The search for cards at the top of every page | On a computer on every page with the menu, in the place that it has on All cards. On a phone only on All cards. Not where a camera or a form step by step fills the page. It scrolls away with the page, and the line of the page below it stays | On a phone it takes a whole row. The founder said yes to it on 2026-12-29 |
@@ -1121,6 +1121,19 @@ The founder, who owns Dealt Cards, wants to see all users in the dashboard, abov
 - **Known limits:** when somebody takes over the account of an admin, nobody can say whose email they have looked at, so the [RUNBOOK](RUNBOOK.md#an-admin-account-was-taken-over) takes all of them. A search looks at every row. With 50,000 people it took half a second, and an index would need a migration.
 - **For the lawyer:** the privacy notice has to say that we see this (question 15 in [LAW.md](LAW.md)).
 - API 1.13.0, no migration.
+
+### D71. Booth, and not table (2026-12-29)
+
+The founder has compared the app with their own design and said yes to three changes. The older decisions keep their words.
+
+- **One word for the place of a seller: "Booth".** The app said "Booths" in one menu, "Tables" in the other, and "Table 214" on every card. Now it says "Booth" wherever a person reads it: lists, cards, deals, refusals, news, the sign with the QR code, the pages for admins, the website and the document of the API. The seller has "Booths" in the menu. The page is "My booths", and so is its line under "Your account", because the menu of somebody who buys at the moment has "Booths" for those of a show.
+- **The booths of a show are boxes next to each other from 900 px on**, two or three as they fit. On a phone they stay one box with lines. The whole box opens the booth, and all of a row are equally high.
+- **The number is large and the seller below it is small**, because people look for "214" in a list of hundreds.
+- **What stays:** the addresses (`/seller/tables`, `/booths/...`), the names in the API (`tableNumber`, `table_taken`), the columns of the database and of a file, and the names in the code. So old links, printed QR codes and an app that was open before the update keep working. API 1.13.0, no migration.
+- **Whoever types is understood with both words:** "Booth 214", "booth #214", "Table 214" and "214" are all 214, and the field to find a booth takes both too. A place with a name keeps the words of its seller: "Hall 2, Table 14" stays as it is, and the app puts no "Booth" before it. To see whether two sellers are at one booth, the app leaves out the words in front: "North 5" and "Booth North 5" are the same place, and so are "12-A", "12A" and "Booth number 12-A".
+- What was written before keeps its words: news that is stored, and "What is new".
+- A test reads every text in the code and fails when "table" comes back for the place of a seller (`apps/web/test/booth-word.test.ts`). It has a list of the texts that may say it, each with the reason.
+- **Known limit:** four pictures of the website still show the old words: `table` (the sign "Table 214"), `app-card` and `app-who` ("Table 214"), and `app-offer` ("Sold at the table").
 
 ### D72. The door for the team (2026-12-29)
 

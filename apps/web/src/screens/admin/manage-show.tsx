@@ -114,13 +114,13 @@ function Run({
       </section>
 
       <section className="stack tight">
-        <h2>Tables</h2>
+        <h2>Booths</h2>
         {isOpen && (
           <Button kind="second" icon="plus" needsConnection onTap={() => setOpen('invite')}>
             Invite a seller
           </Button>
         )}
-        {booths.length === 0 && <Empty text="No seller has added a table yet." />}
+        {booths.length === 0 && <Empty text="No seller has added a booth yet." />}
         <ul className="stack tight">
           {booths.map((booth) => (
             <OneBooth key={booth.id} showId={show.id} booth={booth} isOpen={isOpen} />

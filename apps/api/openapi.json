@@ -2349,7 +2349,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = a buyer who paid at the table and whom the app does not know"
+            "description": "null = a buyer who paid at the booth and whom the app does not know"
           },
           "channel": {
             "type": "string",
@@ -6807,7 +6807,7 @@
               "booth",
               "online"
             ],
-            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table"
+            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none"
           },
           "inCollection": {
             "type": "boolean",
@@ -7225,7 +7225,7 @@
               "booth",
               "online"
             ],
-            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table"
+            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none"
           },
           "inCollection": {
             "type": "boolean",
@@ -8245,7 +8245,7 @@
           },
           "sharesTable": {
             "type": "boolean",
-            "description": "Another seller has named the same table. Some share one"
+            "description": "Another seller has named the same number. Some share a booth"
           }
         },
         "required": [
@@ -8282,7 +8282,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = a buyer who paid at the table and whom the app does not know"
+            "description": "null = a buyer who paid at the booth and whom the app does not know"
           },
           "channel": {
             "type": "string",
@@ -8584,7 +8584,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = a buyer who paid at the table and whom the app does not know"
+            "description": "null = a buyer who paid at the booth and whom the app does not know"
           },
           "item": {
             "type": "object",
@@ -9691,7 +9691,7 @@
         "properties": {
           "onlinePayments": {
             "type": "boolean",
-            "description": "false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. Hide saving a card, the address, bidding and accepting bids, online offers, \"ships\" of items and listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the table: offers there, holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any"
+            "description": "false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. Hide saving a card, the address, bidding and accepting bids, online offers, \"ships\" of items and listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the booth: offers there, holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any"
           },
           "minimumAge": {
             "type": "integer",
@@ -9797,13 +9797,13 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "An offer at the table"
+                "description": "An offer at the booth"
               },
               "boothHoldMinutes": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "To buy at the table what was accepted"
+                "description": "To buy at the booth what was accepted"
               },
               "onlineOfferMinutes": {
                 "type": "integer",
@@ -15112,7 +15112,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have taken it down, so show its \"removal\", or that of removedItemId when it is there. The person needs verificationLevel 1 or more.",
+        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. Offer to publish it for the booth alone, with ships=false in PATCH /items/{itemId}. removed: we have taken it down, so show its \"removal\", or that of removedItemId when it is there. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19377,7 +19377,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "All of them, by table. Only sellers in this app, so do not call it a list of all dealers. Empty when the show is over or cancelled.",
+        "description": "All of them, by number. Only sellers in this app, so do not call it a list of all dealers. Empty when the show is over or cancelled.",
         "parameters": [
           {
             "schema": {
@@ -19471,7 +19471,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "Everyone sees it at once, as not confirmed by the show. A 409 is one of table_taken (the show has confirmed another seller at this table: ask for the number again), show_moved (load the show, and ask about its new days), not_accepted (the show has invited them already: offer to accept that), already_there (load GET /seller/booths), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
+        "description": "Everyone sees it at once, as not confirmed by the show. A 409 is one of table_taken (the show has confirmed another seller with this number: ask for it again), show_moved (load the show, and ask about its new days), not_accepted (the show has invited them already: offer to accept that), already_there (load GET /seller/booths), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19733,7 +19733,7 @@
         }
       },
       "patch": {
-        "summary": "Change the table number",
+        "summary": "Change the number of a booth",
         "tags": [
           "Booths"
         ],
@@ -20156,7 +20156,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. A 409 is one of table_taken (another seller has got the table by then: leave, and add the booth again with another one), show_moved (load the show, and ask about its new days), already_there (they have accepted it already), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
+        "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. A 409 is one of table_taken (another seller has got the number by then: leave, and add the booth again with another one), show_moved (load the show, and ask about its new days), already_there (they have accepted it already), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20322,7 +20322,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "In every state, by table. For admins and the organizer of this show.",
+        "description": "In every state, by number. For admins and the organizer of this show.",
         "parameters": [
           {
             "schema": {
@@ -20447,7 +20447,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back, without the table they had. The app does not send a message. A 409 is one of already_there (load the roster again), not_accepted (they are invited already), show_cancelled or show_over (nothing about it can change any more).",
+        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back, without the number they had. The app does not send a message. A 409 is one of already_there (load the roster again), not_accepted (they are invited already), show_cancelled or show_over (nothing about it can change any more).",
         "requestBody": {
           "required": true,
           "content": {
@@ -20616,11 +20616,11 @@
     },
     "/v1/shows/{showId}/booths/{boothId}": {
       "patch": {
-        "summary": "Confirm or refuse a booth, or give it a table",
+        "summary": "Confirm or refuse a booth, or give it a number",
         "tags": [
           "Booths"
         ],
-        "description": "For admins and the organizer of this show. Send the table number that you see when you confirm, because the seller can change it at the same moment. Two sellers can get the same table. A refused seller cannot add themselves again. A 409 is one of not_accepted (the seller has to accept the invitation first), refused (invite the seller again instead), show_cancelled or show_over (nothing about it can change any more).",
+        "description": "For admins and the organizer of this show. Send the number that you see when you confirm, because the seller can change it at the same moment. Two sellers can get the same one. A refused seller cannot add themselves again. A 409 is one of not_accepted (the seller has to accept the invitation first), refused (invite the seller again instead), show_cancelled or show_over (nothing about it can change any more).",
         "requestBody": {
           "required": true,
           "content": {
@@ -22725,7 +22725,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
+        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the booth. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the booth after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23746,7 +23746,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), sold_online (someone has paid for it in the app: ask the person whether this is the right item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show). The person needs verificationLevel 1 or more.",
+        "description": "The buyer has paid at the booth. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), sold_online (someone has paid for it in the app: ask the person whether this is the right item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23780,7 +23780,7 @@
                     "description": "Where it was sold, also when that show is over. null = not at a show"
                   },
                   "offerId": {
-                    "description": "The accepted offer of the buyer. The only way to say who bought it. An online one only when this sale ends it: the buyer pays at the table after all",
+                    "description": "The accepted offer of the buyer. The only way to say who bought it. An online one only when this sale ends it: the buyer pays at the booth after all",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -28537,7 +28537,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "A table, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show. The person needs verificationLevel 1 or more.",
+        "description": "A booth, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -28585,7 +28585,7 @@
                     "minLength": 1,
                     "maxLength": 200,
                     "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
-                    "description": "Table at the show"
+                    "description": "Booth at the show"
                   }
                 },
                 "required": [
@@ -30229,7 +30229,7 @@
         "tags": [
           "News"
         ],
-        "description": "Cheap enough to ask every half minute while the app is open, because an offer at the table lasts only 30 minutes. While it is closed, see POST /me/devices.",
+        "description": "Cheap enough to ask every half minute while the app is open, because an offer at the booth lasts only 30 minutes. While it is closed, see POST /me/devices.",
         "security": [
           {
             "bearerAuth": []
@@ -31432,7 +31432,7 @@
         "tags": [
           "Want list"
         ],
-        "description": "As it is now, and what you could know last comes first. Not from sellers that you have blocked or work for, and not what is on hold. With showId it is a list to walk along: only what is at that show, in the order of the tables, 200 at most and without a next page.",
+        "description": "As it is now, and what you could know last comes first. Not from sellers that you have blocked or work for, and not what is on hold. With showId it is a list to walk along: only what is at that show, in the order of the booths, 200 at most and without a next page.",
         "parameters": [
           {
             "schema": {

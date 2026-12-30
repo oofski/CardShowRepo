@@ -1,7 +1,7 @@
 import { Icon } from './icons.tsx';
 
 interface StepsProps {
-  /** Such as Sent, Accepted, Sold at the table. */
+  /** Such as Sent, Accepted, Sold at the booth. */
   steps: readonly string[];
   /** How many of them are done. */
   done: number;

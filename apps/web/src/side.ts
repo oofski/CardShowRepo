@@ -44,7 +44,7 @@ const ENTRIES: Record<Tab, { label: string; icon: IconName; href: string }> = {
   booths: { label: 'Booths', icon: 'booth', href: '/shows' },
   sell: { label: 'Sell', icon: 'scan', href: '/sell' },
   inventory: { label: 'Inventory', icon: 'box', href: '/inventory' },
-  tables: { label: 'Tables', icon: 'booth', href: '/seller/tables' },
+  tables: { label: 'Booths', icon: 'booth', href: '/seller/tables' },
   watching: { label: 'Watching', icon: 'heart', href: '/watching' },
   deals: { label: 'Deals', icon: 'deals', href: '/deals' },
   collection: { label: 'Collection', icon: 'collection', href: '/collection' },

@@ -13,8 +13,8 @@ export const SENTENCES: Record<string, Record<string, Said>> = {
       'Jordan offers $380. You have until 2:47 PM. / You asked for $380. Jordan has until 2:47 PM.',
     ],
     accepted: [
-      'It is yours until 2:47 PM. Pay $380 at the table of the seller and show this page.',
-      'On hold for Jordan until 2:47 PM. They come to your table and pay $380.',
+      'It is yours until 2:47 PM. Pay $380 at the booth of the seller and show this page.',
+      'On hold for Jordan until 2:47 PM. They come to your booth and pay $380.',
     ],
     countered: [
       'They answered with another price. / You answered with another price.',
@@ -102,7 +102,7 @@ export const SENTENCES: Record<string, Record<string, Said>> = {
     payment_failed: 'It was not paid in time.',
     cancelled_by_buyer: ['You cancelled it.', 'The buyer cancelled it.'],
     cancelled_by_seller: ['The seller cancelled it.', 'You cancelled it.'],
-    sold_at_booth: 'It was sold at the table.',
+    sold_at_booth: 'It was sold at the booth.',
     not_shipped: ['The seller did not send it in time.', 'You did not send it in time.'],
     dispute: 'There was a problem with it.',
     money_went_back: 'The payment was taken back.',

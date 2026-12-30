@@ -187,7 +187,7 @@ test('a card is on the want list until somebody ends it', async ({ people }) => 
   await check(page);
   await page.goto(`/watching?tab=wants&showId=${seller.showId}`);
   await expect(page.getByRole('main').getByRole('listitem')).toContainText(
-    `Table A12, Dallas Cards @${seller.handle}`,
+    `Booth A12, Dallas Cards @${seller.handle}`,
   );
   await check(page);
   await page.getByRole('link', { name: 'My want list' }).click();
@@ -222,7 +222,7 @@ test('hearts for cards, sellers and shows are on one page', async ({ people, wor
   await page.getByRole('link', { name: 'See all cards' }).click();
   await page.getByRole('button', { name: 'Follow Northside Cards' }).click();
   await page
-    .getByRole('link', { name: /Table A12/ })
+    .getByRole('link', { name: /Booth A12/ })
     .first()
     .click();
   await page.getByRole('link', { name: /^Card Show/ }).click();
@@ -279,7 +279,7 @@ test('the page says what somebody can do with their own card, one on hold and on
   // Nor can they follow themselves, at their table or before anything is for sale.
   const { booths } = await seller.ask('GET /v1/listings/{itemId}', { path: { itemId: id } });
   await own.goto(`/booths/${booths[0]?.id}`);
-  await expect(own.getByText('1 card at this table')).toBeVisible();
+  await expect(own.getByText('1 card at this booth')).toBeVisible();
   await expect(own.getByRole('button', { name: 'Follow Dallas Cards' })).toBeHidden();
   const beginner = await people.addSeller();
   const empty = await beginner.open(`/sellers/${beginner.handle}`);
@@ -440,7 +440,7 @@ test('every page fits a small phone, a computer and a large text', async ({ peop
     [`/items/${id}`, 'Certificate number'],
     [`/cards/${listing.card?.id}`, '1 copy'],
     [`/shows/${seller.showId}`, 'Sellers who use this app'],
-    [`/booths/${listing.booths[0]?.id}`, 'at this table'],
+    [`/booths/${listing.booths[0]?.id}`, 'at this booth'],
     [`/sellers/${seller.handle}`, 'No ratings yet'],
     ['/watching', '$1,289,999.50'],
     ['/watching?tab=wants', 'What you look for'],

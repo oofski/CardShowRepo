@@ -236,7 +236,7 @@ const readSnippet = (page: Page) =>
     for (const one of body.querySelectorAll('script, [data-nosnippet]')) one.remove();
     return body.textContent;
   });
-const ONLY_TODAY = /\$\d|\d cop(?:y|ies)|\d tables?|takes long/;
+const ONLY_TODAY = /\$\d|\d cop(?:y|ies)|\d booths?|takes long/;
 
 for (const width of [390, 1_200])
   test(`nobody notices when the app takes over: ${width}`, async ({ people, page }) => {
@@ -451,7 +451,7 @@ for (const [wrong, days] of [
     const cardId = (await find(seller, id)).card?.id;
     for (const [path, text, ready] of [
       [`/shows/${showId}`, 'Open today', 'button.heart-top'],
-      [`/cards/${cardId}`, 'Table 214', 'button.heart'],
+      [`/cards/${cardId}`, 'Booth 214', 'button.heart'],
     ] as const) {
       // Each time one that has never heard the time of the API, and does not hear it now.
       const phone = await (await openPhone()).newPage();
@@ -494,7 +494,7 @@ test.describe('on a phone far away, in another language', () => {
     const cardId = (await find(seller, id)).card?.id;
     await page.route('**/v1/shows/*/booths', () => {});
     for (const [path, text, ready] of [
-      [`/shows/${showId}`, '1 table', 'button.heart-top'],
+      [`/shows/${showId}`, '1 booth', 'button.heart-top'],
       [`/cards/${cardId}`, '1 copy', 'button.heart'],
     ] as const) {
       const letGo = await openBare(page, path, text);
@@ -551,7 +551,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   expect(box.words).toContain('1 copy');
   expect(box.words).not.toContain('Tell me when');
 
-  const show = await readWhole(request, `/shows/${showId}`, '1 table');
+  const show = await readWhole(request, `/shows/${showId}`, '1 booth');
   expect(show).toMatchObject({
     status: 200,
     title: expect.stringMatching(
@@ -563,14 +563,14 @@ test('each says what it is to whoever runs no script, and nothing that is only t
     canonical: `${appUrl}/shows/${showId}`,
     preview: [expect.any(String), expect.any(String), icon],
   });
-  expect(show.words).toContain('Sellers who use this app 1 table');
+  expect(show.words).toContain('Sellers who use this app 1 booth');
 
   // The web server can still have the list from before these shows.
   const shows = await readWhole(request, '/shows', later);
   expect(shows.words).toMatch(/Booths .* Open its cards .* Other shows .*Later Show/);
   expect(shows).toMatchObject({
     status: 200,
-    title: 'Card shows and their tables · Dealt Cards',
+    title: 'Card shows and their booths · Dealt Cards',
     description: 'The next card shows, when they open, and which cards are there.',
     canonical: `${appUrl}/shows`,
   });
@@ -634,7 +634,7 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   const secrets = [...words, ...numbers, '24,680'];
   for (const [path, text] of [
     [`/cards/${card?.id}`, '2 copies'],
-    [`/shows/${seller.showId}`, '1 table'],
+    [`/shows/${seller.showId}`, '1 booth'],
     ['/shows', 'Open its cards'],
     [`/items/${item.id}`, item.player],
     [`/items/${teaser.id}`, 'Coming soon.'],

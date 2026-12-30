@@ -815,7 +815,7 @@ boothId: string;
 };};
 answer: BoothAtShow;
 };
-/** Change the table number */
+/** Change the number of a booth */
 'PATCH /v1/booths/{boothId}': {
 input: {path: {
 boothId: string;
@@ -878,7 +878,7 @@ tableNumber?: string | null | undefined;
 };};
 answer: RosterBooth;
 };
-/** Confirm or refuse a booth, or give it a table */
+/** Confirm or refuse a booth, or give it a number */
 'PATCH /v1/shows/{showId}/booths/{boothId}': {
 input: {path: {
 showId: string;
@@ -1141,7 +1141,7 @@ clientId: string;
 priceCents: number;
 /** Where it was sold, also when that show is over. null = not at a show */
 showId: string | null;
-/** The accepted offer of the buyer. The only way to say who bought it. An online one only when this sale ends it: the buyer pays at the table after all */
+/** The accepted offer of the buyer. The only way to say who bought it. An online one only when this sale ends it: the buyer pays at the booth after all */
 offerId?: string | undefined;
 /** Leave it out for now. A time in the future counts as now */
 soldAt?: string | undefined;
@@ -1570,7 +1570,7 @@ showId: string | null;
 /** 2026-03-07 */
 spentOn: string;
 amountCents: number;
-/** Table at the show */
+/** Booth at the show */
 note: string;
 };};
 answer: Expense;
@@ -2874,7 +2874,7 @@ export type BoothSale = {
 id: string;
 /** Which side you are on */
 you: 'buyer' | 'seller';
-/** null = a buyer who paid at the table and whom the app does not know */
+/** null = a buyer who paid at the booth and whom the app does not know */
 other: PublicSeller | null;
 channel: 'booth' | 'online';
 /** reserved: not paid yet. cancelled: it ended before anyone had paid */
@@ -3726,7 +3726,7 @@ itemId: string | null;
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
-/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table */
+/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none */
 channel: 'booth' | 'online';
 /** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
 inCollection: boolean;
@@ -3799,7 +3799,7 @@ itemId: string | null;
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
-/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table */
+/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none */
 channel: 'booth' | 'online';
 /** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
 inCollection: boolean;
@@ -3979,7 +3979,7 @@ status: 'invited' | 'claimed' | 'confirmed' | 'refused';
 /** 214, 214-216, "533, 537", A12 or Lobby. null = not known yet */
 tableNumber: string | null;
 seller: PublicSeller;
-/** Another seller has named the same table. Some share one */
+/** Another seller has named the same number. Some share a booth */
 sharesTable: boolean;
 };
 
@@ -3987,7 +3987,7 @@ export type Sale = {
 id: string;
 /** Which side you are on */
 you: 'buyer' | 'seller';
-/** null = a buyer who paid at the table and whom the app does not know */
+/** null = a buyer who paid at the booth and whom the app does not know */
 other: PublicSeller | null;
 channel: 'booth' | 'online';
 /** reserved: not paid yet. cancelled: it ended before anyone had paid */
@@ -4040,7 +4040,7 @@ export type SaleDetail = {
 id: string;
 /** Which side you are on */
 you: 'buyer' | 'seller';
-/** null = a buyer who paid at the table and whom the app does not know */
+/** null = a buyer who paid at the booth and whom the app does not know */
 other: PublicSeller | null;
 item: {
 id: string;
@@ -4242,7 +4242,7 @@ limit: number | null;
 };
 
 export type Settings = {
-/** false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. Hide saving a card, the address, bidding and accepting bids, online offers, "ships" of items and listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the table: offers there, holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any */
+/** false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. Hide saving a card, the address, bidding and accepting bids, online offers, "ships" of items and listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the booth: offers there, holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any */
 onlinePayments: boolean;
 /** Ask whether they are that old, and send it as confirmedAge in POST /me */
 minimumAge: number;
@@ -4267,9 +4267,9 @@ fixedCents: number;
 };
 /** How long something lasts, for a sentence before there is one. What has begun has its own end */
 times: {
-/** An offer at the table */
+/** An offer at the booth */
 boothOfferMinutes: number;
-/** To buy at the table what was accepted */
+/** To buy at the booth what was accepted */
 boothHoldMinutes: number;
 onlineOfferMinutes: number;
 bidMinutes: number;

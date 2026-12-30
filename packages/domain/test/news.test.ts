@@ -169,7 +169,7 @@ describe('the texts', () => {
       'A card that you follow is for sale now',
       'A seller that you follow has new cards',
       'A show that you follow has changed',
-      'There is news about your table',
+      'There is news about your booth',
       'You are invited to a team',
       'There is a message from us',
       'Somebody new is on your team',

@@ -142,8 +142,8 @@ function Next() {
   return (
     <Note
       kind="info"
-      text="Where are you next? With your table, buyers at the show find your cards."
-      action={{ label: 'Add my table', href: '/seller/tables' }}
+      text="Where are you next? Add your booth, and buyers at the show find your cards."
+      action={{ label: 'Add my booth', href: '/seller/tables' }}
     />
   );
 }

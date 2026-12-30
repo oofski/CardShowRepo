@@ -162,7 +162,7 @@ test('two people agree on a card that is only shown, write to each other, and it
   await page.getByText('You have a new offer').click();
   await expect(page).toHaveURL(/\/deals\/offers\//);
   await expect(page.getByText(/^Robin Vale offers \$120\. You have until /)).toBeVisible();
-  await expect(page.getByRole('main')).not.toContainText(/table|seller/i);
+  await expect(page.getByRole('main')).not.toContainText(/table|booth|seller/i);
   await checkSizes(page, 'offers-answer');
   await button(page, 'Other price').click();
   await expect(sheet(page)).toContainText('Robin Vale then has 48 hours to answer.');
@@ -176,7 +176,7 @@ test('two people agree on a card that is only shown, write to each other, and it
     phone.getByText(/^It is held for you until .+ You agreed on \$150\. /),
   ).toBeVisible();
   await expect(phone.getByText(NO_MONEY)).toBeVisible();
-  await expect(phone.getByRole('main')).not.toContainText(/table|sold|buy/i);
+  await expect(phone.getByRole('main')).not.toContainText(/table|booth|sold|buy/i);
   await checkSizes(phone, 'offers-held-buyer');
 
   // Nobody else can make an offer now, and nobody reads why.

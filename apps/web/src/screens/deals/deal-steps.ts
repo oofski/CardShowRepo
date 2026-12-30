@@ -3,14 +3,14 @@ import { channelOf } from '../../text/states.ts';
 
 /** How far a deal is. The list and the page of a deal both have it from here, so they never say two things. */
 export interface DealSteps {
-  /** Such as Sent, Accepted, Sold at the table. */
+  /** Such as Sent, Accepted, Sold at the booth. */
   steps: readonly string[];
   /** How many of them are done, at least one. */
   done: number;
 }
 
 const ONLINE = ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete'];
-const AT_THE_TABLE = ['Sent', 'Accepted', 'Sold at the table'];
+const AT_THE_BOOTH = ['Sent', 'Accepted', 'Sold at the booth'];
 const ONLY_SHOWN = ['Sent', 'Accepted', 'Done'];
 
 /** At a table a sale is complete at once, and that is the last step there. The others came to nothing. */
@@ -36,7 +36,7 @@ export function stepsOfOffer(offer: Offer, hasNoPayments = false): DealSteps | u
   const { status, inCollection } = offer;
   const channel = channelOf(offer);
   if (hasNoPayments && status === 'open' && channel === 'online') return undefined;
-  const steps = channel === 'online' ? ONLINE : inCollection ? ONLY_SHOWN : AT_THE_TABLE;
+  const steps = channel === 'online' ? ONLINE : inCollection ? ONLY_SHOWN : AT_THE_BOOTH;
   return withSteps(steps, doneOf(offer));
 }
 function doneOf(offer: Offer): number {
@@ -52,7 +52,7 @@ export function stepsOfSale({
   state,
   offerId,
 }: Pick<Sale, 'channel' | 'state' | 'offerId'>): DealSteps | undefined {
-  const steps = channel === 'online' ? ONLINE : AT_THE_TABLE;
+  const steps = channel === 'online' ? ONLINE : AT_THE_BOOTH;
   // The seller has typed it in, so nobody has sent or accepted anything before.
   return withSteps(offerId === null ? steps.slice(-1) : steps, SALE_DONE[state] ?? 0);
 }

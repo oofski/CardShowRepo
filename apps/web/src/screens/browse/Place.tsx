@@ -28,7 +28,7 @@ export function TableLink({ booth }: { booth: Booth }) {
     <Link className="place" href={`/booths/${id}`}>
       <Icon name="pin" />
       <span>
-        <b>{tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}</b>
+        <b>{tableNumber === null ? 'Booth not known yet' : tableText(tableNumber)}</b>
         <span className="muted">{whenText(booth)}</span>
         {!isConfirmed && <span className="muted">{NOT_CONFIRMED}</span>}
       </span>
