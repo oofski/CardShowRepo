@@ -13,6 +13,13 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.34',
+    date: '2026-12-30',
+    points: [
+      'When a light covers a part of your card, the app now says so above the picture, with a button to fix it.',
+    ],
+  },
+  {
     version: '1.0.33',
     date: '2026-12-30',
     points: [
@@ -104,14 +111,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'Joining the waitlist is quicker: your email, and a phone number if you like.',
       'The form is in the middle of the page, with "18+ only" below the button.',
-    ],
-  },
-  {
-    version: '1.0.22',
-    date: '2026-12-29',
-    points: [
-      'The website has less small print.',
-      'A small repair: whoever works in a shop always reads whose collection a card leaves.',
     ],
   },
 ];

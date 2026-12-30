@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.34 (2026-12-30)
+
+- When a light covers a part of your card, the app now says so above the picture, with a button to fix it.
+
 ## 1.0.33 (2026-12-30)
 
 - A card shows how many people are watching it, from 3 people on. Never who.
