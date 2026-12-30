@@ -11,7 +11,7 @@ interface Example extends Pick<ProductInput, 'card' | 'sealedProduct' | 'slab'>,
 }
 
 /** Without a number: it is covered in the pictures (D52). */
-const psa = (grade: string) => ({ grader: 'PSA', grade }) as const;
+export const psa = (grade: string) => ({ grader: 'PSA', grade }) as const;
 
 /**
  * What a test shop has, in all the states that an item can have (D73). An inventory shows them in this order. What some of

@@ -9,7 +9,7 @@ export {
   settleBids,
 } from './bids.ts';
 export { allowsOffers, isInShownCollection } from './collections.ts';
-export { countPeople } from './counts.ts';
+export { countPeople, isCountedSince } from './counts.ts';
 export {
   closeOffers,
   endHold,

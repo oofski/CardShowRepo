@@ -76,7 +76,7 @@ export interface TestApi {
   asOwner: Database;
   database: TestDatabase;
   /** Only with withTestWorld. two-worlds.ts has the helpers for it. */
-  testWorld: { database: TestDatabase; opened: TestWorld } | undefined;
+  testWorld: { database: TestDatabase; opened: TestWorld; problems: unknown[] } | undefined;
   reportError: Mock<ReportError>;
   call: (
     who: FakeAuthUser | Person | undefined,
@@ -478,13 +478,17 @@ export async function startTestApi(
   const jobs = createJobSender(database.config, () => {});
   const refusals = new UndeclaredRefusals();
   const testDatabase = withTestWorld ? await createTestDatabase(databaseServerUrl) : undefined;
+  /** Examples that could not be made. Nobody waits for them, so nobody else would see it. */
+  const problems: unknown[] = [];
   const testWorld = testDatabase && {
     database: testDatabase,
+    problems,
     opened: openTestWorld({
       database: asTestWorld(testDatabase),
       storage: photoStorage,
       appUrl: APP_ORIGIN,
       logger: { warn: () => {}, error: () => {} },
+      reportError: (error) => problems.push(error),
     }),
   };
   const app = await buildApp({

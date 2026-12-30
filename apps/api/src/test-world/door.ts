@@ -6,7 +6,7 @@ import type { Pool } from 'pg';
 import { type AccessOptions, adminAtDoor, requireAccess } from '../access.ts';
 import { loadAccount } from '../accounts.ts';
 import { HttpError, testingOver } from '../errors.ts';
-import { findPair } from './pair.ts';
+import { findPair, type TestPair } from './pair.ts';
 import { worldProblem } from './world.ts';
 
 /** Who somebody is in the test world, once the door has let them through. Held weakly, so nothing has to clean it up. */
@@ -22,13 +22,15 @@ export function testerOf(req: FastifyRequest): string {
 type DoorOptions = Omit<AccessOptions, 'rule' | 'tokenOf' | 'loadAccount'> & {
   /** All of these are of the real world. */
   pool: Pool;
+  /** Hears of everybody who comes through, and which of their two they are. */
+  onEnter: (pair: TestPair, person: string) => void;
 };
 
 /**
  * Stands in front of every route of the test world (D73), and asks for the same as in front of /admin: a real admin, with
  * their second step. And they are only one of their own two test people. It asks the real database for nothing else.
  */
-export function openDoor(scope: FastifyInstance, { pool, ...options }: DoorOptions): void {
+export function openDoor(scope: FastifyInstance, { pool, onEnter, ...options }: DoorOptions): void {
   const db = createDatabase(pool);
   requireAccess(scope, {
     ...options,
@@ -38,8 +40,11 @@ export function openDoor(scope: FastifyInstance, { pool, ...options }: DoorOptio
   scope.addHook('onRequest', async (req) => {
     const { person } = req.params as { person: string }; // in the prefix of the scope
     const pair = await findPair(db, adminAtDoor(req).id);
-    if (pair?.buyerId !== person && pair?.sellerId !== person) throw testingOver();
+    if (pair === undefined || (pair.buyerId !== person && pair.sellerId !== person)) {
+      throw testingOver();
+    }
     testers.set(req, person);
+    onEnter(pair, person);
   });
   // What it throws goes on to the handler of the whole API.
   scope.setErrorHandler((error, req) => {
