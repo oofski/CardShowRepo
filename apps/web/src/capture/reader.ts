@@ -11,6 +11,15 @@ export interface Reader {
   ask: <K extends keyof Jobs>(job: K, input: Jobs[K]['input']) => Promise<Jobs[K]['output']>;
 }
 
+const numbers = new WeakMap<Blob, number>();
+let last = 0;
+/** The same number for the same photo, so that the reader knows it again. */
+export function numberOf(file: Blob): number {
+  const number = numbers.get(file) ?? (last += 1);
+  numbers.set(file, number);
+  return number;
+}
+
 /** A reader for as long as the part that calls this is on the page. */
 export function useReader(): Reader {
   const [reader] = useState(createReader);

@@ -20,6 +20,20 @@ export interface Raster {
   channels: 3;
 }
 
+/** What the photo shows of a card and next to it: small, straight and in linear light. */
+export interface Around {
+  /** Red, green and blue of each cell, 0 to 1. Below 0: not on the photo. */
+  cells: Float32Array;
+  /** So many cells the card has, and so many lie next to it on each side. */
+  across: number;
+  down: number;
+  margin: number;
+}
+/** A straight picture of a slab or a card, and what the photo shows next to it. */
+export interface Plate extends Raster {
+  around?: Around;
+}
+
 /** The map from a rectangle of this size, whose corner is at 0,0, onto the four corners. */
 export function rectangleToCorners(width: number, height: number, [p, q, r, s]: Corners): Matrix {
   // The closed form for the unit square (Heckbert 1989), then a change of scale.

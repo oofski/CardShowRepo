@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.32 (2026-12-30)
+
+- The app tells you before you save when it sees a shadow on your card or slab, or when a photo is too dark.
+- Photos taken in weak light come out brighter.
+
 ## 1.0.31 (2026-12-30)
 
 - The app and the website have a new look: open and white, with your blue in place of black, round buttons and no boxes.

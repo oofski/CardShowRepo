@@ -1,11 +1,15 @@
 import { type Corners, DEFAULT_STUDIO_SETTINGS, type PhotoWarning } from '@app/domain';
 import {
+  type Around,
+  checkLight,
   type FillProblem,
   fillSpots,
   findOutline,
   findSlab,
   findSpots,
-  isTooDark,
+  type LightCheck,
+  lightOf,
+  lookAround,
   measure,
   measureGlare,
   present,
@@ -39,8 +43,8 @@ export interface Checked {
   isSure: boolean;
   /** Reasons to take the photo again. */
   warnings: PhotoWarning[];
-  /** There is nothing light on it, so the finished picture stays dark. Only for a card without a case. */
-  isDark?: boolean;
+  /** Whether it is too dark, or has a shadow on it. */
+  light: LightCheck;
   /** Undefined when nothing could read them. */
   codes: Code[] | undefined;
 }
@@ -53,19 +57,40 @@ export interface CoveredPlace {
 export interface Finished {
   picture: ImageBitmap;
   covered: CoveredPlace[];
+  /** What was done about a shadow on this picture, and whether it is too dark. */
+  light: LightCheck;
 }
 /** The first photo with what the second one shows under the light, or why that did not work. */
 export type Mended =
-  | { photo: Shrunk; covered: CoveredPlace[] }
-  | { problem: FillProblem | 'no_card' };
+  /** `light`: of the photo that goes out now. */
+  | { photo: Shrunk; covered: CoveredPlace[]; light: LightCheck }
+  /** `light`: of the second one, because that can be the reason. */
+  | { problem: FillProblem | 'no_card'; light: LightCheck };
 export interface Jobs {
   /** The codes in a picture of the camera, which is made `width` pixels wide for it. */
   read: { input: { picture: ImageBitmap; what: 'slab' | 'box'; width: number }; output: Code[] };
   look: { input: { picture: ImageBitmap }; output: Look };
-  check: { input: { picture: ImageBitmap; shape: Shape }; output: Checked };
+  /** `photo`: its number. The light of each one is looked at once, and that takes the longest. */
+  check: { input: { picture: ImageBitmap; photo: number; shape: Shape }; output: Checked };
+  /** For a photo that needs no more than that, and for corners that a person has set. */
+  light: {
+    input: {
+      picture: ImageBitmap;
+      photo: number;
+      corners?: Corners | undefined;
+      shape: Shape;
+    };
+    output: LightCheck;
+  };
   /** `width`: of the picture on the screen, in its own pixels. */
   finish: {
-    input: { picture: ImageBitmap; corners: Corners; shape: Shape; width: number };
+    input: {
+      picture: ImageBitmap;
+      photo: number;
+      corners: Corners;
+      shape: Shape;
+      width: number;
+    };
     output: Finished;
   };
   mend: { input: { picture: ImageBitmap; corners: Corners; second: ImageBitmap }; output: Mended };
@@ -182,21 +207,46 @@ function sharpnessOf({ data, width }: Raster): number {
   return contrast < 1 ? 0 : spread(edges, edges2) / contrast;
 }
 
+/**
+ * What each photo shows around these corners, the last one at the end. What is said about its light and what is done to
+ * the picture come from one look at the photo in full size: a smaller copy can give another answer, and the server has
+ * the whole photo, too. The front and the back can be on the page at once.
+ */
+const looks = new Map<string, Around>();
+const MOST_LOOKS = 4;
+function lookOnce(
+  number: number,
+  corners: Corners,
+  shape: Shape,
+  whole: () => Raster,
+): { around: Around; light: LightCheck } {
+  const key = [number, shape, ...corners.flat()].join();
+  const around = looks.get(key) ?? lookAround(whole(), corners, shape);
+  looks.delete(key);
+  looks.set(key, around);
+  for (const old of looks.keys()) if (looks.size > MOST_LOOKS) looks.delete(old);
+  return { around, light: lightOf(around) };
+}
+const lightAt = (raster: Raster, number: number, corners: Corners | undefined, shape: Shape) =>
+  corners === undefined
+    ? checkLight(raster, corners, shape)
+    : lookOnce(number, corners, shape, () => raster).light;
+
 /** A card without a case has no code to read and no label to measure. */
-function checkCard(picture: ImageBitmap): Checked {
-  const small = smallOf(picture);
-  const found = findSlab(withoutAlpha(draw(picture, picture.width)), small, 'card');
+function checkCard({ picture, photo: number }: Jobs['check']['input']): Checked {
+  const photo = withoutAlpha(draw(picture, picture.width));
+  const found = findSlab(photo, smallOf(picture), 'card');
   const isSmall = found !== undefined && cardWidth(found.corners) < SMALL_CARD;
   return {
     corners: found?.corners,
     isSure: found?.isSure ?? false,
     warnings: isSmall ? ['too_small'] : [],
-    isDark: isTooDark(small),
+    light: lightAt(photo, number, found?.corners, 'card'),
     codes: undefined,
   };
 }
 
-async function check(picture: ImageBitmap): Promise<Checked> {
+async function check({ picture, photo: number }: Jobs['check']['input']): Promise<Checked> {
   const pixels = draw(picture, picture.width);
   // The photo is of use without it, too, but somebody has to see whether it is the right slab.
   const codes = await within(READER_MS, startReader())
@@ -204,13 +254,14 @@ async function check(picture: ImageBitmap): Promise<Checked> {
     .catch(() => undefined);
   const photo = withoutAlpha(pixels);
   const found = findSlab(photo, smallOf(picture));
-  if (found === undefined) return { corners: undefined, isSure: false, warnings: [], codes };
+  const light = lightAt(photo, number, found?.corners, 'slab');
+  if (found === undefined) return { corners: undefined, isSure: false, warnings: [], light, codes };
   const { corners, isSure } = found;
   const measured = measure(warp(photo, corners, 1_200, 1_980), corners);
   // It fills the photo already, so nobody can come closer. The camera of this phone has no more pixels.
   const isFull = measured.width > FULL * photo.width;
   const warnings = warningsFor(measured).filter((one) => one !== 'too_small' || !isFull);
-  return { corners, isSure: isSure && codes !== undefined, warnings, codes };
+  return { corners, isSure: isSure && codes !== undefined, warnings, light, codes };
 }
 
 function onCanvas({ data, width, height }: Raster): OffscreenCanvas {
@@ -231,30 +282,48 @@ function onCanvas({ data, width, height }: Raster): OffscreenCanvas {
 const placesOf = (spots: readonly CoveredPlace[]): CoveredPlace[] =>
   spots.map(({ x, y }) => ({ x, y }));
 
-/** The same code as on the server, only smaller. So nobody sees another picture later than they have agreed to. */
-function finish({ picture, corners, shape, width }: Jobs['finish']['input']): Finished {
+/**
+ * The same code as on the server, only smaller, and with the light of the whole photo. So nobody sees another picture
+ * later than they have agreed to.
+ */
+function finish({
+  picture,
+  photo: number,
+  corners,
+  shape,
+  width,
+}: Jobs['finish']['input']): Finished {
+  const { around, light } = lookOnce(number, corners, shape, () =>
+    withoutAlpha(draw(picture, picture.width)),
+  );
   const scale = width / STAGE.width;
   // Of a photo of 12 million pixels only as many as the screen can show.
   const across = shape === 'card' ? cardWidth(corners) : slabWidth(corners);
   const share = Math.min(1, (1.3 * width) / across);
   const photo = withoutAlpha(draw(picture, Math.round(picture.width * share)));
-  const plate = straighten(photo, scaleCorners(corners, picture, photo), shape, scale);
+  const plate = straighten(photo, scaleCorners(corners, picture, photo), shape, scale, around);
   const made = onCanvas(present(plate, DEFAULT_STUDIO_SETTINGS, shape, scale));
-  return { picture: made.transferToImageBitmap(), covered: placesOf(findSpots(readGrid(plate))) };
+  const covered = placesOf(findSpots(readGrid(plate)));
+  return { picture: made.transferToImageBitmap(), covered, light };
 }
 
 /** Fills what a light covers with what a second photo of the same side shows there. All else stays as it was. */
 async function mend({ picture, corners, second }: Jobs['mend']['input']): Promise<Mended> {
   const other = withoutAlpha(draw(second, second.width));
   const found = findSlab(other, smallOf(second), 'card');
-  if (found === undefined) return { problem: 'no_card' };
+  const refuse = (problem: FillProblem | 'no_card'): Mended => ({
+    problem,
+    light: checkLight(other, found?.corners, 'card'),
+  });
+  if (found === undefined) return refuse('no_card');
   const first = withoutAlpha(draw(picture, picture.width));
   const filled = fillSpots(first, corners, other, found.corners);
-  if ('problem' in filled) return filled;
+  if ('problem' in filled) return refuse(filled.problem);
   const { width, height } = filled.photo;
   return {
     photo: { file: await toJpeg(onCanvas(filled.photo)), width, height },
     covered: placesOf(filled.left),
+    light: checkLight(filled.photo, corners, 'card'),
   };
 }
 
@@ -274,7 +343,11 @@ function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Jobs[keyof Jobs]['
   if (job.job === 'look') return look(job.picture);
   if (job.job === 'finish') return finish(job);
   if (job.job === 'mend') return mend(job);
-  return job.shape === 'card' ? checkCard(job.picture) : check(job.picture);
+  if (job.job === 'light') {
+    const { picture, photo, corners, shape } = job;
+    return lightAt(withoutAlpha(draw(picture, picture.width)), photo, corners, shape);
+  }
+  return job.shape === 'card' ? checkCard(job) : check(job);
 }
 
 addEventListener('message', ({ data: job }: MessageEvent<Job>) => {

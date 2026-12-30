@@ -1,8 +1,9 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import type { Corners, StudioSettings } from '@app/domain';
 
-import { project, type Raster, rectangleToCorners } from './geometry.ts';
+import { type Around, type Plate, project, type Raster, rectangleToCorners } from './geometry.ts';
 import { evenLight, readLight } from './light.ts';
+import { lookAround } from './find-edge.ts';
 import { placeOnStage, plateSize, type Shape, STAGE } from './shape.ts';
 import { warp } from './warp.ts';
 
@@ -12,8 +13,17 @@ import { warp } from './warp.ts';
 /** A card is cut out by a hair further inside than its edge, so that no line of the table is left. 0.1 mm. */
 const HAIR = 2;
 
-/** Cuts a slab or a card out of the photo and makes it straight. */
-export function straighten(photo: Raster, corners: Corners, shape: Shape, scale = 1): Raster {
+/**
+ * Cuts a slab or a card out of the photo and makes it straight. around: what a larger copy of the same photo shows, when
+ * this one is small.
+ */
+export function straighten(
+  photo: Raster,
+  corners: Corners,
+  shape: Shape,
+  scale = 1,
+  around: Around = lookAround(photo, corners, shape),
+): Plate {
   const { width, height } = plateSize(corners, photo, shape);
   const hair = shape === 'card' ? HAIR : 0;
   const matrix = rectangleToCorners(width, height, corners);
@@ -24,11 +34,12 @@ export function straighten(photo: Raster, corners: Corners, shape: Shape, scale 
     at(width - hair, height - hair),
     at(hair, height - hair),
   ];
-  return warp(photo, inner, Math.round(width * scale), Math.round(height * scale));
+  const plate = warp(photo, inner, Math.round(width * scale), Math.round(height * scale));
+  return { ...plate, around };
 }
 
 /** The whole picture, from the straight plate: even light, the stage and the shadow. */
-export const present = (plate: Raster, settings: StudioSettings, shape: Shape, scale = 1): Raster =>
+export const present = (plate: Plate, settings: StudioSettings, shape: Shape, scale = 1): Raster =>
   compose(evenLight(plate, readLight(plate)), settings, shape, scale);
 
 /** The outer 2 pixels (0.14 mm of clear plastic) are given up. They hold a mix of slab and table. */
@@ -64,14 +75,14 @@ const RADII = {
   card: { from: 40, to: 64, unknown: 7, least: 0.85 },
 } satisfies Record<Shape, object>;
 
-interface Plate {
+interface Outline {
   width: number;
   height: number;
   radius: number;
 }
 
 /** Distance from a plate pixel to the outline, negative inside. */
-function outline(x: number, y: number, { width, height, radius }: Plate): number {
+function outline(x: number, y: number, { width, height, radius }: Outline): number {
   const r = radius - inset;
   const qx = Math.abs(x + 0.5 - width / 2) - width / 2 + inset + r;
   const qy = Math.abs(y + 0.5 - height / 2) - height / 2 + inset + r;
@@ -159,7 +170,7 @@ function blur(
 }
 
 /** How much light is left at each place of the stage, 0 to 1. A shadow has no detail, so it is made four times smaller. */
-function shade(plate: Plate, shape: Shape, strength: number, scale: number) {
+function shade(plate: Outline, shape: Shape, strength: number, scale: number) {
   const k = 4;
   const [width, height] = [
     Math.ceil((STAGE.width * scale) / k),
@@ -202,7 +213,7 @@ export function compose(
   const { data, channels } = plate;
   const radius = cornerRadius(plate, shape, scale);
   const [across, down] = [plate.width, plate.height];
-  const size: Plate = { width: across / scale, height: down / scale, radius };
+  const size: Outline = { width: across / scale, height: down / scale, radius };
   const [width, height] = [Math.round(STAGE.width * scale), Math.round(STAGE.height * scale)];
   const ground = GROUNDS[backdrop === 'white' ? 'white' : 'studio'];
   const lit = shade(size, shape, shadowIntensity, scale);

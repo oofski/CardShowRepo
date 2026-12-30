@@ -624,7 +624,8 @@ test('one side is added later, or taken again, without the other one', async ({ 
   await expect(button(page, 'Front and back')).toHaveCount(0);
   await button(page, 'Add the back').click();
   await expect(sheet.getByRole('heading', { name: `Back of ${player}` })).toBeVisible();
-  await pick(sheet, await pictureOf([]));
+  // Light enough: a dark table alone would be a photo that is too dark.
+  await pick(sheet, await pictureOf([], { table: 0xc9c9c4 }));
   await button(sheet, 'It fits').click();
   await expect(sheet).toHaveCount(0);
   await expect(button(page, 'Add the back')).toHaveCount(0);
@@ -967,8 +968,14 @@ test('a photo from the phone goes out upright, small, and without the place wher
   /** The phone can be sure about it, or a person says that it fits. */
   const take = async (file: Buffer, isDone: () => Promise<void>) => {
     await pick(sheet, file);
+    const fits = button(sheet, 'It fits');
+    let isSet = false;
     await expect(async () => {
-      if (await button(sheet, 'It fits').isVisible()) await button(sheet, 'It fits').click();
+      // Once: the phone looks at the photo with these corners, and the button is still there meanwhile.
+      if (!isSet && (await fits.isVisible())) {
+        isSet = true;
+        await fits.click();
+      }
       await isDone();
     }).toPass({ timeout: 30_000, intervals: [200] });
   };
@@ -1015,7 +1022,7 @@ test('noise that no JPEG makes small still goes out with 1.2 MB at most, and tur
   await pick(sheet, await sharp(data, { raw }).jpeg({ quality: 95 }).toBuffer());
   await expect(button(sheet, 'Use this photo')).toBeVisible();
   await check(page);
-  await button(sheet, 'Turn').click();
+  await button(sheet, 'Rotate').click();
   // Nobody has to look for corners on a card without a slab.
   await expect(button(sheet, 'It fits')).toHaveCount(0);
   await button(sheet, 'Use this photo').click();
@@ -1088,7 +1095,7 @@ test('a photo that is here already gets its corners later, and as often as someb
   await button(sheet, 'Try again').click();
   await expect(button(sheet, 'It fits')).toBeVisible();
   await check(page);
-  await button(sheet, 'Turn').click();
+  await button(sheet, 'Rotate').click();
   // The worker still makes the last picture. The app tries it again by itself.
   await refuse(page, 'PATCH /v1/items/{itemId}/photos/{photoId}', {
     status: 409,
@@ -1107,7 +1114,7 @@ test('a photo that is here already gets its corners later, and as often as someb
   // Whoever has tapped on "It fits" too early can do it once more.
   await expect(page.getByText('We are making the picture.')).toHaveCount(0);
   await button(page, 'Set the corners').click();
-  await button(sheet, 'Turn').click();
+  await button(sheet, 'Rotate').click();
   await button(sheet, 'It fits').click();
   await expect(sheet).toHaveCount(0);
   await expect
