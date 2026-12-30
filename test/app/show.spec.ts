@@ -21,6 +21,7 @@ import { addWalk, changeBooths } from './show-scene.ts';
 
 // The show, for a buyer who walks through it with the phone in one hand (D79).
 test.describe.configure({ timeout: 150_000 });
+test.use({ onlyOwnShows: true });
 
 const expect = hasty.configure({ timeout: 15_000 });
 /** The page looks every ten seconds while something runs at a booth. */
@@ -447,7 +448,7 @@ test('no digit gets lost while the app takes over the page of the web server', a
   });
   await page.context().route(/\/v1\/shows(?:\/[\da-f-]{36})?(?:\?.*)?$/, async (route) => {
     await answers.promise;
-    await route.continue();
+    await route.fallback();
   });
   // The web server has drawn the show for a stranger, with the field. Nothing of the app is there.
   await page.goto(`/shows/${showId}`, { waitUntil: 'commit' });
@@ -775,19 +776,12 @@ test('the last hour, and the night between two days', async ({ people, world }) 
   const page = await buyer.open('/health');
   let days = [hours(-6, 0.66)];
   await changeShows(page, (shows) =>
-    shows.map((show) =>
-      show.id === showId
-        ? {
-            ...show,
-            days: days.map((day) => ({
-              ...day,
-              date: '2027-01-09',
-              opens: '10:00',
-              closes: '18:00',
-            })),
-          }
-        : show,
-    ),
+    shows
+      .filter(({ id }) => id === showId)
+      .map((show) => ({
+        ...show,
+        days: days.map((day) => ({ ...day, date: '2027-01-09', opens: '10:00', closes: '18:00' })),
+      })),
   );
   await page.goto('/shows');
   await expect(page.getByText(/^Closes in (?:39|40) min$/)).toHaveCSS('font-weight', '600');

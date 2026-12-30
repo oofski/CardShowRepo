@@ -61,6 +61,14 @@ export default function ScanBooth({ id }: { id: string }) {
     if (booth !== undefined) replace(`/booths/${booth.id}`);
   }, [booth]);
 
+  // No camera for a show that is not there.
+  if (booths.error?.code === 'not_found') {
+    return (
+      <Frame title="Scan a booth" back="/shows">
+        <Refused by={booths} />
+      </Frame>
+    );
+  }
   const isElsewhere = handle !== undefined && booths.data !== undefined && booth === undefined;
   return (
     <Frame title="Scan a booth" back={`/shows/${id}`}>

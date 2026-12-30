@@ -213,6 +213,7 @@ let photo: Promise<Buffer[]> | undefined;
 function createPeople(
   world: World,
   openPhone: (session: Session | undefined) => Promise<BrowserContext>,
+  showIds: string[],
 ) {
   // Of the local server, and public (compose.yaml).
   const { storage } = loadConfig({
@@ -228,7 +229,6 @@ function createPeople(
   const auth = <T>(method: string, path: string, body?: object, token = storage.secretKey) =>
     send<T>(method, world.authUrl + path, body, token);
   const made: string[] = [];
-  const showIds: string[] = [];
 
   async function addShow(values: Partial<typeof shows.$inferInsert> = {}): Promise<string> {
     const id = randomUUID();
@@ -513,6 +513,8 @@ export type People = ReturnType<typeof createPeople>;
 interface Fixtures {
   world: World;
   people: People;
+  /** The shows that this test has made. */
+  showIds: string[];
   /** What went wrong in any browser of this test. It has to be empty at the end. */
   errors: string[];
   /** Makes a context like that of a phone: watched, and with the stand-in of Stripe. */
@@ -523,8 +525,20 @@ interface Fixtures {
   realPhone: (session?: Session) => Promise<RealPhone>;
 }
 
-export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
+interface Options {
+  payments: 'off' | 'on';
+  /**
+   * The phones of this test know only its own shows. Every other test can have one that is on at the same time, and then the
+   * app asks "Which show are you at?". Only for what the app asks: what the web server draws has all of them.
+   */
+  onlyOwnShows: boolean;
+}
+
+export const test = base.extend<Fixtures & Options>({
   payments: ['off', { option: true }],
+  onlyOwnShows: [false, { option: true }],
+  // oxlint-disable-next-line eslint/no-empty-pattern -- as below
+  showIds: async ({}, use) => use([]),
   // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the names of the parts from here
   errors: async ({}, use) => {
     const errors: string[] = [];
@@ -560,17 +574,19 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     await pool.end();
   },
   baseURL: async ({ world }, use) => use(world.appUrl),
-  context: async ({ context, world, errors }, use) => {
+  context: async ({ context, world, errors, onlyOwnShows, showIds }, use) => {
     await prepare(context, world, errors);
+    if (onlyOwnShows) await hideOtherShows(context, showIds);
     await use(context);
     await putAway(context);
   },
-  openPhone: async ({ browser, world, errors }, use) => {
+  openPhone: async ({ browser, world, errors, onlyOwnShows, showIds }, use) => {
     const contexts: BrowserContext[] = [];
     await use(async (session) => {
       const context = await browser.newContext();
       contexts.push(context);
       await prepare(context, world, errors, session);
+      if (onlyOwnShows) await hideOtherShows(context, showIds);
       return context;
     });
     await Promise.all(contexts.map(putAway));
@@ -588,14 +604,25 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
   },
   // oxlint-disable-next-line eslint/no-empty-pattern -- as above
   phoneNumber: async ({}, use) => borrowNumber(use),
-  people: async ({ browser, world, openPhone }, use) => {
-    const people = createPeople(world, openPhone);
+  people: async ({ browser, world, openPhone, showIds }, use) => {
+    const people = createPeople(world, openPhone, showIds);
     await use(people);
     // An app that is still open would ask for people who are gone.
     await Promise.all(browser.contexts().map(putAway));
     await people.forget();
   },
 });
+
+async function hideOtherShows(context: BrowserContext, showIds: readonly string[]): Promise<void> {
+  await context.route(/\/v1\/(?:shows(?:\?.*)?|me\/waiting)$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const answer = await route.fetch();
+    if (!answer.ok()) return route.fulfill({ response: answer });
+    const known = (await answer.json()) as { shows: { id: string }[] };
+    const shows = known.shows.filter(({ id }) => showIds.includes(id));
+    await route.fulfill({ response: answer, json: { ...known, shows } });
+  });
+}
 
 async function prepare(
   context: BrowserContext,

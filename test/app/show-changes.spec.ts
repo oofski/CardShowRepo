@@ -8,6 +8,7 @@ import { addWalk } from './show-scene.ts';
 
 // What the page of a show says when something runs out, ends or changes while somebody walks through it (D79).
 test.describe.configure({ timeout: 170_000 });
+test.use({ onlyOwnShows: true });
 
 const expect = hasty.configure({ timeout: 15_000 });
 /** The page looks every ten seconds while something runs at a booth. */
