@@ -484,7 +484,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   wants: { perPerson: 500 },
   follows: { perPerson: 500 },
   wanted: {
-    since: null, // set it together with the new words in the app, see D76
+    since: '2026-12-30', // the day on which the app has said it, see D76
     steps: [10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 1_000, 2_000, 5_000],
     cards: 24,
     fromCards: 5,
@@ -493,7 +493,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     changeFromSellers: 5,
   },
   watchers: {
-    since: null, // the same
+    since: '2026-12-30', // the same
     from: 3,
   },
   home: { offers: 20, sales: 20, threads: 20, theirs: 5 },

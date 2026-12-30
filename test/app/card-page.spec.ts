@@ -403,8 +403,11 @@ test('three people who watch show as a number and never as who, and one or two s
   await expect(price).toBeVisible();
   await expect(watching).toHaveCount(0);
 
-  // The number of the last full hour, as the job writes it. It never keeps one below 3.
-  await world.query('insert into app.item_watchers (item_id, people) values ($1, 12)', [id]);
+  // The number of the last midnight, as the job writes it. It never keeps one below 3.
+  await world.query(
+    'insert into app.item_watchers (item_id, people, counted_on) values ($1, 12, current_date)',
+    [id],
+  );
   await page.reload();
   await expect(watching).toHaveText('12 people are watching');
   const [money, number] = [await placeOf(price), await placeOf(watching)];
@@ -418,13 +421,19 @@ test('three people who watch show as a number and never as who, and one or two s
   await expect(own.getByText('12 people are watching')).toBeVisible();
 });
 
-test('the want list says that we show how many want a card, and never who', async ({ people }) => {
+test('the app says before a heart and a want that we show how many there are, and never who', async ({
+  people,
+}) => {
   const buyer = await people.addPerson();
   const page = await buyer.open('/watching?tab=wants');
   const words = 'Nobody sees who looks for a card. We only show how many, from 10 people on.';
   await expect(page.getByText(words)).toBeVisible();
   await check(page);
   await takePicture(page, 'want-list-words');
+
+  await page.goto('/watching');
+  const hearts = 'Everybody sees how many people watch a card, never who.';
+  await expect(page.getByText(hearts)).toBeVisible();
 
   // And before somebody saves a card there.
   const { id } = await people.addItem(await people.addSeller());
