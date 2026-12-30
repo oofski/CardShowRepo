@@ -67,8 +67,9 @@ test('the first page is small, each screen too, and the reader of codes is not l
   for (const path of sizes.keys())
     if (!first.includes(path)) expect(sum([path]), path).toBeLessThan(40_000);
   // With the pages for admins and all sheets. A phone loads this once, after the first page, and then only what changes. It
-  // was 650 kB until 1.0.18. `npm run app:size` has the limits that people feel: the first page, and each screen.
-  expect(sum(sizes.keys())).toBeLessThan(700_000);
+  // was 650 kB until 1.0.18, and 700 kB until the page of one card for a seller, Home and Show mode, which are three whole
+  // pages more (D77 to D79). `npm run app:size` has the limits that people feel: the first page, and each screen.
+  expect(sum(sizes.keys())).toBeLessThan(760_000);
 });
 
 test.describe('news while the app is closed', () => {

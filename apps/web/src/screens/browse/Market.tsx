@@ -1,19 +1,19 @@
 'use client';
 import './browse.css';
 
-import { GRADERS } from '@app/domain';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { type Asked, useList } from '../../api/use-answer.ts';
+import { loadLater } from '../../later.ts';
 import { Badge } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { NotHere } from '../../parts/NotHere.tsx';
-import { usePayments } from '../../person.tsx';
+import { usePayments, useSide } from '../../person.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { cardName, gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
@@ -21,21 +21,29 @@ import { timeText } from '../../text/times.ts';
 import { useAccountFirst, useWish } from './account-first.ts';
 import { groupOf } from './bidding.ts';
 import { addressWith, countText, type Filters, readFilters, TILES } from './filters.ts';
+import { lookedAt } from './looked.ts';
 import { ownBid, PlaceBid, useOwnBids } from './PlaceBid.tsx';
 import { SoldPrices } from './SoldPrices.tsx';
 import { FoundCards } from './Tiles.tsx';
-import { type Looked, WantSheet } from './WantSheet.tsx';
+import { useWanted, wantedText } from './wanted.ts';
+import { WantSheet } from './WantSheet.tsx';
 
 type Data = Answer<'GET /v1/cards/{cardId}/market'>;
 type Group = Data['grades'][number];
 
-/** Every copy of one card or box: what is for sale and what was paid, and with payments on what others would pay. */
-export function Market({ by }: { by: Asked<Data> }) {
+// A page of its own, which nobody else has to load.
+const SellerMarket = lazy(() => loadLater(() => import('../market/SellerMarket.tsx')));
+
+interface MarketProps {
+  by: Asked<Data>;
+  /** As the address has it. The list of the copies is asked for at the same time as `by`. */
+  product: { cardId: string } | { sealedProductId: string };
+}
+
+/** The page of a card or a box. Whoever sells sees what it is worth and what to do about it, everybody else the copies. */
+export function Market({ by, product }: MarketProps) {
+  const isSeller = useSide() === 'seller';
   const { data, error } = by;
-  const [isWanted, setWanted] = useState(false);
-  const { query } = useAddress();
-  const first = useAccountFirst();
-  useWish(undefined, ({ what }) => setWanted(what === 'want'));
   if (error?.status === 404 || error?.status === 400) {
     return (
       <Frame title="Copies" back="/cards">
@@ -47,6 +55,26 @@ export function Market({ by }: { by: Asked<Data> }) {
       </Frame>
     );
   }
+  if (!isSeller) return <AllCopies by={by} />;
+  const wait = (
+    <Frame title={data ? cardName(data).line1 : 'Copies'} back="/cards">
+      <Loading shapes="page" />
+    </Frame>
+  );
+  return (
+    <Suspense fallback={wait}>
+      <SellerMarket by={by} product={product} />
+    </Suspense>
+  );
+}
+
+/** Every copy of one card or box: what is for sale and what was paid, and with payments on what others would pay. */
+function AllCopies({ by }: { by: Asked<Data> }) {
+  const { data } = by;
+  const [isWanted, setWanted] = useState(false);
+  const { query } = useAddress();
+  const first = useAccountFirst();
+  useWish(undefined, ({ what }) => setWanted(what === 'want'));
   return (
     <Frame
       title={data ? cardName(data).line1 : 'Copies'}
@@ -74,14 +102,6 @@ export function Market({ by }: { by: Asked<Data> }) {
   );
 }
 
-/** The grade that is chosen above the copies. Anybody can write another one into the address. */
-function lookedAt(query: URLSearchParams): Looked | undefined {
-  const { grader, grade, raw } = readFilters(query);
-  if (raw) return 'raw';
-  const known = GRADERS.find((one) => one === grader);
-  return known && { grader: known, grade: grade ?? null };
-}
-
 const nameOf = (slab: Group['slab']) => gradeText(slab) ?? 'Raw';
 
 function Copies({ market }: { market: Data }) {
@@ -101,6 +121,9 @@ function Copies({ market }: { market: Data }) {
   const list = useList('GET /v1/listings', {
     query: { cardId: card?.id, sealedProductId: sealedProduct?.id, ...copy, limit: TILES },
   });
+  const wanted = useWanted(card);
+  /** It is counted for one grade. With all of them on the page it says which. */
+  const wantedGrade = wanted && groupOf(grades, wanted.listing.slab);
 
   const chips: Chip[] = grades.map((group) => ({
     label: `${nameOf(group.slab)} (${group.asks.count})`,
@@ -142,6 +165,12 @@ function Copies({ market }: { market: Data }) {
                   <span className="muted"> from {money(chosen.asks.lowestCents)}</span>
                 )}
               </p>
+              {wanted && wantedGrade && (isAll || wantedGrade === chosen) && (
+                <p>
+                  {isAll && grades.length > 1 && `${nameOf(wantedGrade.slab)}: `}Wanted by{' '}
+                  {wantedText(wanted)}
+                </p>
+              )}
               <FoundCards list={list} />
             </section>
           )

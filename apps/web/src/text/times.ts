@@ -35,6 +35,9 @@ export function dayText(moment: Moment, now = Date.now()): string {
   return at.getFullYear() === new Date(now).getFullYear() ? DAY(at) : DAY_AND_YEAR(at);
 }
 
+/** Of a sale: 2026-01-02 -> Jan 2. It is only a day, so it is the same one on every clock: noon of it where the phone is. */
+export const soldDay = (day: string): string => dayText(`${day}T12:00`);
+
 /** 2026-12 -> December 2026 */
 export const monthText = (month: string): string => MONTH(new Date(`${month}-01T00:00Z`));
 
