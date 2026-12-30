@@ -14,7 +14,7 @@ async function expectInstallable(page: Page): Promise<void> {
     .toEqual([]);
 }
 
-test('the browser offers to install the app, with its name, its icons and a start at All cards', async ({
+test('the browser offers to install the app, with its name, its icons and a start at Home', async ({
   host,
   realPhone,
 }) => {
@@ -32,7 +32,7 @@ test('the browser offers to install the app, with its name, its icons and a star
     id: '/',
     name: 'Card Hall',
     short_name: 'Card Hall',
-    start_url: '/cards',
+    start_url: '/home',
     display: 'standalone',
   });
   // An iPhone takes the name from the page.
@@ -51,7 +51,10 @@ test('the browser offers to install the app, with its name, its icons and a star
     expect(size).toBe(sizes);
   }
   await page.goto(manifest.start_url);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards');
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
 });
 
 test('also for the first one who opens it after a start of the web server', async ({

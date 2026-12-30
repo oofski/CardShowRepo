@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.39 (2026-12-30)
+
+- As a buyer you now start on Home when you open the app or sign in.
+
 ## 1.0.38 (2026-12-30)
 
 - Home is the new first page for buyers: what waits for you, how the prices of your favorites have moved, and new cards.

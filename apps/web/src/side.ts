@@ -24,6 +24,14 @@ const NOWHERE = ['/home', '/cards', '/account'];
 export const afterSignUp = (next: string, side: Side | undefined, hasShop: boolean): string =>
   side !== undefined && NOWHERE.includes(next) ? firstPage(side, hasShop) : next;
 
+/** Where the app opens from its icon, and where a sign-in leads that is on the way to nothing else. */
+const STARTS = ['/home', '/cards'];
+/** The same for whoever has been here before. Whoever sells stays at All cards, as before, but has no Home. */
+export const startOf = (path: string, side: Side | undefined, hasShop: boolean): string =>
+  STARTS.includes(path) && (side === 'buyer' || (side === 'seller' && path === '/home'))
+    ? firstPage(side, hasShop)
+    : path;
+
 /** What the menu has. The bar of a phone has room for five. */
 const MENUS = {
   /** The web server draws this one for everybody, see Shell.tsx. */

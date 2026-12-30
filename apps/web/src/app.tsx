@@ -10,7 +10,7 @@ import { createAuth, signedInId } from './auth/session.ts';
 import { readSignIn, safePath, stepFor } from './auth/steps.ts';
 import { fill, type FirstPage } from './first-page.ts';
 import { later, loadLater, NEXT_AFTER_MS } from './later.ts';
-import './offline/install.ts'; // hears the browser from the first page on
+import { isInstalled } from './offline/install.ts'; // it hears the browser from the first page on
 import { loadAgain, Start } from './offline/start.tsx';
 import { readUnsent, sendNow } from './offline/waiting.ts';
 import { ask, Questions } from './parts/ask.tsx';
@@ -34,7 +34,7 @@ import { run } from './run.ts';
 import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
-import { afterSignUp } from './side.ts';
+import { afterSignUp, startOf } from './side.ts';
 import { tidy, watchPerson } from './tidy.ts';
 import { hasUnsaved } from './unsaved.ts';
 import { setLeave, stopTesting, type Testing, testing, write } from './world.ts';
@@ -333,6 +333,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   const who = useWho();
   const side = useSide();
   const hasShop = useShop() !== undefined;
+  // An icon can lead to All cards, from before there was a Home. It counts until somebody goes on from there.
+  const [begun, setBegun] = useState(() => (isInstalled() ? path : undefined));
+  if (begun !== undefined && begun !== path) setBegun(undefined);
   const [isAsDrawn, setAsDrawn] = useState(true);
   if (isAsDrawn && path !== page?.path) setAsDrawn(false);
   // A test person has no way in there, and whoever they are has one.
@@ -341,14 +344,15 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   const search = query.toString(); // `size` came to iPhones only with 17.0
   const here = search === '' ? path : `${path}?${search}`;
   const next = safePath(query.get('next'));
+  const start = begun === here ? startOf(here, side, hasShop) : here;
   const elsewhere = {
-    in: undefined,
+    in: start === here ? undefined : start,
     wait: undefined,
     unknown: undefined,
     not_here: undefined,
     sign_in: stepFor('/sign-in', here),
     welcome: stepFor('/welcome', path === '/sign-in' ? next : here),
-    next: path === '/welcome' ? afterSignUp(next, side, hasShop) : next,
+    next: (path === '/welcome' ? afterSignUp : startOf)(next, side, hasShop),
     notices: '/account/notices',
     sell: '/sell',
   }[admission];

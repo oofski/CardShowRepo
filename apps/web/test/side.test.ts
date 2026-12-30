@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { forgetOthers, readOwn } from '../src/kept.ts';
 import { chooseSide } from '../src/person.tsx';
 import { findScreen } from '../src/screens.ts';
-import { afterSignUp, firstPage, menuOf, type Side, sideOf, toKeep } from '../src/side.ts';
+import { afterSignUp, firstPage, menuOf, type Side, sideOf, startOf, toKeep } from '../src/side.ts';
 import { pretendBrowser } from './browser.ts';
 
 afterEach(() => {
@@ -91,4 +91,17 @@ test.each<[string, Side | undefined, string]>([
   ['/cards', undefined, '/cards'],
 ])('after the sign-up on the way to %j a %s goes to %j', (next, side, path) => {
   expect(afterSignUp(next, side, false)).toBe(path);
+});
+
+test.each<[string, Side | undefined, string]>([
+  ['/cards', 'buyer', '/home'],
+  ['/home', 'buyer', '/home'],
+  ['/cards', 'seller', '/cards'],
+  ['/home', 'seller', '/inventory'], // it is the page of a buyer
+  ['/cards', undefined, '/cards'],
+  ['/home', undefined, '/home'],
+  ['/cards?q=vale', 'buyer', '/cards?q=vale'],
+  ['/items/a', 'buyer', '/items/a'],
+])('the app that opens at %j begins for a %s at %j', (path, side, begins) => {
+  expect(startOf(path, side, true)).toBe(begins);
 });
