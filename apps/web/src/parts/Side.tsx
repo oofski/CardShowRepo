@@ -5,6 +5,7 @@ import { chooseSide, useShop, useSide } from '../person.tsx';
 import { go } from '../router.tsx';
 import { useServices } from '../services.tsx';
 import { firstPage, type Side } from '../side.ts';
+import { testing } from '../world.ts';
 import { Icon } from './icons.tsx';
 import { Sheet } from './Sheet.tsx';
 import { toast } from './toast.tsx';
@@ -31,11 +32,19 @@ export const nameOf = (side: Side) => (side === 'buyer' ? 'Buyer' : 'Seller');
  */
 export const SideSheetOpener = createContext<(isOpen: boolean) => void>(() => {});
 
+/** The bar of the test world has the side of its people. Only a test buyer with a shop as well can choose here too. */
+export function useIsFixed(): boolean {
+  const hasShop = useShop() !== undefined;
+  const now = testing();
+  return now !== undefined && !(hasShop && now.side === 'buyer');
+}
+
 /** Whether somebody buys or sells now, in a small spot of colour. A tap changes it. Strangers have none. */
 export function SideChip() {
   const side = useSide();
+  const isFixed = useIsFixed();
   const setOpen = use(SideSheetOpener);
-  if (side === undefined) return null;
+  if (side === undefined || isFixed) return null;
   return (
     <button
       type="button"

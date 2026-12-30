@@ -155,7 +155,7 @@ test.describe('news while the app is closed', () => {
       await arrives(message('An offer of $390', `${world.appUrl}/news?id=${id}`), next);
     }
     await tap();
-    await expect.poll(did).toEqual(['focus', '/news?id=4']);
+    await expect.poll(did).toEqual(['focus', '/news?id=4#own']);
   });
 
   test('never leads anywhere else, and never stays silent', async ({ realPhone, world }) => {

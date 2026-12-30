@@ -10,6 +10,7 @@ import { useSettings, useWho } from '../person.tsx';
 import { go } from '../router.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
+import { endTesting, testing } from '../world.ts';
 
 export type Push =
   /** The API sends none, or this browser cannot show it. Offer nothing. */
@@ -63,9 +64,10 @@ async function subscribe(call: Call, pushKey: string): Promise<void> {
 
 /**
  * At each start: Safari does not tell when an address has changed, and the API forgets a phone that says nothing for a
- * long time. An address that nobody here has asked for is of somebody before.
+ * long time. An address that nobody here has asked for is of somebody before. While testing it is that of the admin.
  */
 export async function lookAfterDevice(call: Call, pushKey: string | null): Promise<void> {
+  if (testing() !== undefined) return;
   const device = readOwn<Device>(DEVICE);
   if (device === undefined) return stopPush();
   if (pushKey === null || Notification.permission !== 'granted') return;
@@ -93,8 +95,9 @@ export async function dropDevice(call: Call): Promise<void> {
   if (device !== undefined) await takeOff(call, device);
 }
 
-/** For a sign-out: this phone gets nothing more, also when nobody could tell the API. */
+/** For a sign-out: this phone gets nothing more, also when nobody could tell the API. Real news goes on while testing. */
 export async function stopPush(): Promise<void> {
+  if (testing() !== undefined) return;
   const registration = await navigator.serviceWorker?.getRegistration();
   const old = (await registration?.getNotifications?.()) ?? [];
   for (const notification of old) notification.close();
@@ -159,6 +162,10 @@ export function useNewsOnPhone(): void {
     const hear = ({ data }: MessageEvent<'news' | { open: string } | undefined>) => {
       const path = typeof data === 'object' ? data.open : undefined;
       if (data !== 'news' && path === undefined) return;
+      if (path !== undefined && testing() !== undefined) {
+        endTesting(safePath(path)); // it is about the person themselves
+        return;
+      }
       run(() => loadChanged(queries, NEWS));
       if (path !== undefined) go(safePath(path));
     };

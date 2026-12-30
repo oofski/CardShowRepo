@@ -1,3 +1,4 @@
+import { endTesting, hasMoved, testing } from '../world.ts';
 import { noteTime } from './clock.ts';
 import type { Error as Refusal, Routes } from './schema.ts';
 
@@ -102,7 +103,10 @@ export function createCall({
     const filled = pattern.replaceAll(/\{(\w+)\}/g, (_, name: string) =>
       encodeURIComponent(path[name] ?? ''),
     );
-    const url = new URL(apiUrl + filled);
+    // Here, so that nothing of the app can forget it. Every other address belongs to the real world.
+    const now = testing();
+    const world = now ? `/v1/testing/${now[now.side]}` : '/v1';
+    const url = new URL(apiUrl + filled.replace('/v1', world));
     for (const [name, value] of Object.entries(query)) {
       if (value !== undefined) url.searchParams.set(name, String(value));
     }
@@ -150,11 +154,11 @@ export function createCall({
     if (options.signal?.aborted) throw options.signal.reason;
     if (response.ok && answer !== undefined) return answer as never;
     const seconds = Number(response.headers.get('retry-after'));
-    throw new ApiError(
-      route,
-      response.status,
-      (answer as Partial<Refusal> | undefined)?.error,
-      seconds > 0 ? seconds * 1_000 : undefined,
-    );
+    const refusal = (answer as Partial<Refusal> | undefined)?.error;
+    // The second: this server has no testing mode any more. When another tab has begun anew, that is not over.
+    const isEnd =
+      refusal?.code === 'testing_over' || (refusal?.code === 'not_found' && route === 'GET /v1/me');
+    if (isEnd && testing() && !hasMoved()) endTesting();
+    throw new ApiError(route, response.status, refusal, seconds > 0 ? seconds * 1_000 : undefined);
   };
 }

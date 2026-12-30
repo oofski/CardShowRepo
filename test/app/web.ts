@@ -17,6 +17,8 @@ export interface Site {
   controlUrl: string;
   /** With the owner of the tables. */
   databaseUrl: string;
+  /** The same for the test world of our team (D73). Missing where TESTING_DATABASE is empty. */
+  testDatabaseUrl?: string;
 }
 /** By whether payments are on there. */
 export type Sites = Record<'off' | 'on', Site>;

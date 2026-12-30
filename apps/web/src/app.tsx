@@ -6,18 +6,18 @@ import { createCall } from './api/call.ts';
 import { noteTime } from './api/clock.ts';
 import { type Need, useNeed } from './api/needs.ts';
 import { createQueries } from './api/queries.ts';
-import { createAuth } from './auth/session.ts';
+import { createAuth, signedInId } from './auth/session.ts';
 import { readSignIn, safePath, stepFor } from './auth/steps.ts';
 import { fill, type FirstPage } from './first-page.ts';
-import { later, NEXT_AFTER_MS } from './later.ts';
-import { tidy, watchPerson } from './leave.ts';
+import { later, loadLater, NEXT_AFTER_MS } from './later.ts';
 import './offline/install.ts'; // hears the browser from the first page on
 import { loadAgain, Start } from './offline/start.tsx';
+import { readUnsent, sendNow } from './offline/waiting.ts';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
-import { Empty } from './parts/Empty.tsx';
 import { CurrentTab, Frame } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
+import { NotHere } from './parts/NotHere.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
 import { admit, useSettings, useShop, useSide, useWho, WhoIsHere } from './person.tsx';
@@ -35,7 +35,9 @@ import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
 import { afterSignUp } from './side.ts';
+import { tidy, watchPerson } from './tidy.ts';
 import { hasUnsaved } from './unsaved.ts';
+import { setLeave, stopTesting, type Testing, testing, write } from './world.ts';
 
 interface AppProps {
   settings: AppSettings;
@@ -45,11 +47,41 @@ interface AppProps {
   page?: FirstPage | undefined;
 }
 
+/** A page never changes its world, see world.ts. */
+const never = () => () => {};
+
 /**
  * The whole app, on one page. The server does not know the person, and for most addresses it only draws an empty frame. A
  * public page has its text from the start, and stays until its screen is there.
  */
-export function App({ settings, first, page }: AppProps) {
+export function App({ settings, ...drawn }: AppProps) {
+  const now = useSyncExternalStore(never, testing, () => undefined);
+  return (
+    <>
+      {now && <TestBar now={now} />}
+      {/* What the web server has drawn is of the real world. */}
+      <World settings={settings} {...(now === undefined && drawn)} />
+    </>
+  );
+}
+
+/** Only a tester needs it. Nothing of the test world shows before it is here, so nobody ever sees that without the bar. */
+const loadBar = () => import('./parts/Testing.tsx');
+const useBar = later(loadBar);
+const FOR_BAR = {
+  Button,
+  setLeave,
+  stopTesting,
+  write,
+  readUnsent: () => readUnsent(signedInId() ?? ''),
+  sendNow,
+};
+function TestBar({ now }: { now: Testing }) {
+  const part = useBar();
+  return part && <part.TestBar now={now} app={FOR_BAR} />;
+}
+
+function World({ settings, first, page }: AppProps) {
   const [services] = useState(() => createServices(settings));
   const [loadedAt] = useState(() => Date.now());
   const [isTidy, setTidy] = useState(false);
@@ -69,7 +101,8 @@ export function App({ settings, first, page }: AppProps) {
     startReports({ settings, screen: () => findScreen(location.pathname)?.screen.path ?? '' });
     // Nothing of the person before may be on the page, not even for a moment.
     run(async () => {
-      await tidy(auth.read()?.userId);
+      if (!(await tidy(auth.read()?.userId))) return; // another page comes
+      if (testing() !== undefined) await loadLater(loadBar);
       openLostSignIn(auth.read() !== undefined);
       setTidy(true);
     });
@@ -250,18 +283,21 @@ function useShown(): Shown | undefined {
   return shown;
 }
 
+const FOR_TEAM = /^.(admin|portal)/;
 /**
  * So that each screen opens at once, and without a connection when there is no service worker. Not those for admins and the
  * door of our team: hardly anybody ever opens one.
  */
 async function loadAll(): Promise<void> {
   for (const { path, load: loadFile } of SCREENS) {
-    if (loaded.has(path) || /^.(admin|portal)/.test(path)) continue;
+    if (loaded.has(path) || FOR_TEAM.test(path)) continue;
     const file = await loadFile().catch(() => undefined);
     if (file === undefined) return; // no connection. It goes on when there is one
     loaded.set(path, file.default);
   }
 }
+
+const NOT_FOR_THEM = 'The address is wrong, or it is only for others.';
 
 interface PersonProps {
   page: FirstPage | undefined;
@@ -292,7 +328,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   const who = useWho();
   const side = useSide();
   const hasShop = useShop() !== undefined;
-  const admission = screen === undefined ? 'not_here' : admit(screen.who, who);
+  // A test person has no way in there, and whoever they are has one.
+  const isForTeam = testing() !== undefined && FOR_TEAM.test(path);
+  const admission = isForTeam || screen === undefined ? 'not_here' : admit(screen.who, who);
   const search = query.toString(); // `size` came to iPhones only with 17.0
   const here = search === '' ? path : `${path}?${search}`;
   const next = safePath(query.get('next'));
@@ -312,7 +350,8 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
     if (elsewhere !== undefined && location.pathname === path) replace(elsewhere);
   }, [elsewhere, path]);
 
-  const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
+  const missing = isForTeam ? 'You are testing.' : 'This is not here.';
+  const title = admission === 'not_here' ? missing : (screen?.title ?? '');
   // A search engine reads the title when the app is there, and it would be the same for every card.
   useTitle(page?.path === path ? page.title : `${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
@@ -322,9 +361,17 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   if (admission === 'not_here') {
     content = (
       <Frame title={title} back="/cards">
-        <Empty text="The address is wrong, or it is only for others.">
-          <Button href="/cards">All cards</Button>
-        </Empty>
+        {isForTeam ? (
+          <div className="empty">
+            <Button kind="main" onTap={() => stopTesting()}>
+              Stop testing and open the dashboard
+            </Button>
+          </div>
+        ) : (
+          <NotHere text={query.has('testing') ? 'Testing has ended.' : NOT_FOR_THEM}>
+            <Button href="/cards">All cards</Button>
+          </NotHere>
+        )}
       </Frame>
     );
   } else if (!isIn) {

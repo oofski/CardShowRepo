@@ -137,6 +137,21 @@ test.each([
   });
 });
 
+test('while testing the phone stays on the real news, whatever the test person has', async () => {
+  // The start of a page, and the switch from the test buyer to the test seller.
+  signIn(device);
+  kept['testing'] = JSON.stringify({ by: 'sam', side: 'buyer', buyer: 'b', since: Date.now() });
+  vi.stubGlobal('location', { hash: '' });
+  vi.resetModules();
+  const push = await import('../src/offline/push.ts');
+  await push.lookAfterDevice(call, KEY);
+  await push.lookAfterDevice(call, null);
+  await push.stopPush();
+  await push.dropDevice(call);
+  expect(did).toEqual([]);
+  expect(keptDevice()).toEqual(device);
+});
+
 const SAFARI = 'Version/18.5 Mobile/15E148 Safari/604.1';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15';
 const MAC =

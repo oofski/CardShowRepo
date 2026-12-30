@@ -1,3 +1,5 @@
+import { asTester, endTesting, testing } from '../world.ts';
+
 /** The sign-in of this phone. All tabs share it, and one of them renews it for all. */
 export interface Session {
   accessToken: string;
@@ -57,6 +59,11 @@ export interface AuthOptions {
   now?: () => number;
 }
 
+/** With their own token a test person would change the sign-in of the real admin. */
+function checkIsOneself(): void {
+  if (testing() !== undefined) throw new Error('Not while testing');
+}
+
 export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
   // Not before somebody asks: the web server, which draws the empty page, has none.
   const store = () => storage ?? localStorage;
@@ -70,7 +77,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     const found = store().getItem(KEY);
     if (found !== text) {
       text = found;
-      session = found === null ? undefined : (JSON.parse(found) as Session); // only write() writes it
+      session = found === null ? undefined : asTester(JSON.parse(found) as Session); // only write() writes it
     }
     return session;
   }
@@ -82,7 +89,13 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
   }
 
   /** Asks Supabase Auth. `body` and the answer hold codes and tokens: never log them. */
-  async function ask(
+  async function ask(...what: Parameters<typeof send>): Promise<unknown> {
+    checkIsOneself();
+    return send(...what);
+  }
+
+  /** While testing it is only for the renewal of the sign-in. */
+  async function send(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     { body, token }: { body?: object; token?: string | undefined } = {},
@@ -139,7 +152,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     const isStillIn = () => read()?.refreshToken === current.refreshToken;
     try {
       const body = { refresh_token: current.refreshToken };
-      const next = readTokens(await ask('POST', '/token?grant_type=refresh_token', { body }));
+      const next = readTokens(await send('POST', '/token?grant_type=refresh_token', { body }));
       if (next === undefined) throw new AuthError(503, 'unknown');
       pause = undefined;
       if (isStillIn()) write(next);
@@ -201,6 +214,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
 
   /** For answers of Supabase Auth that bring a new sign-in. */
   function take(answer: unknown): void {
+    checkIsOneself();
     const next = readTokens(answer);
     if (next === undefined) throw new AuthError(503, 'unknown');
     write(next);
@@ -208,7 +222,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
 
   function subscribe(listener: () => void): () => void {
     const onStorage = ({ key: changed }: StorageEvent) => {
-      if (changed === KEY || changed === null) listener();
+      if (changed === KEY || changed === 'testing' || changed === null) listener();
     };
     listeners.add(listener);
     addEventListener('storage', onStorage);
@@ -271,14 +285,15 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
         if (next !== undefined) await end(next);
       }
     },
-    forget: () => write(undefined),
+    /** While testing it ends that. The own sign-in stays. */
+    forget: () => (testing() === undefined ? write(undefined) : endTesting('/admin')),
   };
 }
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** Who is signed in on this phone. For what is kept under their name. */
+/** Who is signed in on this phone. For what is kept under their name. While testing it is the test person. */
 export function signedInId(): string | undefined {
   const found = localStorage.getItem(KEY);
-  return found === null ? undefined : (JSON.parse(found) as Session).userId;
+  return found === null ? undefined : asTester(JSON.parse(found) as Session)?.userId;
 }

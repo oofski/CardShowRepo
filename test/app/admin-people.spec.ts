@@ -101,6 +101,12 @@ const section = (page: Page, name: string) =>
   page
     .locator('section section')
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
+/** The people of the two lists of the dashboard. Its third table has every admin of this run. */
+const newest = (page: Page) =>
+  section(page, 'Waitlist')
+    .or(section(page, 'Everybody with an account'))
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader') });
 /** Without the line with the names of the columns. */
 const rows = (page: Page) =>
   page.getByRole('row').filter({ hasNot: page.getByRole('columnheader') });
@@ -162,11 +168,11 @@ test('the dashboard shows who is new, and leads to everybody', async ({ people }
   const [asked, waiting] = [await showPeople(page, 60), await showWaiting(page, 60)];
   await page.goto('/admin');
   const titles = page.getByRole('heading', { level: 2 });
-  await expect(titles).toHaveText(['Business', 'People', 'Operations', 'Changes']);
+  await expect(titles).toHaveText(['Business', 'Testing mode', 'People', 'Operations', 'Changes']);
 
   const list = section(page, 'Waitlist');
   await expect(list).toContainText('60 people');
-  await expect(rows(page).filter({ has: page.getByRole('rowheader') })).toHaveCount(10);
+  await expect(newest(page)).toHaveCount(10);
   await expect(list.getByRole('row', { name: /^jordan\.lee0@example\.com/ })).toContainText(
     '(202) 555-0100',
   );
@@ -246,7 +252,8 @@ for (const count of [0, 1, 5, 60]) {
       if (more && count > 30) await expect(rows(page)).not.toHaveCount(0);
       // The next page comes by itself before somebody is at the end.
       if (more && count > 30) await rows(page).last().scrollIntoViewIfNeeded();
-      await expect(rows(page).filter({ has: page.getByRole('rowheader') })).toHaveCount(all);
+      const found = path === '/admin' ? newest(page) : rows(page);
+      await expect(found.filter({ has: page.getByRole('rowheader') })).toHaveCount(all);
       if (path === '/admin') {
         await expect(page.getByRole('heading', { name: 'Is everything running?' })).toBeVisible();
       }

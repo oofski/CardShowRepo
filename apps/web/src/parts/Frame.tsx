@@ -22,6 +22,7 @@ import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
 import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
+import { testing } from '../world.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
 import { FindCards } from './FindCards.tsx';
 import { Icon } from './icons.tsx';
@@ -184,7 +185,8 @@ function Tabs() {
   return (
     <nav className="tabs" aria-label="Main">
       <div className="brand-line">
-        <a className="brand-app" href="/">
+        {/* The website is always the real one. */}
+        <a className="brand-app" href={testing() ? '/cards' : '/'}>
           <Brand appName={app.appName} />
         </a>
         <SideChip />

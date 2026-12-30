@@ -12,6 +12,7 @@ import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { usePayments } from '../../person.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { cardName, gradeText } from '../../text/card-name.ts';
@@ -38,9 +39,9 @@ export function Market({ by }: { by: Asked<Data> }) {
   if (error?.status === 404 || error?.status === 400) {
     return (
       <Frame title="Copies" back="/cards">
-        <Empty text="Nobody shows this at the moment.">
+        <NotHere text="Nobody shows this at the moment.">
           <Button href="/cards">All cards</Button>
-        </Empty>
+        </NotHere>
       </Frame>
     );
   }
