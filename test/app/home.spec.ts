@@ -130,7 +130,7 @@ test('a busy day in one look: what ends first is large, and the favorites are be
   ]);
   // The first three are whole in the first view of a phone, above the bar.
   const bar = await menu(page).boundingBox();
-  const third = await favorites(page).nth(2).locator('img').boundingBox();
+  const third = await favorites(page).nth(2).locator('.cut').boundingBox();
   expect((third?.y ?? 0) + (third?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
   // Cheaper is good news, and dearer is no mistake.
   await expect(page.getByText('Down from $275')).toHaveCSS('color', 'rgb(11, 112, 56)');
@@ -890,7 +890,7 @@ test('nothing moves for whoever does not want it', async ({ people, world }) => 
   await resize(page, 1_440);
   await page.goto('/home');
   await isThere(page);
-  const photo = favorites(page).first().locator('img');
+  const photo = favorites(page).first().locator('.cut');
   await photo.hover();
   await expect(photo).toHaveCSS('transform', 'none');
 });

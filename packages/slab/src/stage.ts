@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
-import type { Corners, StudioSettings } from '@app/domain';
+import type { Corners, Cut, StudioSettings } from '@app/domain';
 
 import { type Around, type Plate, project, type Raster, rectangleToCorners } from './geometry.ts';
 import { evenLight, readLight } from './light.ts';
@@ -38,12 +38,17 @@ export function straighten(
   return { ...plate, around };
 }
 
+/** A finished picture, and where the slab or the card is in it. */
+export interface Staged extends Raster {
+  cut: Cut;
+}
+
 /** The whole picture, from the straight plate: even light, the stage and the shadow. */
-export const present = (plate: Plate, settings: StudioSettings, shape: Shape, scale = 1): Raster =>
+export const present = (plate: Plate, settings: StudioSettings, shape: Shape, scale = 1): Staged =>
   compose(evenLight(plate, readLight(plate)), settings, shape, scale);
 
 /** The outer 2 pixels (0.14 mm of clear plastic) are given up. They hold a mix of slab and table. */
-const inset = 2;
+export const INSET = 2;
 const shadowColour = [0x0a, 0x0d, 0x12] as const;
 
 /** A shadow, in pixels of the stage. The blur is as in CSS, so its sigma is half of it. */
@@ -75,22 +80,39 @@ const RADII = {
   card: { from: 40, to: 64, unknown: 7, least: 0.85 },
 } satisfies Record<Shape, object>;
 
+/** A plate, in pixels of the stage. */
 interface Outline {
   width: number;
   height: number;
   radius: number;
 }
 
+const share = (part: number, whole: number) => Math.round((part / whole) * 1e5) / 1e5;
+/** What one sees of a plate, which stands in the middle of the stage: all of it but the outer pixels that are given up. */
+export function cutOf(plate: Outline, shape: Shape): Cut {
+  const { left, top } = placeOnStage(plate);
+  const [width, height] = [plate.width - 2 * INSET, plate.height - 2 * INSET];
+  return {
+    shape,
+    left: share(left + INSET, STAGE.width),
+    top: share(top + INSET, STAGE.height),
+    width: share(width, STAGE.width),
+    height: share(height, STAGE.height),
+    aspect: share(width, height),
+    radius: share(plate.radius - INSET, width),
+  };
+}
+
 /** Distance from a plate pixel to the outline, negative inside. */
 function outline(x: number, y: number, { width, height, radius }: Outline): number {
-  const r = radius - inset;
-  const qx = Math.abs(x + 0.5 - width / 2) - width / 2 + inset + r;
-  const qy = Math.abs(y + 0.5 - height / 2) - height / 2 + inset + r;
+  const r = radius - INSET;
+  const qx = Math.abs(x + 0.5 - width / 2) - width / 2 + INSET + r;
+  const qy = Math.abs(y + 0.5 - height / 2) - height / 2 + INSET + r;
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
 }
 
 /** Cases of different graders have different corners. Looks which arc lies on an edge, in all four corners at once. */
-function cornerRadius(plate: Raster, shape: Shape, scale: number): number {
+export function cornerRadius(plate: Raster, shape: Shape, scale = 1): number {
   const { data, channels } = plate;
   const [width, height] = [plate.width / scale, plate.height / scale];
   const { from, to, unknown, least } = RADII[shape]; // of a slab rather too round than a corner of the table in the picture
@@ -209,7 +231,7 @@ export function compose(
   { backdrop, shadowIntensity, bevelHighlight }: StudioSettings,
   shape: Shape = 'slab',
   scale = 1,
-): Raster {
+): Staged {
   const { data, channels } = plate;
   const radius = cornerRadius(plate, shape, scale);
   const [across, down] = [plate.width, plate.height];
@@ -256,5 +278,5 @@ export function compose(
       }
     }
   }
-  return { data: out, width, height, channels: 3 };
+  return { data: out, width, height, channels: 3, cut: cutOf(size, shape) };
 }

@@ -5,19 +5,30 @@ import { trueShape } from './geometry.ts';
 /** A graded slab, or a card without a case: upright, on its side, old and narrow, or in a sleeve or a toploader. */
 export type Shape = 'slab' | 'card';
 
-interface Size {
+export interface Size {
   width: number;
   height: number;
 }
 
 /** Every studio picture has this size, so that all of them look alike next to each other. */
 export const STAGE: Size = { width: 1440, height: 2200 };
-const SLAB: Size = { width: 1200, height: 1980 };
+export const SLAB: Size = { width: 1200, height: 1980 };
 /** 63.5 x 88.9 mm. */
 const CARD = 1.4;
-/** So large is a card on the stage at most, upright and on its side. */
-const UPRIGHT: Size = { width: 1200, height: 1900 };
-const ON_ITS_SIDE: Size = { width: 1300, height: 1200 };
+interface Most {
+  upright: Size;
+  onItsSide: Size;
+}
+/** So large is a card on the stage at most. */
+const MOST: Most = {
+  upright: { width: 1200, height: 1900 },
+  onItsSide: { width: 1300, height: 1200 },
+};
+/** The same until D56. Pictures from then are still there. */
+const MOST_BEFORE: Most = {
+  upright: { width: 1120, height: 1840 },
+  onItsSide: { width: 1260, height: 1100 },
+};
 
 /** Height divided by width of the thing in the photo. The focal length is not known, so the best right angles win. */
 export function likelyShape(
@@ -82,14 +93,20 @@ export const shapeOf = (corners: Corners, photo: Size): Shape =>
   possibleShapes(corners, photo).some((aspect) => aspect > 1.52 && aspect < 1.8) ? 'slab' : 'card';
 
 /** The size of the straight picture for these corners. A slab always has the same, a card its own shape. */
-export function plateSize(corners: Corners, photo: Size, shape: Shape): Size {
-  if (shape === 'slab') return SLAB;
+export const plateSize = (corners: Corners, photo: Size, shape: Shape): Size =>
+  shape === 'slab' ? SLAB : cardSize(corners, photo, MOST);
+
+/** Every size that the picture of a card from these corners can have, whenever it was made. */
+export const cardSizes = (corners: Corners, photo: Size): Size[] =>
+  [MOST, MOST_BEFORE].map((most) => cardSize(corners, photo, most));
+
+function cardSize(corners: Corners, photo: Size, { upright, onItsSide }: Most): Size {
   const aspect = possibleShapes(corners, photo).reduce((a, b) =>
     farFromUsual(b) < farFromUsual(a) ? b : a,
   );
   // Nobody measures so well by eye, so what is nearly a usual card is one.
   const tall = [CARD, 1 / CARD].find((usual) => farFrom(usual, aspect) < 0.05) ?? aspect;
-  const most = tall > 1 ? UPRIGHT : ON_ITS_SIDE;
+  const most = tall > 1 ? upright : onItsSide;
   const width = Math.min(most.width, most.height / tall);
   return { width: Math.round(width), height: Math.round(width * tall) };
 }

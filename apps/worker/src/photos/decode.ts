@@ -62,6 +62,16 @@ export interface Size {
   height: number;
 }
 
+// 'warning' would also refuse the photos of some Samsung phones. 'error' still notices a cut-off file.
+const options = { autoOrient: true, failOn: 'error', limitInputPixels: LIMITS.pixels } as const;
+
+/** Only width and height of the upright photo, from an original that we have kept. */
+export async function sizeOf(original: Buffer): Promise<Size> {
+  typeOf(original);
+  const { width, height } = (await decode(() => sharp(original, options).metadata())).autoOrient;
+  return { width, height };
+}
+
 /**
  * Checks an upload and decodes it to bare pixels: upright, sRGB, 8 bits, nothing see-through. Pictures
  * that are made from these cannot hold anything else from the upload, such as where it was taken.
@@ -70,8 +80,6 @@ export async function decodePhoto(file: Buffer, longSide?: number): Promise<Deco
   const type = typeOf(file);
   if (type === 'jpeg' && countScans(file) > LIMITS.jpegScans) throw new BadPhotoError('damaged');
   const input = type === 'png' ? withoutPngText(file) : file;
-  // 'warning' would also refuse the photos of some Samsung phones. 'error' still notices a cut-off file.
-  const options = { autoOrient: true, failOn: 'error', limitInputPixels: LIMITS.pixels } as const;
 
   const { pages = 1, autoOrient } = await decode(() => sharp(input, options).metadata());
   const { width, height } = autoOrient;

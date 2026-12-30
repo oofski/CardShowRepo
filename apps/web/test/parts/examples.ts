@@ -60,7 +60,7 @@ const base: Listing = {
 };
 const withPhoto = (from: string, to: string, label: string): Pick<Listing, 'photo'> => {
   const drawn = photo(from, to, label);
-  return { photo: { large: drawn, thumbnail: drawn } };
+  return { photo: { large: drawn, thumbnail: drawn, cut: null } };
 };
 
 export const listings: Listing[] = [

@@ -32,7 +32,7 @@ import { z } from 'zod';
 import type { LoadedAccount } from './accounts.ts';
 import { type Deal, readDeal } from './aftercare.ts';
 import { buyers, owners } from './contacts.ts';
-import { loadThumbnails, paymentStateFor, type ViewDependencies } from './deal-views.ts';
+import { frontOf, loadFronts, paymentStateFor, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import {
   disputeSchema,
@@ -44,7 +44,7 @@ import {
 import { HttpError } from './errors.ts';
 import { evidenceSchema, loadEvidence, refuseEvidence } from './evidence.ts';
 import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
-import { LINK_TIME } from './photo-links.ts';
+import { cutSchema, LINK_TIME } from './photo-links.ts';
 import { refuseRating, saleRatingsSchema, viewRatings } from './ratings.ts';
 import {
   canCorrect,
@@ -115,6 +115,7 @@ export const saleDetailSchema = z
         .describe(
           `The front, small. ${LINK_TIME}. null for the buyer once it is refunded or cancelled`,
         ),
+      photoCut: cutSchema,
     }),
     channel: z.enum(OFFER_CHANNELS),
     state: z
@@ -344,13 +345,13 @@ export async function loadSaleDetails(
   const isSeller = you === 'seller';
   // Then the item can be private again, with a new photo that the buyer has never seen.
   const isHidden = !isSeller && (sale.state === 'refunded' || sale.state === 'cancelled');
-  const photos = await loadThumbnails(views, isHidden ? [] : [sale.itemId]);
+  const photos = await loadFronts(views, isHidden ? [] : [sale.itemId]);
   const deal = await readDeal(db, sale);
   return {
     id: sale.id,
     you,
     other: isSeller ? row.buyer : row.seller,
-    item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
+    item: { id: sale.itemId, title, ...frontOf(photos, sale.itemId) },
     channel: sale.channel,
     state: sale.state,
     paymentState: paymentStateFor(you, sale.paymentState),

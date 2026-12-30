@@ -110,17 +110,25 @@
   .about-top .sides button {
     display: grid;
     flex: 0 0 100%;
-    place-items: start;
+    align-items: start;
   }
   /* What stands out of the box would be cut off. */
   .about-top .sides button:focus-visible {
     outline-offset: -3px;
   }
+  .about-top .sides .cut {
+    width: min(100%, var(--photo) * var(--a));
+  }
   /* Never larger than it is, because that would blur it. */
-  .about-top .sides img {
+  .about-top .sides :is(.whole, .whole img) {
     height: auto;
     max-width: 100%; /* in a window that is narrow and high */
+  }
+  .about-top .sides .whole img {
     max-height: var(--photo);
+  }
+  .about-top .photo-page {
+    --number-most: 4.5rem;
   }
   /* It has about half of the width here, and with large text the longest one has to fit too. */
   .about-card .price-page {

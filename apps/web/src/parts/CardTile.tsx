@@ -3,7 +3,7 @@ import type { Answer } from '../api/call.ts';
 import { now } from '../api/clock.ts';
 import { usePayments } from '../person.tsx';
 import { Link } from '../router.tsx';
-import { cardName } from '../text/card-name.ts';
+import { cardName, numberOf } from '../text/card-name.ts';
 import { placeText } from '../text/place.ts';
 import { Badge, CardBadges } from './Badge.tsx';
 import { Heart } from './Heart.tsx';
@@ -20,7 +20,11 @@ export function CardTile({ listing }: { listing: Listing }) {
     <li className="tile">
       <Link href={`/items/${listing.id}`}>
         <div className="photo">
-          <Picture src={listing.photo?.thumbnail} />
+          <Picture
+            src={listing.photo?.thumbnail}
+            cut={listing.photo?.cut}
+            number={numberOf(listing)}
+          />
           {listing.isOnHold && <Badge kind="warn">On hold</Badge>}
         </div>
         <div className="body">

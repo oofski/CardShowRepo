@@ -2,16 +2,16 @@
 import { useAnswer } from '../../api/use-answer.ts';
 import type { Hold, Table } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { askingPrice, Price } from '../../parts/Price.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import type { Line } from '../stock/stock.ts';
-import { aboutText, numberOf } from './moves.ts';
+import { aboutText } from './moves.ts';
 import type { Stock } from './shop-day.ts';
-import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
 
 /** As many as stand beside each other. */
@@ -78,9 +78,10 @@ export function OwnCards({ stock, isWhole, holdOf, ...about }: OwnCardsProps) {
         {shown.map((line) => (
           <li key={line.id}>
             <Link className="home-card desk-card" href={hrefOf(line)}>
-              <Stand
+              <Picture
                 className="desk-stand"
                 src={line.photo}
+                cut={line.cut}
                 number={line.item && numberOf(line.item)}
               />
               <span>
@@ -118,13 +119,14 @@ function OnlyCard({
   line: Line;
   hold: Hold | null | undefined;
 }) {
-  const { id, item, photo, priceCents } = line;
+  const { id, item, photo, cut, priceCents } = line;
   // Until the large photo is here the small one is.
   const whole = useAnswer(
     'GET /v1/items/{itemId}',
     photo === null ? 'skip' : { path: { itemId: id } },
   ).data;
-  const large = whole?.photos.find(({ kind }) => kind === 'front')?.links?.large;
+  const front = whole?.photos.find(({ kind }) => kind === 'front');
+  const large = front?.links?.large;
   const spoken = item === undefined ? nameOf(line) : cardName(item).spoken;
   const isHere = booth?.show.isOn === true && booth.tableNumber !== null;
   const isHeld = hold !== undefined;
@@ -148,7 +150,12 @@ function OnlyCard({
       </Title>
       <Link className="home-card desk-card" href={hrefOf(line)}>
         <span className="sr">{spoken}</span>
-        <Stand className="desk-stand" src={large ?? photo} number={item && numberOf(item)} />
+        <Picture
+          className="desk-stand"
+          src={large ?? photo}
+          cut={large ? front?.cut : cut}
+          number={item && numberOf(item)}
+        />
       </Link>
       <div>
         <p className="home-one-name">{nameOf(line)}</p>

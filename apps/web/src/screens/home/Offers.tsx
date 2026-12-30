@@ -4,16 +4,17 @@ import { useAnswer } from '../../api/use-answer.ts';
 import type { Item } from '../../offline/copy.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { JUST_OVER, useAnswers, usePutAnswer } from '../deals/answers.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
-import { aboutText, numberOf } from './moves.ts';
-import { Stand } from './Stand.tsx';
+import { photoOf } from '../stock/stock.ts';
+import { aboutText } from './moves.ts';
 import { Title } from './Title.tsx';
 import { useHasColumns } from './Waits.tsx';
 import { numberIn, shortTitle } from './waits.ts';
@@ -58,7 +59,7 @@ export function Offers({ offers, items, onEnd, onOpen }: OffersProps) {
 
 /** What a card is called. The phone knows its own cards, and for any other one there is the text of the offer. */
 export function lookOf(
-  { title, photo }: Offer,
+  { title, photo, photoCut }: Offer,
   item: Item | undefined,
 ): CardLook & { kind: string } {
   if (item === undefined) {
@@ -66,14 +67,17 @@ export function lookOf(
       name: shortTitle(title),
       kind: /, ([^,]+)$/.exec(title)?.[1] ?? '',
       photo,
+      cut: photoCut,
       number: numberIn(title),
     };
   }
+  const own = photoOf(item);
   return {
     name: cardName(item).line1,
     kind: copyName(item),
     about: aboutText(item),
-    photo: photo ?? item.photos.find(({ thumbnail }) => thumbnail)?.thumbnail ?? null,
+    photo: photo ?? own.photo,
+    cut: photo === null ? own.cut : photoCut,
     number: numberOf(item),
   };
 }
@@ -92,7 +96,8 @@ function OneOffer({
     'GET /v1/items/{itemId}',
     hasColumns && itemId !== null && card.photo !== null ? { path: { itemId } } : 'skip',
   ).data;
-  const large = whole?.photos.find(({ kind }) => kind === 'front')?.links?.large;
+  const front = whole?.photos.find(({ kind }) => kind === 'front');
+  const large = front?.links?.large;
   const { decline } = useAnswers();
   const putAnswer = usePutAnswer();
   const amount = money(amountCents);
@@ -116,7 +121,12 @@ function OneOffer({
     <li className="desk-offer">
       <Link className="home-card desk-card" href={`/deals/offers/${id}`}>
         <span className="sr">{card.about ?? card.name}</span>
-        <Stand className="desk-stand" src={large ?? card.photo} number={card.number} />
+        <Picture
+          className="desk-stand"
+          src={large ?? card.photo}
+          cut={large ? front?.cut : card.cut}
+          number={card.number}
+        />
       </Link>
       <div className="desk-words">
         <div className="desk-name">

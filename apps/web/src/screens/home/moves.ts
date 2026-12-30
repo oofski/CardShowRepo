@@ -51,12 +51,6 @@ export function marketText(market: FollowedMarket | null | undefined, payments: 
     .replace(/^h/, 'H');
 }
 
-/** What stands large where a photo is missing: the number of the card, or the year of its set. */
-export function numberOf({ card, sealedProduct }: Nameable): string | undefined {
-  if (card) return card.cardNumber ? `#${card.cardNumber}` : card.year;
-  return sealedProduct?.year;
-}
-
 /** The address of all copies like this one. A box has no grades. */
 export const copiesHref = ({ card, sealedProduct, slab }: Listing): string =>
   sealedProduct === null

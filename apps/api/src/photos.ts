@@ -12,6 +12,7 @@ import {
 import {
   checkSide,
   type Corners,
+  type Cut,
   knownCorners,
   PHOTO_KINDS,
   type PhotoKind,
@@ -313,6 +314,7 @@ function checkCert(
 
 export interface PhotoView extends PhotoRow {
   links: PhotoLinks | null;
+  cut: Cut | null;
   certCheck: CertCheck | null;
 }
 
@@ -342,6 +344,7 @@ export async function loadPhotos(
   return rows.map(({ photo, item }) => ({
     ...photo,
     links: links.get(photo.id) ?? null,
+    cut: photo.checks?.cut ?? null,
     certCheck: checkCert(item, photo),
   }));
 }
@@ -351,6 +354,7 @@ export interface PublicPhoto {
   kind: PhotoKind;
   large: string;
   thumbnail: string;
+  cut: Cut | null;
 }
 
 /**
@@ -364,9 +368,10 @@ export async function loadPublicPhotos(
   onUnavailable: (error: ProviderUnavailableError) => void,
 ): Promise<PublicPhoto[]> {
   if (itemIds.length === 0) return [];
-  const { id, itemId, kind, rendering } = itemPhotos;
+  const { id, itemId, kind, rendering, checks } = itemPhotos;
+  const cut = sql<Cut | null>`${checks} -> 'cut'`;
   const rows = await db
-    .select({ id, itemId, kind, rendering })
+    .select({ id, itemId, kind, rendering, cut })
     .from(itemPhotos)
     .where(
       and(
@@ -385,7 +390,7 @@ export async function loadPublicPhotos(
     .flatMap((photo) => {
       const { large, thumbnail } = links.get(photo.id) ?? {};
       if (large === undefined || thumbnail === undefined) return [];
-      return [{ itemId: photo.itemId, kind: photo.kind, large, thumbnail }];
+      return [{ itemId: photo.itemId, kind: photo.kind, large, thumbnail, cut: photo.cut }];
     })
     .sort((a, b) => PHOTO_KINDS.indexOf(a.kind) - PHOTO_KINDS.indexOf(b.kind));
 }

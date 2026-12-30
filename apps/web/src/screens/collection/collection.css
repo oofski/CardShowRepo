@@ -59,10 +59,17 @@
   .collected-large .sides button {
     width: 100%;
   }
-  .collected-large .sides img {
-    height: min(70svh, 900px);
+  .collected-large .sides {
+    --high: min(70svh, 900px);
+  }
+  .collected-large .sides .cut {
+    width: min(100%, var(--high) * var(--a));
+    margin: 0 auto;
+  }
+  .collected-large .sides .whole img {
     max-width: 100%;
     margin: 0 auto;
+    object-fit: contain;
   }
 }
 

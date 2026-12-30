@@ -2,11 +2,11 @@
 import type { ReactNode } from 'react';
 
 import type { Listing } from '../../api/schema.ts';
+import { Picture } from '../../parts/Picture.tsx';
 import { Price } from '../../parts/Price.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, numberOf } from '../../text/card-name.ts';
 import { Link } from '../../router.tsx';
-import { aboutText, numberOf } from './moves.ts';
-import { Stand } from './Stand.tsx';
+import { aboutText } from './moves.ts';
 import { Title } from './Title.tsx';
 
 interface OneProps {
@@ -28,7 +28,12 @@ export function One({ title, isFirst, listing, says, children, onBroken }: OnePr
       <Title isFirst={isFirst}>{title}</Title>
       <Link className="home-card" href={`/items/${listing.id}`}>
         <span className="sr">{spoken}</span>
-        <Stand src={listing.photo?.large} number={numberOf(listing)} onBroken={onBroken} />
+        <Picture
+          src={listing.photo?.large}
+          cut={listing.photo?.cut}
+          number={numberOf(listing)}
+          onBroken={onBroken}
+        />
       </Link>
       <div>
         <p className="home-one-name">{line1}</p>

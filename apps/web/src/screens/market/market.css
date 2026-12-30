@@ -39,37 +39,26 @@
   margin-left: -6px; /* the arrow has air at its left */
 }
 
-/* The card. A photo that is not cut out has the width of a raw card and small corners. On a low phone it is smaller: the
-   main button and what belongs to it stand in the first view, or nobody sees an offer that runs out. */
+/* The card. On a low phone it is smaller: the main button and what belongs to it stand in the first view, or nobody sees an
+   offer that runs out. */
 .market-card {
+  --high: clamp(160px, 100svh - 541px, 303px);
   display: block;
-  width: clamp(112px, (100svh - 541px) * 0.7, 212px);
-  max-width: 100%;
+}
+.market-card :is(.cut, .whole) {
   margin: 0 auto;
 }
-.market-card img {
-  width: 100%;
-  aspect-ratio: auto 7 / 10; /* its room is there before the photo is */
-  border-radius: 8px;
+.market-card .cut {
+  width: min(100%, var(--high) * var(--a));
 }
-.market-card .none {
-  aspect-ratio: 7 / 10;
-  border-radius: 8px;
+.market-card .whole {
+  aspect-ratio: auto;
+  height: var(--high);
 }
-.market-card:has(.market-number) {
-  container-type: inline-size;
-  width: 100%;
-}
-.market-number {
-  color: var(--ink-2);
-  font-size: min(3rem, 100cqi / (var(--letters) * 0.62));
-  font-weight: var(--weight-price);
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  margin-left: -3px; /* as the large prices */
-}
-.market-card .muted {
-  font-size: var(--text-s);
+.market-card .whole img {
+  position: static;
+  display: block;
+  margin: 0 auto;
 }
 .market-name {
   margin-top: var(--s4);
@@ -448,12 +437,17 @@
   .market-back {
     grid-column: 1 / -1;
   }
-  .market-card,
-  .market-card:has(.market-number) {
+  .market-card {
+    --high: 432px;
     grid-area: 1 / 1 / 7 / 2;
     align-self: start;
-    width: 100%;
+    min-width: 0;
+  }
+  .market-card :is(.cut, .whole, .whole img) {
     margin: 0;
+  }
+  .market-card .whole {
+    height: auto;
   }
   .market-back ~ .market-card {
     grid-row: 2 / 7;
@@ -516,11 +510,9 @@
     margin-top: -10px;
   }
   .market-back ~ .market-card {
+    --number-most: 4.5rem;
     grid-row: 1 / 7;
     max-width: 310px;
-  }
-  .market-number {
-    font-size: min(4.5rem, 100cqi / (var(--letters) * 0.62));
   }
   .market-prices {
     align-self: center;

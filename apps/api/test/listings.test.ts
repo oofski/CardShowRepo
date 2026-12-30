@@ -952,7 +952,7 @@ describe('a listing', () => {
     const { listings } = await search({ seller: handle });
     const photo = listings.find((one) => one.id === itemId)?.photo;
     expect(photo?.thumbnail).toContain(`${front}/3-thumbnail`);
-    expect(Object.keys(photo ?? {}).sort()).toEqual(['large', 'thumbnail']);
+    expect(Object.keys(photo ?? {}).sort()).toEqual(['cut', 'large', 'thumbnail']);
     expect(listings.find((one) => one.id === without)?.photo).toBeNull();
     expect(asked).toHaveBeenCalledTimes(1);
 

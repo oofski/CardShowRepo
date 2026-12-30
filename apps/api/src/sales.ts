@@ -35,7 +35,13 @@ import { and, eq, inArray, isNotNull, notInArray, or, sql, type SQL } from 'driz
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { LoadedAccount } from './accounts.ts';
-import { feesFor, loadThumbnails, paymentStateFor, type ViewDependencies } from './deal-views.ts';
+import {
+  feesFor,
+  frontOf,
+  loadFronts,
+  paymentStateFor,
+  type ViewDependencies,
+} from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
@@ -414,14 +420,14 @@ export async function viewSales(
 ) {
   const isBuyer = reader === 'buyer';
   const you: DealSide = isBuyer ? 'buyer' : 'seller';
-  const photos = await loadThumbnails(
+  const photos = await loadFronts(
     views,
     rows.flatMap(({ sale }) => (isBuyer && sale.state === 'refunded' ? [] : sale.itemId)),
   );
   return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show, dispute, isYourTurn }) => ({
     id: sale.id,
     you,
-    item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
+    item: { id: sale.itemId, title, ...frontOf(photos, sale.itemId) },
     other: isBuyer ? seller : buyer,
     channel: sale.channel,
     state: sale.state,

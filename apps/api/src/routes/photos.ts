@@ -22,7 +22,7 @@ import { errorBodySchema, type ReportError } from '../errors.ts';
 import { idSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
 import { inWords } from '../openapi.ts';
-import { LINK_TIME } from '../photo-links.ts';
+import { cutSchema, LINK_TIME } from '../photo-links.ts';
 import {
   addPhoto,
   CERT_CHECKS,
@@ -77,6 +77,7 @@ export const photoSchema = z
       })
       .nullable()
       .describe(`${LINK_TIME}. null = nothing to show`),
+    cut: cutSchema,
     corners: storedCorners.nullable().describe('As a person has set them. null = we look for them'),
     settings: settings.nullable(),
     checks: z
@@ -189,7 +190,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const photo = await withTransaction(pool, (tx) => addPhoto(tx, place));
       const headers = { 'content-type': req.body.contentType };
       return reply.code(201).send({
-        photo: { ...photo, links: null, certCheck: null },
+        photo: { ...photo, links: null, cut: null, certCheck: null },
         upload: { method: 'PUT' as const, url, headers },
       });
     },

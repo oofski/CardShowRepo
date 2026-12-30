@@ -3,10 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import type { Listing } from '../../api/schema.ts';
 import { useAnswer } from '../../api/use-answer.ts';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
-import { aboutText, numberOf } from '../home/moves.ts';
+import { aboutText } from '../home/moves.ts';
 import { numberIn, shortTitle } from '../home/waits.ts';
 import type { OnList } from './walk.ts';
 
@@ -36,13 +36,14 @@ function lookOf({ kind, offer, online }: OnList, found: Listing | undefined): Lo
   const about = offer ?? online;
   const href = about ? `/deals/offers/${about.id}` : `/items/${found?.id}`;
   if (found === undefined) {
-    const { title = '', photo = null } = offer ?? {};
+    const { title = '', photo = null, photoCut } = offer ?? {};
     const name = shortTitle(title);
     return {
       name,
       grade: gradeIn(title),
       number: numberIn(title),
       photo,
+      cut: photoCut,
       large: photo,
       price,
       href,
@@ -54,6 +55,7 @@ function lookOf({ kind, offer, online }: OnList, found: Listing | undefined): Lo
     grade: copyName(found),
     number: numberOf(found),
     photo: found.photo?.thumbnail ?? null,
+    cut: found.photo?.cut,
     large: found.photo?.large ?? null,
     price,
     href,

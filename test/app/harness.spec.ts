@@ -78,7 +78,7 @@ test('people, a shop with a table, somebody who works there, and an admin', asyn
     await picture.decode();
     return picture.naturalWidth;
   }, photos[0]?.large ?? '');
-  expect(width).toBe(1_000);
+  expect(width).toBe(1_440);
 
   const admin = await people.addAdmin();
   expect(await admin.ask('GET /v1/me')).toMatchObject({ isAdmin: true, hasSecondFactor: true });

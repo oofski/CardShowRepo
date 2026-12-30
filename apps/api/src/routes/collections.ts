@@ -18,7 +18,7 @@ import {
   setTakesOffers,
   viewOwn,
 } from '../own-collection.ts';
-import { LINK_TIME } from '../photo-links.ts';
+import { cutSchema, LINK_TIME } from '../photo-links.ts';
 import { loadCollection } from '../public-collections.ts';
 import { itemSchema, productInput } from './items.ts';
 import { listingSchema, publicBoxSchema, publicCardSchema } from './listings.ts';
@@ -50,6 +50,7 @@ const collectionSchema = z
                 kind: z.enum(PHOTO_KINDS),
                 large: z.string(),
                 thumbnail: z.string(),
+                cut: cutSchema,
               }),
             )
             .describe(`The front and the back. ${LINK_TIME}`),

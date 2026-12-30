@@ -187,6 +187,7 @@ const EACH_DAY = [
   'certs.check',
   'deals.expire',
   'photos.clean',
+  'photos.cut',
   'payments.check',
   'sales.advance',
   'provider.check',

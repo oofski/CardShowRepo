@@ -19,7 +19,8 @@
     --page-width: calc(1256px + 14.5rem + var(--s6));
   }
   .with-filters .grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr));
+    column-gap: var(--s5);
   }
   .with-filters .line > .bare {
     margin-left: auto;

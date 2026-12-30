@@ -16,11 +16,13 @@ import {
 } from '../screens/collection/words.ts';
 import { describe } from '../server/describe.ts';
 import { handOver } from '../server/hand-over.ts';
+import { readNonce } from '../server/nonce.ts';
 import { lookUp, sendRobotsAway } from '../server/public-api.ts';
 import { webConfig } from '../server/settings.ts';
-import { cardName } from '../text/card-name.ts';
+import { cardName, numberOf } from '../text/card-name.ts';
 import { goToOnlyAddress, hasQuery, type Query } from './address.ts';
 import { Shell } from './Shell.tsx';
+import { Still, StillStyle } from './Still.tsx';
 
 /** A short name in capitals is the same one. Nobody has to ask the API for anything else. */
 function readHandle(asked: string): string {
@@ -62,7 +64,14 @@ export async function collectionPage(asked: string, query: Query): Promise<React
   const page = handOver(collectionHref(handle), `${title} · ${settings.appName}`, [
     { route: 'GET /v1/collections/{handle}', input: askFor(handle), found },
   ]);
-  const first = <Cards appName={settings.appName} title={title} collection={found.data} />;
+  const first = (
+    <Cards
+      appName={settings.appName}
+      title={title}
+      collection={found.data}
+      nonce={await readNonce()}
+    />
+  );
   return <App settings={settings} first={first} page={page} />;
 }
 
@@ -70,10 +79,14 @@ interface CardsProps {
   appName: string;
   title: string;
   collection: Collection;
+  nonce: string | undefined;
 }
 
+const frontOf = ({ photos }: Collection['cards'][number]) =>
+  photos.find(({ kind }) => kind === 'front');
+
 /** As screens/collection/shown.tsx begins, for a stranger. */
-function Cards({ appName, title, collection: { owner, total, cards } }: CardsProps) {
+function Cards({ appName, title, collection: { owner, total, cards }, nonce }: CardsProps) {
   return (
     <Shell
       appName={appName}
@@ -99,32 +112,34 @@ function Cards({ appName, title, collection: { owner, total, cards } }: CardsPro
         {cards.length === 0 ? (
           <Empty text="No card is here right now." />
         ) : (
-          <ul className="grid">
-            {cards.map((card) => {
-              const { line1, line2, line3 } = cardName(card);
-              const front = card.photos.find(({ kind }) => kind === 'front');
-              return (
-                <li key={card.id} className="tile collected">
-                  <a href={collectionHref(owner.handle, card.id)}>
-                    <div className="photo">
-                      {front ? (
-                        <img src={front.thumbnail} alt="" loading="lazy" decoding="async" />
-                      ) : (
-                        <div className="none">No photo yet</div>
-                      )}
-                      {card.listingId !== null && <Badge kind="good">For sale</Badge>}
-                    </div>
-                    <div className="body">
-                      <CardBadges of={card} />
-                      <h2 className="name">{line1}</h2>
-                      <p className="set">{line2}</p>
-                      {line3 !== '' && <p className="kind">{line3}</p>}
-                    </div>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <StillStyle
+              nonce={nonce}
+              cards={cards.map((card) => ({ photo: frontOf(card), number: numberOf(card) }))}
+            />
+            <ul className="grid">
+              {cards.map((card) => {
+                const { line1, line2, line3 } = cardName(card);
+                const front = frontOf(card);
+                return (
+                  <li key={card.id} className="tile collected">
+                    <a href={collectionHref(owner.handle, card.id)}>
+                      <div className="photo">
+                        <Still photo={front} number={numberOf(card)} />
+                        {card.listingId !== null && <Badge kind="good">For sale</Badge>}
+                      </div>
+                      <div className="body">
+                        <CardBadges of={card} />
+                        <h2 className="name">{line1}</h2>
+                        <p className="set">{line2}</p>
+                        {line3 !== '' && <p className="kind">{line3}</p>}
+                      </div>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
     </Shell>

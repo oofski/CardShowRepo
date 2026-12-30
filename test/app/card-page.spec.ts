@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import { check, expect, letters, type Person, takePicture, test } from './person.ts';
+import { wholePhoto } from './pictures.ts';
 
 // The page of a card as in the design of the founder: what stands where, on a phone and on a computer.
 
@@ -113,7 +114,7 @@ test('the button stands right below the price on a computer, and in the bar on a
       if (text === 100) {
         await page.evaluate(() => scrollTo(0, 0));
         await expect(button(page, 'Make offer')).toBeInViewport({ ratio: 1 });
-        await expect(photos(page).getByAltText(/^Front of /)).toBeInViewport({ ratio: 1 });
+        await expect(photos(page).locator('.cut').first()).toBeInViewport({ ratio: 1 });
       }
     }
     await check(page);
@@ -315,7 +316,7 @@ test('the photo is larger on a computer, never blurred, and stays beside the fac
 }) => {
   const seller = await people.addSeller();
   const { id } = await people.addItem(seller, { hasPhoto: true });
-  const front = photos(page).getByAltText(/^Front of /);
+  const front = photos(page).locator('.cut'); // what one sees of the picture
   await page.goto(`/items/${id}`);
   await expect(front).toBeVisible();
   for (const [width, height] of [
@@ -340,7 +341,8 @@ test('the photo is larger on a computer, never blurred, and stays beside the fac
   await expect(front).toBeInViewport({ ratio: 0.99 });
   await expect(details).toBeInViewport({ ratio: 0.5 });
 
-  // A small one is never drawn larger than it is.
+  // A small one is never drawn larger than it is. Pictures of cards all have one size, so only another photo can be small.
+  const { id: other } = await people.addItem(seller, { picture: await wholePhoto() });
   const small = await sharp({
     create: { width: 210, height: 300, channels: 3, background: '#1d4ed8' },
   })
@@ -351,9 +353,10 @@ test('the photo is larger on a computer, never blurred, and stays beside the fac
   );
   await page.setViewportSize({ width: 1_440, height: 900 });
   await page.goto('/cards');
-  await page.goto(`/items/${id}`);
-  await expect.poll(() => front.evaluate((one: HTMLImageElement) => one.naturalHeight)).toBe(300);
-  const { width: shown, height: high } = await placeOf(front);
+  await page.goto(`/items/${other}`);
+  const whole = photos(page).getByAltText(/^Front of /);
+  await expect.poll(() => whole.evaluate((one: HTMLImageElement) => one.naturalHeight)).toBe(300);
+  const { width: shown, height: high } = await placeOf(whole);
   expect([shown, high]).toEqual([210, 300]);
 });
 

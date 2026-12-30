@@ -23,15 +23,8 @@ import { openSellerAccount } from '../sellers.ts';
 import { addWant, removeWant } from '../wants.ts';
 import type { Scene } from './filler.ts';
 import { CROWD, type Neighbor, NEIGHBORS, type Stock, type Want, WANTED } from './neighbors.ts';
-import {
-  addExample,
-  addPerson,
-  addPicture,
-  findShop,
-  lockExamples,
-  storePictures,
-  takeBooth,
-} from './shop.ts';
+import { addExample, addPerson, findShop, lockExamples, takeBooth } from './shop.ts';
+import { addPicture, storePictures } from './pictures.ts';
 import { openShow, TEST_SHOW } from './show.ts';
 import type { TestTools } from './world.ts';
 

@@ -1,5 +1,6 @@
 import type { Copy, Hold, Item, Table } from '../../offline/copy.ts';
 import type { AddBody, AddEntry, Entry, ItemRef, SaleEntry } from '../../offline/entries.ts';
+import type { Cut } from '../../api/schema.ts';
 import type { Badged } from '../../parts/Badge.tsx';
 import { cardName } from '../../text/card-name.ts';
 
@@ -15,6 +16,7 @@ export interface Line {
   item?: Item;
   name: Badged | string;
   photo: string | null;
+  cut?: Cut | undefined;
   priceCents: number | null;
   /** Nobody has said which card it is. */
   isUnnamed: boolean;
@@ -50,8 +52,11 @@ export function nameOf({ card, sealedProduct, slab, serial }: AddBody): Badged |
   };
 }
 
-const photoOf = ({ photos }: Item) =>
-  photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
+/** The small one of the front, for a list. */
+export function photoOf(item: Pick<Item, 'photos'> | undefined): Pick<Line, 'photo' | 'cut'> {
+  const front = item?.photos.find(({ thumbnail }) => thumbnail !== null);
+  return { photo: front?.thumbnail ?? null, cut: front?.cut };
+}
 
 const slabText = (slab: Item['slab'] | AddBody['slab']): string | undefined =>
   slab?.certNumber ? `${slab.grader} ${slab.certNumber}` : undefined;
@@ -111,7 +116,7 @@ export function linesOf(
       sellerId,
       item,
       name: item,
-      photo: photoOf(item),
+      ...photoOf(item),
       priceCents: item.priceCents,
       isUnnamed: item.card === null && item.sealedProduct === null,
       isHeld: item.saleState === 'reserved' && !isOver.has(item.id),

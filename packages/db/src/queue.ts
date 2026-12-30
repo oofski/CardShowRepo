@@ -20,6 +20,8 @@ export interface JobPayloads {
   'photos.remove': { photoIds: string[] };
   /** Cleans up after uploads that nobody finished. */
   'photos.clean': Record<string, never>;
+  /** Finds out where the card is on pictures from before D82. */
+  'photos.cut': Record<string, never>;
   /** Writes down which offers and holds are over. */
   'deals.expire': Record<string, never>;
   /** Asks the payment provider for what the state of a sale needs: a charge, a refund, a payout. */
@@ -76,6 +78,7 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   // For days, because nobody else knows of these files once the photo is gone.
   'photos.remove': { retryLimit: 100, retryDelay: 60, retryDelayMax: 3_600, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },
+  'photos.cut': { policy: 'exclusive', retryLimit: 0 },
   'deals.expire': { policy: 'exclusive', retryLimit: 0 },
   // For hours, because an outage of the provider is not the fault of a buyer. payments.check finds the rest.
   'payments.step': {

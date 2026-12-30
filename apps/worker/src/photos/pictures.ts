@@ -1,5 +1,6 @@
 import type {
   Corners,
+  Cut,
   FoundNumber,
   PhotoChecks,
   PhotoWarning,
@@ -9,7 +10,9 @@ import type {
 } from '@app/domain';
 import {
   areUsable,
+  cardSizes,
   cardWidth,
+  findCut,
   SMALL_CARD,
   measure,
   present,
@@ -17,11 +20,12 @@ import {
   scaleCorners,
   type Shape,
   shapeOf,
+  SLAB,
   straighten,
   warningsFor,
 } from '@app/slab';
 
-import { decodePhoto, type DecodedPhoto } from './decode.ts';
+import { BadPhotoError, decodePhoto, type DecodedPhoto, sizeOf } from './decode.ts';
 import { encode, MOST_BYTES, WHITE_BYTES } from './encode.ts';
 import { barePhotoFile } from './photo-file.ts';
 import { readPhoto, readPlate } from './slab/check-plate.ts';
@@ -60,6 +64,13 @@ export type Result = { pictures: Pictures } | { numbers: FoundNumber[] };
 const LARGE_SIDE = 1_600;
 const ORIGINAL_SIDE = 2_400;
 const THUMBNAIL = { width: 400, height: 550 };
+/**
+ * The small one of a studio picture. A list shows only the card on it (D82), up to 244 points wide, and a good screen has two
+ * pixels for each. With so many pixels a low quality looks better than fewer good ones, and takes the same bytes.
+ */
+const STUDIO_THUMBNAIL = { size: { width: 600, height: 917 }, quality: 36, lowest: 28 };
+/** For one that is so grainy that it does not fit. */
+const GRAINY_THUMBNAIL = { size: { width: 360, height: 550 }, quality: 80 };
 /** Below this the grain of a photo has cost detail. */
 const GOOD_QUALITY = 74;
 
@@ -78,7 +89,7 @@ export async function makePictures(
   const located = await locate(photo, slab.corners, slab.shape);
   if (located.state === 'unsure' || located.state === 'not_found') {
     const { state: cornerState, corners: foundCorners } = located;
-    const checks = { cornerState, foundCorners, warnings: [], measured: null };
+    const checks = { cornerState, foundCorners, warnings: [], measured: null, cut: null };
     give({ pictures: { ...(await plainPictures(photo)), original, corners: null, checks } });
     give({ numbers: slab.shape === 'card' ? [] : await readPhoto(slab.number, photo) });
     return;
@@ -87,11 +98,11 @@ export async function makePictures(
   // Somebody can have put the corners of a graded one on the card alone. It must not be stretched into a slab.
   if (slab.shape === 'card' || (state === 'set' && shapeOf(corners, photo) === 'card')) {
     const plate = straighten(photo, corners, 'card');
-    const { large, thumbnail, quality } = await studioPictures(plate, slab.settings, 'card');
+    const { large, thumbnail, quality, cut } = await studioPictures(plate, slab.settings, 'card');
     const warnings: PhotoWarning[] = [];
     if (cardWidth(corners) < SMALL_CARD) warnings.push('too_small');
     if (quality < GOOD_QUALITY) warnings.push('grainy');
-    const checks = { cornerState: state, foundCorners: corners, warnings, measured: null };
+    const checks = { cornerState: state, foundCorners: corners, warnings, measured: null, cut };
     const set = state === 'set' ? corners : null;
     give({ pictures: { large, thumbnail, original, corners: set, checks } });
     // On a slab that lies on its side there is still a number to compare.
@@ -101,10 +112,10 @@ export async function makePictures(
 
   const render = async (plate: Raster, at: Corners) => {
     const measured = measure(plate, at);
-    const { large, thumbnail, quality } = await studioPictures(plate, slab.settings);
+    const { large, thumbnail, quality, cut } = await studioPictures(plate, slab.settings);
     const warnings = warningsFor(measured);
     if (quality < GOOD_QUALITY) warnings.push('grainy');
-    const checks = { cornerState: state, foundCorners: at, warnings, measured };
+    const checks = { cornerState: state, foundCorners: at, warnings, measured, cut };
     const set = state === 'set' ? at : null;
     give({ pictures: { large, thumbnail, original, corners: set, checks } });
   };
@@ -136,6 +147,32 @@ export async function drawWhite({ file, white }: WhiteRequest): Promise<Buffer> 
   const settings = { backdrop: 'white', shadowIntensity: 1, bevelHighlight: true } as const;
   const picture = present(plate, settings, shape);
   return (await encode(picture, { quality: 88, mostBytes: WHITE_BYTES, type: 'jpeg' })).file;
+}
+
+/** For a studio picture from before D82, of which nobody has written down where the card is on it. */
+export interface CutRequest {
+  /** The large one, as people see it. */
+  file: Buffer;
+  look: {
+    /** null = a slab, which always has the same place. */
+    card: { original: Buffer; corners: Corners } | null;
+  };
+}
+export interface FoundCut {
+  cut: Cut;
+  /** The small picture again, as the new ones are. */
+  thumbnail: Buffer;
+}
+
+/** null when it is not certain. Nothing on the picture changes. */
+export async function lookForCut({ file, look }: CutRequest): Promise<FoundCut | null> {
+  const picture = await decodePhoto(file);
+  const { card } = look;
+  const cut =
+    card === null
+      ? findCut(picture, [SLAB], 'slab')
+      : findCut(picture, cardSizes(card.corners, await sizeOf(card.original)), 'card');
+  return cut && { cut, thumbnail: await smallStudioPicture(picture) };
 }
 
 type Located =
@@ -171,13 +208,19 @@ async function studioPictures(plate: Raster, settings: StudioSettings, shape: Sh
   const picture = present(plate, settings, shape);
   const [large, thumbnail] = await Promise.all([
     encode(picture, { quality: 86, mostBytes: MOST_BYTES.large }),
-    encode(picture, {
-      quality: 80,
-      mostBytes: MOST_BYTES.thumbnail,
-      size: { width: 360, height: 550 },
-    }),
+    smallStudioPicture(picture),
   ]);
-  return { large: large.file, thumbnail: thumbnail.file, quality: large.quality };
+  return { large: large.file, thumbnail, quality: large.quality, cut: picture.cut };
+}
+
+async function smallStudioPicture(picture: Raster): Promise<Buffer> {
+  const mostBytes = MOST_BYTES.thumbnail;
+  try {
+    return (await encode(picture, { ...STUDIO_THUMBNAIL, mostBytes })).file;
+  } catch (error) {
+    if (!(error instanceof BadPhotoError)) throw error;
+    return (await encode(picture, { ...GRAINY_THUMBNAIL, mostBytes })).file;
+  }
 }
 
 /** The whole photo, as it is. */

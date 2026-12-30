@@ -140,7 +140,7 @@
 /* The words, the buttons below them, and the card beside both. */
 .show-next {
   display: grid;
-  grid-template: 'about photo' auto 'does photo' 1fr 'items items' auto / minmax(0, 1fr) 124px;
+  grid-template: 'about photo' auto 'does photo' 1fr 'items items' auto / minmax(0, 1fr) 106px;
   column-gap: 18px;
   align-items: start;
 }
@@ -186,9 +186,6 @@
   min-height: var(--tap); /* also with no photo and no number */
   color: inherit;
   text-decoration: none;
-}
-.show .show-photo .none {
-  aspect-ratio: auto;
 }
 .show-does {
   display: flex;
@@ -254,7 +251,7 @@
 /* All of the line opens the card. Only the button below it does what it says. */
 .show-item > a {
   display: grid;
-  grid-template: auto auto 1fr / 48px minmax(0, 1fr) auto;
+  grid-template: auto auto 1fr / 42px minmax(0, 1fr) auto;
   column-gap: 13px;
   align-items: start;
   min-height: 69px;
@@ -262,13 +259,8 @@
   color: inherit;
   text-decoration: none;
 }
-.show-item .home-stand img {
-  border-radius: 6px;
-}
-.show .show-item .home-stand .none {
-  aspect-ratio: auto;
-}
-.show-item .home-stand {
+.show-item .stand {
+  --under: var(--shadow-small);
   grid-row: 1 / 4;
 }
 /* The name shares its line with the price, and what is below it has all of the room. */
@@ -292,7 +284,7 @@
 }
 .show-item .button {
   min-height: 48px;
-  margin: 10px 0 0 61px;
+  margin: 10px 0 0 55px;
 }
 .show-about .show-why {
   display: block;
@@ -594,7 +586,7 @@
     grid-template: subgrid / subgrid;
     justify-self: stretch;
   }
-  .show-cards > .show-runs .home-stand {
+  .show-cards > .show-runs .stand {
     grid-row: 1 / 3;
   }
   .show-cards > .show-runs .show-cost {
@@ -810,7 +802,7 @@
   }
   @container (max-width: 18.5rem) {
     .show-next {
-      grid-template-columns: minmax(0, 1fr) 96px;
+      grid-template-columns: minmax(0, 1fr) 84px;
       column-gap: 12px;
     }
     .show-items {
@@ -837,7 +829,7 @@
       grid-template: 'about' 'does' 'photo' 'items' / minmax(0, 1fr);
     }
     .show-photo {
-      width: 124px;
+      width: 106px;
       margin-top: var(--s3);
     }
     .show-stop {
@@ -867,9 +859,9 @@
       white-space: normal;
     }
     .show-item > a {
-      grid-template: auto auto auto 1fr / 48px minmax(0, 1fr);
+      grid-template: auto auto auto 1fr / 42px minmax(0, 1fr);
     }
-    .show-item .home-stand {
+    .show-item .stand {
       grid-row: 1 / 5;
     }
     .show-item .show-cost {
@@ -989,10 +981,10 @@
     margin-top: 18px;
   }
   .show-item > a {
-    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
   }
   .show-item .button {
-    margin-left: 65px;
+    margin-left: 59px;
   }
   .show-booths {
     grid-auto-flow: column;
