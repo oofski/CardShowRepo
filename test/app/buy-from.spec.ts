@@ -121,7 +121,7 @@ test('the page of a card shows who else has the same one, the cheapest first', a
         .locator('img')
         .evaluate((one: HTMLImageElement) => one.naturalWidth),
     )
-    .toBe(400);
+    .toBe(600);
   expect(asked).toHaveLength(1);
   // Nobody can buy it here, and while nobody can pay online there is no word about sending it.
   await expect(page.getByRole('button', { name: /buy/i })).toHaveCount(0);
@@ -374,7 +374,9 @@ test('on a computer the photo stands on the left and stays there, and on a phone
     document.documentElement.style.fontSize = '100%';
     scrollTo(0, 0);
   });
-  const [front, back] = [photo.getByAltText(/^Front of /), photo.getByAltText(/^Back of /)];
+  // What one sees of each picture, and not the ground around the card.
+  const seen = (alt: RegExp) => photo.locator('.cut', { has: page.getByAltText(alt) });
+  const [front, back] = [seen(/^Front of /), seen(/^Back of /)];
   await expect(front).toBeInViewport({ ratio: 0.99 });
   await expect(back).not.toBeInViewport();
   await photo.getByRole('button', { name: 'Back', exact: true }).click();

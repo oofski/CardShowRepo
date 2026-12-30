@@ -33,6 +33,7 @@ import { type ItemView, ITEM_FLAGS, loadItem, noSuchItem, withPhotos } from './i
 import { adminPerson, adminPersonSchema, findListedItem, noSuchRating } from './moderation.ts';
 import { isRemovalNotice } from './notices.ts';
 import { findShownCard } from './public-collections.ts';
+import { cutSchema } from './photo-links.ts';
 import { CERT_CHECKS, type PhotoView } from './photos.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
@@ -98,6 +99,7 @@ export const adminItemSchema = z
         kind: z.enum(PHOTO_KINDS),
         large: z.string(),
         thumbnail: z.string(),
+        cut: cutSchema,
         certCheck: z.enum(CERT_CHECKS).nullable(),
       }),
     ),
@@ -136,8 +138,10 @@ export async function loadAdminItem(
     // Another item with this number can be a private one, and then nobody is told (D34).
     flags: seen.flags.filter((flag) => flag !== 'duplicate_cert'),
     // Without the original, which shows what is around the slab, such as a home.
-    photos: seen.photos.flatMap(({ id, kind, links, certCheck }) =>
-      links === null ? [] : { id, kind, large: links.large, thumbnail: links.thumbnail, certCheck },
+    photos: seen.photos.flatMap(({ id, kind, links, cut, certCheck }) =>
+      links === null
+        ? []
+        : { id, kind, large: links.large, thumbnail: links.thumbnail, cut, certCheck },
     ),
     sameCert: await findSameCerts(db, itemId, seen),
     saleId: sale?.id ?? null,

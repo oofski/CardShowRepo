@@ -5,12 +5,18 @@ import type { FoundNumber } from '@app/domain';
 
 import { BadPhotoError, type PhotoProblem } from './decode.ts';
 import { photoCommand } from './lock.ts';
-import type { PictureRequest, Pictures, Result, WhiteRequest } from './pictures.ts';
+import type {
+  CutRequest,
+  FoundCut,
+  PictureRequest,
+  Pictures,
+  Result,
+  WhiteRequest,
+} from './pictures.ts';
 
-interface White {
-  white: Buffer;
-}
-export type Answer = Result | White | { problem: PhotoProblem } | { failure: string } | 'done';
+export type Request = PictureRequest | WhiteRequest | CutRequest;
+type Given = Result | { white: Buffer } | { found: FoundCut | null };
+export type Answer = Given | { problem: PhotoProblem } | { failure: string } | 'done';
 
 const child = fileURLToPath(new URL('./child.ts', import.meta.url));
 
@@ -50,9 +56,9 @@ interface Limits {
  * We pass no keys on, and lock.ts keeps it from reading them from the worker.
  */
 async function ask(
-  request: PictureRequest | WhiteRequest,
+  request: Request,
   { timeoutMs, signal }: Limits,
-  take: (result: Result | White, stop: () => void) => void,
+  take: (result: Given, stop: () => void) => void,
 ): Promise<{ isDone: boolean; failure: Error }> {
   const { promise, resolve, reject } = Promise.withResolvers<{
     isDone: boolean;
@@ -128,5 +134,17 @@ export function runWhite(request: WhiteRequest, limits: Limits): Promise<Buffer>
     });
     if (white === undefined) throw failure;
     return white;
+  });
+}
+
+/** Looks where the card is on a picture that is there already. null = it is not certain. */
+export function runLook(request: CutRequest, limits: Limits): Promise<FoundCut | null> {
+  return inTurn(async () => {
+    let found: FoundCut | null | undefined;
+    const { failure } = await ask(request, limits, (result) => {
+      if ('found' in result) ({ found } = result);
+    });
+    if (found === undefined) throw failure;
+    return found;
   });
 }

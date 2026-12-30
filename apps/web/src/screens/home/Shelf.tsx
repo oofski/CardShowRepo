@@ -5,11 +5,10 @@ import type { Listing } from '../../api/schema.ts';
 import { Button } from '../../parts/Button.tsx';
 import { fromWidth } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
-import { numberOf } from './moves.ts';
-import { Stand } from './Stand.tsx';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { Title } from './Title.tsx';
 
 export interface Shown {
@@ -62,8 +61,9 @@ export function Shelf({ cards, isFirst, onBroken }: ShelfProps) {
         {shown.map(({ listing, wantedBy }) => (
           <li key={listing.id}>
             <Link className="home-card" href={`/items/${listing.id}`}>
-              <Stand
+              <Picture
                 src={listing.photo?.thumbnail}
+                cut={listing.photo?.cut}
                 number={numberOf(listing)}
                 onBroken={onBroken}
               />
@@ -99,8 +99,9 @@ export function Fresh({ cards, isFirst, onBroken, below }: ShelfProps & { below:
             <li key={listing.id}>
               <Link className="home-card" href={`/items/${listing.id}`}>
                 <span className="sr">{spoken}</span>
-                <Stand
+                <Picture
                   src={index === 0 ? listing.photo?.large : listing.photo?.thumbnail}
+                  cut={listing.photo?.cut}
                   number={numberOf(listing)}
                   onBroken={onBroken}
                 />

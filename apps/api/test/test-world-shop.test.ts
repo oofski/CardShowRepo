@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig, type DatabaseConfig } from '@app/config';
 import { auditLog, cards, createPool, items, shows, testPairs, users } from '@app/db';
 import { createEmptyTestDatabase, createTestDatabase } from '@app/db/testing';
+import type { Cut } from '@app/domain';
 import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -132,7 +133,7 @@ it('has nine examples with a picture, in all the states that there are', async (
     );
     expect([big?.format, small?.format]).toEqual(['webp', 'webp']);
     expect(big?.width).toBeGreaterThanOrEqual(600);
-    expect(small?.width).toBeLessThanOrEqual(400);
+    expect(small?.width).toBeLessThanOrEqual(600);
   }
   const all = [...real.storage.files].filter(([key]) => key.startsWith('testing/photos/'));
   expect(all.length).toBe((EXAMPLES.length + PICTURES_OF_NEIGHBORS) * 2);
@@ -394,6 +395,85 @@ describe('a test world that nobody can use', () => {
     expect(real.storage.files.size).toBe(files);
   });
 });
+
+it('says where the card is on each picture, and gives a world from before the pictures of now', async () => {
+  const { real, world } = two;
+  const { filler } = real.testWorld?.opened ?? {};
+  if (filler === undefined) throw new Error('No test world');
+  const admin = await addAdmin();
+  const { seller } = (await start(admin)).json<Pair>();
+  await filler.isDone();
+  const shop = `select p.id from app.item_photos p join app.items i on i.id = p.item_id
+    join app.seller_accounts a on a.id = i.seller_id where a.owner_user_id = '${seller.id}'`;
+  const own = () => ask<{ items: Shown[] }>(seller, '/items', admin);
+  const shapes = async () =>
+    (await own()).items.map(({ photos }) => String(photos[0]?.cut?.shape)).toSorted();
+  const [cards, slabs] = [Array(3).fill('card') as string[], Array(5).fill('slab') as string[]];
+  expect(await shapes()).toEqual([...cards, ...slabs, 'undefined']); // the box has none
+  // The place is right on the file itself: a pixel outside of each side is ground, and one inside is not.
+  for (const { photos } of (await own()).items) {
+    const [{ links, cut } = { links: { large: '', thumbnail: '' }, cut: null }] = photos;
+    if (cut === null) continue;
+    for (const link of [links.large, links.thumbnail]) {
+      const file = Buffer.from(await (await fetch(link)).arrayBuffer());
+      const { data, info } = await sharp(file)
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const { width, height } = info;
+      const at = (x: number, y: number) => {
+        const start = (Math.floor(y * height) * width + Math.floor(x * width)) * 3;
+        return [...data.subarray(start, start + 3)];
+      };
+      // Light and grey, as far as the compression leaves it so beside strong colours.
+      const isGround = (colour: number[]) =>
+        Math.min(...colour) > 165 && Math.max(...colour) - Math.min(...colour) < 30;
+      const [u, v] = [2.5 / width, 2.5 / height];
+      const down = Array.from({ length: 21 }, (_, i) => cut.top + cut.height * (0.2 + i * 0.03));
+      expect(down.every((y) => isGround(at(cut.left - u, y)))).toBe(true);
+      expect(down.every((y) => isGround(at(cut.left + cut.width + u, y)))).toBe(true);
+      expect(isGround(at(0.5, cut.top - v)) && isGround(at(0.5, cut.top + cut.height + v))).toBe(
+        true,
+      );
+      const edges = down.map((y) => [at(cut.left - u, y), at(cut.left + u, y)] as const);
+      const apart = edges.map(([out, inside]) =>
+        Math.max(...out.map((c, i) => Math.abs(c - (inside[i] ?? 0)))),
+      );
+      expect(Math.max(...apart)).toBeGreaterThan(12);
+    }
+  }
+
+  // As it was until D82: other files under the first name, and nobody had said anything about them.
+  await world.database.query(
+    `update app.item_photos set rendering = 1, checks = null where id in (${shop})`,
+  );
+  const files = [...real.storage.files.keys()];
+  const ids = (await world.database.query(shop)).map(({ id }) => String(id));
+  for (const key of files.filter((name) => ids.some((id) => name.includes(id)))) {
+    const file = real.storage.files.get(key);
+    if (file) real.storage.files.set(key.replace('/2-', '/1-'), file);
+    real.storage.files.delete(key);
+  }
+  // One of them the tester has taken away, and it does not come back.
+  await world.database.query(`delete from app.item_photos where id = '${ids[0]}'`);
+  expect(new Set(await shapes())).toEqual(new Set(['undefined']));
+  await start(admin);
+  await filler.isDone();
+  expect(await shapes()).toHaveLength(9);
+  expect((await own()).items.flatMap(({ photos }) => photos)).toHaveLength(8);
+  const left = [...real.storage.files.keys()].filter((name) => ids.some((id) => name.includes(id)));
+  expect(left.filter((name) => name.includes('/2-'))).toHaveLength(16);
+  expect(left.filter((name) => name.includes('/1-') && !name.includes(ids[0] ?? ''))).toEqual([]);
+  // Nothing more to do.
+  const upload = vi.spyOn(real.photoStorage, 'upload');
+  await start(admin);
+  await filler.isDone();
+  expect(upload).not.toHaveBeenCalled();
+  upload.mockRestore();
+});
+interface Shown {
+  photos: { links: { large: string; thumbnail: string }; cut: Cut | null }[];
+}
 
 it('puts a colleague at the same show, with a shop of their own', async () => {
   const { world, pair } = two;

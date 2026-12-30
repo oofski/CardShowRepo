@@ -55,7 +55,7 @@ function Sold({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
         {answer.isOther ? (
           <CardRow item={latest.title} />
         ) : (
-          <CardRow item={sold.name} photo={sold.photo} hasBadges />
+          <CardRow item={sold.name} photo={sold.photo} cut={sold.cut} hasBadges />
         )}
       </ul>
       {latest.kind === 'sale' && latest.state === 'done' && (

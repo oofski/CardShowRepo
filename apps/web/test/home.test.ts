@@ -8,7 +8,6 @@ import {
   isSameCopy,
   marketText,
   moveOf,
-  numberOf,
 } from '../src/screens/home/moves.ts';
 import {
   boothFor,
@@ -18,6 +17,7 @@ import {
   showNameOf,
   showNow,
 } from '../src/screens/home/show-now.ts';
+import { numberOf } from '../src/text/card-name.ts';
 import { isRunning, listWaits, numberIn, restText, shortTitle } from '../src/screens/home/waits.ts';
 
 // What the first page says about offers, prices and shows, without a browser.

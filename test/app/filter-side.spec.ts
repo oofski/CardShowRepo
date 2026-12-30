@@ -589,7 +589,8 @@ test('the filters fit beside the cards, also with large letters, and the keys re
   const seller = await people.addSeller();
   const items: Item[] = [];
   for (let index = 0; index < 9; index += 1) {
-    items.push(await people.addItem(seller, { priceCents: 1_000 + index }));
+    // With photos, because rows of cards that have none are low, and then the list would not be a long one.
+    items.push(await people.addItem(seller, { priceCents: 1_000 + index, hasPhoto: true }));
   }
   await open(page, `/cards?seller=${seller.handle}`);
   await expect(cards(page)).toHaveCount(items.length);

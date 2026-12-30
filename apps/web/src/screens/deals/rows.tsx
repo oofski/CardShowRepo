@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 
 import { now } from '../../api/clock.ts';
-import type { Offer, PublicSeller, Sale, Thread } from '../../api/schema.ts';
+import type { Cut, Offer, PublicSeller, Sale, Thread } from '../../api/schema.ts';
 import { Picture } from '../../parts/Picture.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { useNoPayments } from '../../person.tsx';
@@ -27,6 +27,7 @@ interface DealRowProps {
   amount: string;
   title: string | null;
   photo: string | null;
+  cut: Cut | undefined;
   href: string;
   /** null = a buyer who paid at the table and whom the app does not know. */
   person: PublicSeller | null;
@@ -35,10 +36,10 @@ interface DealRowProps {
   way: DealSteps | undefined;
 }
 /** Not a CardRow, because the amount comes before the name of the card. */
-const DealRow = ({ amount, title, photo, href, person, children, way }: DealRowProps) => (
+const DealRow = ({ amount, title, photo, cut, href, person, children, way }: DealRowProps) => (
   <li className="row">
     <Link className="row-main deal-row" href={href}>
-      <Picture className="row-photo" src={photo} />
+      <Picture className="row-photo" src={photo} cut={cut} />
       <span className="row-text">
         <b className="deal-amount">{amount}</b>
         <b>{title ?? 'A slab without a name'}</b>
@@ -51,7 +52,7 @@ const DealRow = ({ amount, title, photo, href, person, children, way }: DealRowP
 );
 
 export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) {
-  const { id, title, photo, other, channel, sale } = offer;
+  const { id, title, photo, photoCut, other, channel, sale } = offer;
   const hasNoPayments = useNoPayments();
   // Online the sale begins with the yes, and its page has all that follows.
   const hasSale = channel === 'online' && sale !== null;
@@ -62,6 +63,7 @@ export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) 
       amount={amountOfOffer(offer)}
       title={title}
       photo={photo}
+      cut={photoCut}
       href={hasSale ? `/deals/sales/${sale.id}` : `/deals/offers/${id}`}
       person={other}
       way={stepsOfOffer(offer, hasNoPayments)}
@@ -90,6 +92,7 @@ export function SaleRow({ sale }: { sale: Sale }) {
       amount={amountOfSale(sale)}
       title={sale.item.title}
       photo={sale.item.photo}
+      cut={sale.item.photoCut}
       href={`/deals/sales/${sale.id}`}
       person={sale.other}
       way={stepsOfSale(sale)}

@@ -151,6 +151,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
               <CardRow
                 item={offer.title}
                 photo={offer.photo}
+                cut={offer.photoCut}
                 {...(itemId !== null &&
                   !isHandedOver(offer) && {
                     href: isBuyer ? `/items/${itemId}` : cardOf(itemId),
@@ -224,10 +225,10 @@ function Sold({ offer, itemId, isOpen, onClose }: SoldProps) {
   const item = useAnswer('GET /v1/items/{itemId}', { path: { itemId } }).data;
   const sellerId = item?.sellerId ?? (isOneShop ? shop?.sellerId : undefined);
   if (sellerId === undefined) return null;
-  const { photo, askingPriceCents: priceCents, title } = offer;
+  const { photo, photoCut: cut, askingPriceCents: priceCents, title } = offer;
   return (
     <SoldSheet
-      sold={{ item: { itemId }, sellerId, name: item ?? title, photo, priceCents }}
+      sold={{ item: { itemId }, sellerId, name: item ?? title, photo, cut, priceCents }}
       offer={offer}
       isOpen={isOpen}
       onClose={onClose}

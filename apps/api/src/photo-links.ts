@@ -1,11 +1,31 @@
 import { businessConfig } from '@app/config';
 import type { itemPhotos } from '@app/db';
-import { photoKeys } from '@app/domain';
+import { CUT_SHAPES, photoKeys } from '@app/domain';
 import { type PhotoStorage, ProviderUnavailableError } from '@app/providers';
+import { z } from 'zod';
 
 const { viewLinkMinutes } = businessConfig.photos;
 /** For the descriptions of the fields that have one. */
 export const LINK_TIME = `The link works for at least ${viewLinkMinutes / 2} minutes`;
+
+const part = z.number();
+/** Whoever sees a picture sees this too, so it says nothing new. */
+export const cutSchema = z
+  .object({
+    shape: z.enum(CUT_SHAPES).describe('card: without a case, or in a sleeve or a toploader'),
+    left: part,
+    top: part,
+    width: part.describe('As left, top and height a share of the whole picture, from 0 to 1'),
+    height: part,
+    aspect: part.describe('Width divided by height of the card, as people see it'),
+    radius: part.describe('Of its round corners, as a share of its width'),
+  })
+  .nullable()
+  .describe(
+    'Where the slab or the card is in the picture, the same for each size of it. Show only this part, without the ground ' +
+      'around it. null = it is not known for sure, or a whole photo: show all of it',
+  )
+  .meta({ id: 'Cut' });
 
 /** For half of its time a link is given out again. Whoever gets it last still has the other half. */
 const AGAIN_MS = (viewLinkMinutes * 60_000) / 2;

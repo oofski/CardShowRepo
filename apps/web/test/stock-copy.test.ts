@@ -43,6 +43,7 @@ const photo = (kind: 'front' | 'back'): FullItem['photos'][number] => ({
   status: 'ready',
   problem: null,
   links: { large: 'l', thumbnail: `small ${kind}`, original: 'o' },
+  cut: null,
   corners: null,
   settings: null,
   checks: null,

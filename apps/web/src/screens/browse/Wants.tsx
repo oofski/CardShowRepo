@@ -174,6 +174,7 @@ function WalkAlong({ showId }: { showId: string }) {
                       key={listing.id}
                       item={listing}
                       photo={listing.photo?.thumbnail ?? null}
+                      cut={listing.photo?.cut}
                       hasBadges
                       href={`/items/${listing.id}`}
                     >

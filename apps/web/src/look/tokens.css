@@ -1,14 +1,14 @@
 /*
  * The look. Light only, because a dark page is hard to read in a bright hall. A colour stands nowhere else.
  * Open, and not boxy: the page is white, nothing on it has a frame, and room keeps two things apart. What can be pressed is
- * round and blue. Only a photo, a sheet and the ground below a card have an edge that one can see, and it is a soft one.
+ * round and blue. Only a card, a photo and a sheet have an edge that one can see.
  */
 :root {
   color-scheme: light;
 
   --page: #ffffff;
   --surface: #ffffff;
-  --sheet: #f1f4fa; /* the ground on which a card stands, and a field to search in. --ink-2 on it has 7 to 1 */
+  --sheet: #f1f4fa; /* a field to search in, and the place of a photo that is on its way. --ink-2 on it has 7 to 1 */
   --ink: #0f1d4d; /* a very dark blue, 16 to 1 on --page: text, prices, the lines of charts. Never a button */
   --chip: #e9eef8; /* something quiet that can be pressed, and what is switched off */
   --line: #e3e8f2; /* only decoration, between two rows */
@@ -49,7 +49,6 @@
   --price-line: 1.25rem; /* 20 */
   --price-tile: 1.375rem; /* 22 */
   --price-page: 2.75rem; /* 44, on a computer 64 */
-  --weight-price: 400; /* the large prices of a page that is about nothing else. They look thin, as in the drawing */
   --weight-large: 500; /* titles and the large prices: large needs no weight. Names, small prices and buttons have 600 */
   --weight-price: 400; /* a price from 28 px on, where it stands below a card, and the number of a card without a photo */
 
@@ -61,7 +60,7 @@
   --s6: 40px;
 
   --r-field: 14px;
-  --r-card: 20px; /* a photo, and the ground below a card */
+  --r-card: 20px; /* a photo of a place, and a field that takes a picture */
   --r-sheet: 28px;
   --r-pill: 999px;
 
@@ -70,6 +69,10 @@
   --tabbar: 60px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Below a card, right at its foot. The light is above it, as in its photo. */
+  --shadow-card: 0 1px 2px rgb(40 42 50 / 0.4), 0 6px 6px -4px rgb(40 42 50 / 0.5);
+  --shadow-small: 0 0 1px rgb(40 42 50 / 0.6); /* a small one in a list: only so much that a white border has an end */
+  --studio: #f5f6f8; /* the ground of a studio picture (GROUNDS in packages/slab/src/stage.ts), for the large look at it */
   --shadow-bar: 0 -1px 0 var(--line);
   --shadow-sheet: 0 -8px 40px rgb(15 29 77 / 0.16);
   --fast: 160ms;

@@ -24,12 +24,14 @@ export interface Encoding {
   size?: { width: number; height: number };
   effort?: number;
   type?: 'webp' | 'jpeg';
+  /** Below this it gives up. */
+  lowest?: number;
 }
 
 /** Makes a WebP file, or a JPEG. A grainy photo gets a lower quality until it fits. */
 export async function encode(
   { data, width, height, channels }: Raster,
-  { quality, mostBytes, size, effort = 4, type = 'webp' }: Encoding,
+  { quality, mostBytes, size, effort = 4, type = 'webp', lowest = LOWEST_QUALITY[type] }: Encoding,
 ): Promise<{ file: Buffer; quality: number }> {
   let pixels = sharp(data, { raw: { width, height, channels } });
   if (size !== undefined) {
@@ -39,7 +41,6 @@ export async function encode(
       .toBuffer({ resolveWithObject: true });
     pixels = sharp(small.data, { raw: { ...small.info, channels } });
   }
-  const lowest = LOWEST_QUALITY[type];
   for (;;) {
     const copy = pixels.clone();
     const file = await (

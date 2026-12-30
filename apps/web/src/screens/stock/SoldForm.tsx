@@ -7,6 +7,7 @@ import { signedInId } from '../../auth/session.ts';
 import { askPending, type Hold, holdsOf, useCopy } from '../../offline/copy.ts';
 import { type Entry, isSameItem, type ItemRef, type SaleEntry } from '../../offline/entries.ts';
 import { changeEntry, keep, useWaiting, whenDone } from '../../offline/waiting.ts';
+import type { Cut } from '../../api/schema.ts';
 import type { Badged } from '../../parts/Badge.tsx';
 import { Button, useIsOffline } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
@@ -31,6 +32,7 @@ export interface Sellable {
   /** An item, or its title when that is all that is known. */
   name: Badged | string;
   photo: string | null;
+  cut?: Cut | undefined;
   /** The asking price. */
   priceCents: number | null;
 }
@@ -170,7 +172,7 @@ export function SoldForm({ sold, offer, instead, onClose, onDone }: SoldFormProp
   return (
     <Form onSend={send}>
       <ul className="rows">
-        <CardRow item={sold.name} photo={sold.photo} hasBadges />
+        <CardRow item={sold.name} photo={sold.photo} cut={sold.cut} hasBadges />
       </ul>
       {before?.kind === 'sale' ? (
         <Note

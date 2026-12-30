@@ -22,7 +22,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, numberOf } from '../../text/card-name.ts';
 import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { countText } from '../browse/filters.ts';
 import { sharePage } from '../browse/Menu.tsx';
@@ -326,11 +326,12 @@ function Tile({ card, isAmongShown }: { card: Card; isAmongShown: boolean }) {
     <li className="tile collected">
       <Link href={`${isOfShop ? '/inventory' : '/collection'}/${card.id}`}>
         <div className="photo">
-          {front || !isInWork(card) ? (
-            <Picture src={front?.links?.thumbnail} />
-          ) : (
-            <div className="none">We are making the picture</div>
-          )}
+          <Picture
+            src={front?.links?.thumbnail}
+            cut={front?.cut}
+            number={numberOf(card)}
+            {...(isInWork(card) && { why: 'We are making the picture' })}
+          />
           {badgeOf(card, isAmongShown)}
         </div>
         <div className="body">
@@ -352,7 +353,7 @@ function Unsent({ entry: { id, title, body } }: { entry: AddEntry }) {
     <li className="tile collected">
       <Link href={`/collection/${id}`}>
         <div className="photo">
-          <div className="none">Not sent yet</div>
+          <Picture src={null} number={known && numberOf(known)} why="Not sent yet" />
         </div>
         <div className="body">
           {known && <CardBadges of={known} />}

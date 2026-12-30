@@ -2,10 +2,10 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '../../parts/Button.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { Link } from '../../router.tsx';
 import type { Opened } from '../deals/AnswerSheets.tsx';
-import { Stand } from '../home/Stand.tsx';
 import { type Look, useLook } from './on-list.ts';
 import type { Walk } from './use-walk.ts';
 import { type OnList, whyText } from './walk.ts';
@@ -27,7 +27,7 @@ export function Item({ card, walk, onOpen }: { card: OnList; walk: Walk; onOpen:
   return (
     <li className="show-item">
       <Link href={look.href}>
-        <Stand src={look.photo} number={look.number} onBroken={walk.reload} />
+        <Picture src={look.photo} cut={look.cut} number={look.number} onBroken={walk.reload} />
         <span className="show-words">
           <b>{look.name}</b>
           {look.grade !== '' && <span className="muted">{look.grade}</span>}

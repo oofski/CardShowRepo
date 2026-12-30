@@ -2583,6 +2583,7 @@ id: string;
 kind: 'front' | 'back' | 'other';
 large: string;
 thumbnail: string;
+cut: Cut;
 certCheck: 'match' | 'differs' | 'unreadable' | 'confirmed' | null;
 })[];
 /** Its last sale, to find it in the database */
@@ -2663,6 +2664,7 @@ id: string;
 kind: 'front' | 'back' | 'other';
 large: string;
 thumbnail: string;
+cut: Cut;
 certCheck: 'match' | 'differs' | 'unreadable' | 'confirmed' | null;
 })[];
 /** What is published, or shown in a collection, with the same certificate or with a number that a photo shows */
@@ -2955,6 +2957,7 @@ id: string;
 title: string | null;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
+photoCut: Cut;
 };
 /** Online: when it was paid */
 soldAt: string;
@@ -3051,6 +3054,7 @@ photos: ({
 kind: 'front' | 'back' | 'other';
 large: string;
 thumbnail: string;
+cut: Cut;
 })[];
 /** It is for sale too: GET /listings/{itemId}. null = it is only shown here */
 listingId: string | null;
@@ -3106,6 +3110,20 @@ hasSearch: boolean;
 })[];
 };
 };
+
+export type Cut = {
+/** card: without a case, or in a sleeve or a toploader */
+shape: 'slab' | 'card';
+left: number;
+top: number;
+/** As left, top and height a share of the whole picture, from 0 to 1 */
+width: number;
+height: number;
+/** Width divided by height of the card, as people see it */
+aspect: number;
+/** Of its round corners, as a share of its width */
+radius: number;
+} | null;
 
 export type Device = {
 id: string;
@@ -3476,6 +3494,7 @@ timeZone: string;
 photo: {
 large: string;
 thumbnail: string;
+cut: Cut;
 } | null;
 };
 
@@ -3556,11 +3575,13 @@ timeZone: string;
 photo: {
 large: string;
 thumbnail: string;
+cut: Cut;
 } | null;
 photos: ({
 kind: 'front' | 'back' | 'other';
 large: string;
 thumbnail: string;
+cut: Cut;
 })[];
 };
 
@@ -3783,6 +3804,7 @@ itemId: string | null;
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
+photoCut: Cut;
 /** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none */
 channel: 'booth' | 'online';
 /** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
@@ -3872,6 +3894,7 @@ itemId: string | null;
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
+photoCut: Cut;
 /** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, although there is none */
 channel: 'booth' | 'online';
 /** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
@@ -3998,6 +4021,7 @@ thumbnail: string;
 /** The front or back of a card as it was uploaded, with everything around it. null = there is none, or it cannot be shown at the moment */
 original: string | null;
 } | null;
+cut: Cut;
 /** As a person has set them. null = we look for them */
 corners: [[number, number], [number, number], [number, number], [number, number]] | null;
 settings: {
@@ -4115,6 +4139,7 @@ id: string;
 title: string | null;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
+photoCut: Cut;
 };
 /** Online: when it was paid */
 soldAt: string;
@@ -4137,6 +4162,7 @@ id: string;
 title: string | null;
 /** The front, small. The link works for at least 30 minutes. null for the buyer once it is refunded or cancelled */
 photo: string | null;
+photoCut: Cut;
 };
 channel: 'booth' | 'online';
 /** reserved: not paid yet. cancelled: it ended before anyone had paid */

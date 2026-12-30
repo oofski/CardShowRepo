@@ -821,19 +821,6 @@
 .site .tile a:focus-visible::after {
   outline-offset: 2px; /* its words begin at its edge */
 }
-.site .tile .photo {
-  border-radius: var(--r-card);
-  background: var(--sheet);
-  overflow: hidden;
-}
-.site .tile .photo img {
-  transition: transform var(--fast);
-}
-@media (hover: hover) {
-  .site .tile a:hover .photo img {
-    transform: scale(1.02);
-  }
-}
 .site .tile .body {
   padding: var(--s3) 0 0;
 }

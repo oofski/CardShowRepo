@@ -33,7 +33,8 @@ const config: NextConfig = {
     // so that 45 requests which never end stop the server.
     proxyClientMaxBodySize: 1_000,
     // Otherwise small parts that some screens share are copied into each of them, and the app loads all screens.
-    turbopackChunking: { minChunkSize: 3_000 },
+    // The smaller the files, the worse they are packed: with 3_000 the first page has 1.7 kB more, and all screens 6 less.
+    turbopackChunking: { minChunkSize: 4_000 },
   },
   // Our legal texts, which src/server/legal.ts reads when the server starts.
   outputFileTracingIncludes: { '/*': ['legal/**/*'] },

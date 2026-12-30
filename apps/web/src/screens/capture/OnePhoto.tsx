@@ -8,7 +8,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import './capture.css';
-import { notesOf, type Photo, SIDE_NAMES, type Way, waysOf } from './photo-text.ts';
+import { hasOriginal, notesOf, type Photo, SIDE_NAMES, type Way, waysOf } from './photo-text.ts';
 
 const WAYS: Record<Way, string> = {
   corners: 'Set the corners',
@@ -69,7 +69,7 @@ export function OnePhoto({
           ))}
         </div>
       )}
-      {(state === 'set' || state === 'found') && (
+      {(state === 'set' || state === 'found') && hasOriginal(photo) && (
         <WhitePicture key={picture} itemId={itemId} photoId={photo.id} />
       )}
     </div>

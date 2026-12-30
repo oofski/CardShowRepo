@@ -21,6 +21,8 @@ type FullPhoto = FullItem['photos'][number];
 export type Item = Omit<FullItem, 'photos'> & {
   photos: (Pick<FullPhoto, 'id' | 'kind' | 'status' | 'problem' | 'certCheck'> & {
     thumbnail: string | null;
+    /** Of a photo that this phone has from before D82 it says nothing. */
+    cut?: FullPhoto['cut'];
   })[];
 };
 type Deal = Answer<'GET /v1/deals'>['deals'][number];
@@ -132,9 +134,9 @@ function short({ photos, costCents, ...item }: FullItem): Item {
   return {
     ...item,
     ...(KEEPS_COST && costCents !== undefined && { costCents }),
-    photos: photos.map(({ id, kind, status, problem, certCheck, links }) => {
+    photos: photos.map(({ id, kind, status, problem, certCheck, links, cut }) => {
       const thumbnail = kind === 'front' ? (links?.thumbnail ?? null) : null;
-      return { id, kind, status, problem, certCheck, thumbnail };
+      return { id, kind, status, problem, certCheck, thumbnail, cut };
     }),
   };
 }

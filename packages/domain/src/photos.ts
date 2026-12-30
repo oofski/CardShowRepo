@@ -30,6 +30,25 @@ export const CORNER_STATES = ['set', 'found', 'unsure', 'not_found'] as const;
 export const PHOTO_WARNINGS = ['too_small', 'blurred', 'no_label', 'glare', 'grainy'] as const;
 export type PhotoWarning = (typeof PHOTO_WARNINGS)[number];
 
+/** What stands on a studio picture. */
+export const CUT_SHAPES = ['slab', 'card'] as const;
+/**
+ * Where the slab or the card is on its studio picture, so that a page can show it without the ground around it (D82). The
+ * place is in shares of the picture, and so the same for each size of it.
+ */
+export interface Cut {
+  /** card: it has no case, or a sleeve or a toploader. */
+  shape: (typeof CUT_SHAPES)[number];
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Its width divided by its height, as people see it. */
+  aspect: number;
+  /** The radius of its corners, as a share of its width. */
+  radius: number;
+}
+
 /** What the worker has noticed in the photo of a slab. */
 export interface PhotoChecks {
   /** There is a studio picture only when the corners are set or found. Otherwise a person has to look. */
@@ -42,6 +61,11 @@ export interface PhotoChecks {
   measured: { width: number; blur: number | null; labelGlare: number; cardGlare: number } | null;
   /** Compare them with the item when they are shown, because its number can change. */
   numbers: FoundNumber[];
+  /**
+   * null = nobody knows it for sure, and the whole picture shows. Missing in what was written before D82, until the job
+   * photos.cut has looked at the picture.
+   */
+  cut?: Cut | null;
 }
 
 /**
