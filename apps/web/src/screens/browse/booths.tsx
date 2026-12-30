@@ -64,7 +64,9 @@ function OneShow({ id }: { id: string }) {
     return (
       <Frame title="Show" back="/shows">
         <Empty text="We do not find this show.">
-          <Button href="/shows">All shows</Button>
+          <Button kind="second" href="/shows">
+            All shows
+          </Button>
         </Empty>
       </Frame>
     );

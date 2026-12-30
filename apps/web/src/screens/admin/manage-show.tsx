@@ -29,7 +29,9 @@ export default function ManageShow({ id }: { id: string }) {
     return (
       <Frame title="This is not here." back="/shows">
         <Empty text="The address is wrong, or it is only for others.">
-          <Button href="/shows">All shows</Button>
+          <Button kind="second" href="/shows">
+            All shows
+          </Button>
         </Empty>
       </Frame>
     );

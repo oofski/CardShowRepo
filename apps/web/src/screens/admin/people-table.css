@@ -19,18 +19,12 @@
 .people :is(thead, tbody) {
   display: block;
 }
-.people {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface);
-}
 .people tr {
   position: relative;
   display: grid;
   align-items: baseline;
   gap: 0 var(--s4);
-  padding: var(--s3) var(--s4);
+  padding: var(--s3) 0;
 }
 .people tbody tr + tr {
   border-top: 1px solid var(--line);
@@ -58,7 +52,7 @@
 }
 .people a:focus-visible::after {
   outline: 3px solid var(--blue);
-  outline-offset: -3px;
+  outline-offset: 2px;
 }
 .people .muted {
   font-size: var(--text-s);
@@ -141,9 +135,6 @@
     color: var(--ink-2);
     font-size: var(--text-s);
   }
-  .people tbody tr {
-    border-top: 1px solid var(--line);
-  }
   .people-off {
     align-self: start;
   }
@@ -181,7 +172,7 @@
 .row.team-former {
   flex-wrap: wrap;
   gap: var(--s2) var(--s4);
-  padding: var(--s3) var(--s4);
+  padding: var(--s3) 0;
 }
 .team-former .row-text {
   flex: 1 1 14rem;

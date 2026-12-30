@@ -323,7 +323,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
     content = (
       <Frame title={title} back="/cards">
         <Empty text="The address is wrong, or it is only for others.">
-          <Button href="/cards">All cards</Button>
+          <Button kind="second" href="/cards">
+            All cards
+          </Button>
         </Empty>
       </Frame>
     );

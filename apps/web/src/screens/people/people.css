@@ -26,12 +26,8 @@
 }
 .how-icon {
   display: grid;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
   flex: none;
-  border-radius: var(--r-field);
-  background: var(--chip);
+  color: var(--ink-2);
 }
 
 /* A QR code keeps a white edge, or a phone does not find it. */

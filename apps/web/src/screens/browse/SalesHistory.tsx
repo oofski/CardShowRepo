@@ -75,6 +75,7 @@ export default function SalesHistory(of: HistoryOf) {
       <div className="line start sales-range" ref={ranges}>
         <Chips
           label="How far back"
+          isPlain
           isWrapped
           chips={RANGES.map((one) => ({
             label: one.label,

@@ -27,7 +27,10 @@ export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => 
       href={'itemId' in ref ? `/inventory/${ref.itemId}` : '/waiting'}
       end={
         sale === undefined && (
-          <Button onTap={() => onSell({ item: ref, sellerId, name, photo, priceCents })}>
+          <Button
+            kind="second"
+            onTap={() => onSell({ item: ref, sellerId, name, photo, priceCents })}
+          >
             Sold at booth<span className="sr"> {title}</span>
           </Button>
         )

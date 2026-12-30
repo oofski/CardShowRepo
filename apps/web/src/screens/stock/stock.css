@@ -3,7 +3,7 @@
   margin-bottom: var(--s2);
 }
 .entry {
-  padding: var(--s3) var(--s4) var(--s4);
+  padding: var(--s3) 0 var(--s4);
 }
 .entry + .entry {
   border-top: 1px solid var(--line);
@@ -31,16 +31,9 @@
   font-size: var(--text-button);
 }
 /* A line of the list to tick, as large as the line. */
-.row-main.choice-row,
-.row-main.choice-row:has(input:checked) {
+.row-main.choice-row {
   align-items: center;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
   cursor: pointer;
-}
-.row-main.choice-row:has(:focus-visible) {
-  outline-offset: -3px;
 }
 .way-out {
   margin-top: var(--s1);
@@ -57,13 +50,13 @@
 }
 .unsold {
   flex: 1 1 8rem;
-  padding: 10px var(--s4);
   color: var(--ink-2);
 }
 .unsold b {
   display: block;
   color: var(--ink);
   font-size: min(var(--price-page), 12.5vw);
+  font-weight: var(--weight-large);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -91,8 +84,11 @@
   .stock-page {
     max-width: none;
   }
+  .stock-top {
+    gap: var(--s6);
+  }
   .unsold {
-    flex: 0 1 20rem;
+    flex: none;
   }
 }
 @container (min-width: 45rem) {

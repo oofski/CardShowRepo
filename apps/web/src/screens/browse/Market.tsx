@@ -39,7 +39,9 @@ export function Market({ by }: { by: Asked<Data> }) {
     return (
       <Frame title="Copies" back="/cards">
         <Empty text="Nobody shows this at the moment.">
-          <Button href="/cards">All cards</Button>
+          <Button kind="second" href="/cards">
+            All cards
+          </Button>
         </Empty>
       </Frame>
     );
@@ -118,7 +120,9 @@ function Copies({ market }: { market: Data }) {
         )}
         <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
       </section>
-      {card && (grades.length > 1 || !isAll) && <Chips label="Grade" chips={[all, ...chips]} />}
+      {card && (grades.length > 1 || !isAll) && (
+        <Chips label="Grade" isPlain chips={[all, ...chips]} />
+      )}
       {/* What the web server has handed over has no bids, see hand-over.ts. They come with the answer to the app. */}
       {payments && market.bidsShownAt !== '' && (
         <Bids market={market} groups={chosen ? [chosen] : grades} />
@@ -130,7 +134,7 @@ function Copies({ market }: { market: Data }) {
           ) : (
             // The prices of today are no text for a search engine: it would show them for weeks.
             <section className="stack tight" data-nosnippet="">
-              <p role="status">
+              <p className="how-many" role="status">
                 {/* Not "for sale": one that is "Coming soon" counts too. */}
                 <b>{countText(page.total, ['copy', 'copies'])}</b>
                 {chosen && chosen.asks.lowestCents !== null && (

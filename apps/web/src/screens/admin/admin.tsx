@@ -28,6 +28,7 @@ export default function Dashboard() {
         <section className="stack" aria-labelledby="business">
           <Chips
             label="Days for the numbers of the business"
+            isPlain
             isWrapped
             chips={DAYS.map((one) => ({
               label: `${one} days`,

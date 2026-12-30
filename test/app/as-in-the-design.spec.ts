@@ -54,6 +54,10 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
         await resize(page, 1_200);
         await page.goto(url);
         await isThere(page);
+        if (path === '/portal') {
+          await expect(menu(page)).toHaveCount(0); // the door of our team is no page of the app
+          return;
+        }
         await expect(menu(page)).toBeVisible();
         if (WITHOUT.includes(path)) {
           await expect(cardSearch(page)).toHaveCount(0);
@@ -339,9 +343,9 @@ test('"Ask me" is as large as a price, and "Coming soon" is not', async ({ peopl
   await expect(page.locator('.tile')).toHaveCount(3);
   for (const width of [390, 1_200, 1_440]) {
     await resize(page, width);
-    await expect(price).toHaveCSS('font-size', '26px');
-    await expect(words).toHaveCSS('font-size', '26px');
-    await expect(later).toHaveCSS('font-size', '17px');
+    await expect(price).toHaveCSS('font-size', '22px');
+    await expect(words).toHaveCSS('font-size', '22px');
+    await expect(later).toHaveCSS('font-size', '16px');
     await takePicture(page, 'design-cards');
   }
   // In one line and clear of the heart, also with letters twice as large.
@@ -385,24 +389,15 @@ test('"Ask me" is as large as a price, and "Coming soon" is not', async ({ peopl
   expect(await sizeOf(shop.getByText('Ask me'))).toBe(await sizeOf(shop.getByText('$420').first()));
 });
 
-test('the order of the cards stands in a white box with a frame', async ({ people, page }) => {
+test('the order of the cards is only words with an arrow', async ({ people, page }) => {
   const { list } = await addThree(people);
   await page.goto(list);
   const order = page.getByLabel('Sort');
   await expect(order).toBeVisible();
   const lookOf = (what: Locator) =>
     what.evaluate((one) => {
-      const { borderTopWidth, borderTopStyle, borderTopColor, borderRadius } =
-        getComputedStyle(one);
-      const { backgroundColor, fontSize } = getComputedStyle(one);
-      return {
-        borderTopWidth,
-        borderTopStyle,
-        borderTopColor,
-        borderRadius,
-        backgroundColor,
-        fontSize,
-      };
+      const { borderTopColor, backgroundColor, fontSize } = getComputedStyle(one);
+      return { borderTopColor, backgroundColor, fontSize };
     });
   for (const width of [390, 1_200, 1_440]) {
     await resize(page, width);
@@ -415,14 +410,14 @@ test('the order of the cards stands in a white box with a frame', async ({ peopl
     );
     expect(edges[0], `${width} px`).toBeCloseTo(edges[1] ?? 0, 0);
   }
-  // The same as the other fields, which stand beside the cards there.
+  // Without the border that a field of the form beside the cards has. In high contrast both have one.
   const sport = page.getByRole('region', { name: 'Filters' }).getByLabel('Sport');
-  expect(await lookOf(order)).toEqual(await lookOf(sport));
-  expect(await lookOf(order)).toMatchObject({
-    borderTopWidth: '1px',
-    borderTopStyle: 'solid',
-    backgroundColor: 'rgb(255, 255, 255)',
-  });
+  const field = await lookOf(sport);
+  expect(await lookOf(order)).toEqual({ ...field, borderTopColor: 'rgba(0, 0, 0, 0)' });
+  expect(field).toMatchObject({ borderTopColor: 'rgb(118, 128, 159)', fontSize: '16px' });
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect((await lookOf(order)).borderTopColor).not.toBe((await lookOf(order)).backgroundColor);
+  await page.emulateMedia({ forcedColors: 'none' });
   for (const [width, text] of [
     [320, 100],
     [320, 200],
@@ -444,7 +439,7 @@ test('the order of the cards stands in a white box with a frame', async ({ peopl
       line.remove();
       return letters;
     });
-    expect(wide, `${width} px, ${text}%`).toBeGreaterThan(needs + 24);
+    expect(wide, `${width} px, ${text}%`).toBeGreaterThan(needs + 20); // the arrow
   }
   await order.selectOption('Lowest price');
   await expect(page).toHaveURL(/sort=price_low/);
@@ -465,7 +460,7 @@ test('the filter for slabs says "Graded only", on a phone and on a computer', as
   await expect(page.getByText('Graded', { exact: true })).toHaveCount(0);
 });
 
-test('a switch that is on is black, and its knob has moved', async ({ people, page }) => {
+test('a switch that is on is blue, and its knob has moved', async ({ people, page }) => {
   const { list } = await addThree(people);
   await resize(page, 1_200);
   await page.goto(list);
@@ -484,11 +479,11 @@ test('a switch that is on is black, and its knob has moved', async ({ people, pa
     });
   await expect(one).toBeVisible();
   const off = await look(one);
-  expect(off).toMatchObject({ color: 'rgb(124, 129, 138)', moved: 0 });
+  expect(off).toMatchObject({ color: 'rgb(118, 128, 159)', moved: 0 });
   await one.click();
   await expect(one).toBeChecked();
   await expect.poll(async () => (await look(one)).moved).toBe(20);
-  expect(await look(one)).toMatchObject({ color: 'rgb(17, 17, 17)', knob: 'rgb(255, 255, 255)' });
+  expect(await look(one)).toMatchObject({ color: 'rgb(29, 78, 216)', knob: 'rgb(255, 255, 255)' });
   await takePicture(page, 'design-switch');
 
   // In high contrast the colours are those of the computer. The frame and the knob are still there, on and off.

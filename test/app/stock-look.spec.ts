@@ -181,9 +181,9 @@ test('on a phone the number and the button share a line, and each card has its b
 });
 
 for (const [width, least] of [
-  [1100, 800],
-  [1200, 900],
-  [1440, 1_100],
+  [1100, 740],
+  [1200, 840],
+  [1440, 1_080],
 ] as const) {
   test(`at ${width} px the list is as wide as the page, and the prices end in one line`, async ({
     people,
@@ -258,7 +258,7 @@ test('on a computer with letters twice as large nothing of the list is cut off',
   await takePicture(page, 'look-inventory-200');
 });
 
-test('the two scans are large areas with a dashed frame, and all ways keep their order', async ({
+test('the two scans are large soft areas without a frame, and all ways keep their order', async ({
   people,
 }) => {
   const seller = await people.addSeller();
@@ -283,14 +283,15 @@ test('the two scans are large areas with a dashed frame, and all ways keep their
     await look(page, width, percent);
     for (const name of [/^Scan a slab/, /^Scan a sealed box/]) {
       const area = main(page).getByRole('link', { name });
-      const { style, colour } = await area.evaluate((one) => {
-        const { borderTopStyle, backgroundColor } = getComputedStyle(one);
-        return { style: borderTopStyle, colour: backgroundColor };
+      const { frame, colour } = await area.evaluate((one) => {
+        const { borderTopColor, backgroundColor } = getComputedStyle(one);
+        return { frame: borderTopColor, colour: backgroundColor };
       });
-      expect([style, colour]).toEqual(['dashed', 'rgb(255, 255, 255)']);
-      const [{ height, width: wide }, photo] = [await boxOf(area), await boxOf(ways.first())];
-      expect(height).toBeGreaterThanOrEqual(90);
-      expect(wide).toBeCloseTo(photo.width, 0);
+      expect([frame, colour]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(234, 240, 254)']);
+      const { height, width: wide } = await boxOf(area);
+      expect(height).toBeGreaterThanOrEqual(130);
+      // On a phone below each other and as wide as the page, on a computer beside each other.
+      expect(wide).toBeGreaterThanOrEqual(width < 900 ? width - 2 * 16 : 270);
     }
     expect(await cutOff(page), `${width} px and ${percent}%`).toEqual([]);
     await check(page);

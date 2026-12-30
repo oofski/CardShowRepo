@@ -45,7 +45,7 @@
   max-width: 100%;
   margin-top: auto;
   padding: var(--s1) 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--ink);
   color: var(--surface);
   font-size: var(--text-s);
@@ -60,7 +60,7 @@
   font-variant-numeric: tabular-nums;
 }
 .dash-table :is(th, td) {
-  padding: 6px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
   font-weight: 400;
   text-align: left;
@@ -69,6 +69,9 @@
   border-top: 0;
   color: var(--ink-2);
   font-size: var(--text-s);
+}
+.dash-table thead + tbody tr:first-child > * {
+  border-top: 0;
 }
 .dash-table :is(th, td):last-child {
   text-align: right;

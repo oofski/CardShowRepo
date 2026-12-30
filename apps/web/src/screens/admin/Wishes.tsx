@@ -31,7 +31,7 @@ const MOST_LETTERS = 2_000;
 /** What the owner wants to be different in the app, and how far that is. */
 export function Wishes() {
   return (
-    <div className="dash-two dash-headed">
+    <div className="dash-two">
       <NewWish />
       <WishList />
     </div>

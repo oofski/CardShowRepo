@@ -6,7 +6,10 @@
 }
 .bid {
   color: var(--green);
-  font-weight: 700;
+  font-weight: 600;
+}
+.price-page.bid {
+  font-weight: var(--weight-large);
 }
 .stars .icon {
   width: 16px;
@@ -23,37 +26,26 @@
 /* The booths of a show. The number is what somebody looks for among hundreds, so it is as large as in no other list. */
 .booths .row-text > b {
   font-size: var(--text-h1);
-  font-weight: 700;
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
-/* Boxes next to each other, two or three as they fit, and fewer with large text. All of a row are equally high. */
+/* Beside each other, two or three as they fit, and fewer with large text. */
 @media (min-width: 900px) {
   .booths > .rows,
   .booths .shapes {
     display: grid;
     grid-template-columns: repeat(
       auto-fill,
-      minmax(min(100%, max(16rem, (100% - 2 * var(--s4)) / 3)), 1fr)
+      minmax(min(100%, max(15rem, (100% - 2 * var(--s6)) / 3)), 1fr)
     );
-    gap: var(--s4);
-  }
-  .booths > .rows {
-    margin-top: var(--s2); /* as far from the field as from each other */
-    border: 0;
-    border-radius: 0;
-    background: none;
-    overflow: visible;
+    gap: var(--s5) var(--s6);
   }
   .booths .row {
-    align-items: stretch;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--r-card);
-    background: var(--surface);
+    align-items: stretch; /* a tap below a short one opens it, too */
+    border: 0;
   }
   .booths .row-main {
     align-items: flex-start;
-    padding: var(--s4);
-    border-radius: inherit;
   }
 }

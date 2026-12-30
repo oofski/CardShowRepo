@@ -26,7 +26,7 @@ export function Operations({ allShows }: { allShows: string | undefined }) {
   const operations = useAnswer('GET /v1/admin/operations', {});
   return (
     <div className="dash-parts">
-      <div className="dash-two dash-headed">
+      <div className="dash-two">
         <Loaded by={operations} shapes="page">
           {(work) => <Running work={work} />}
         </Loaded>

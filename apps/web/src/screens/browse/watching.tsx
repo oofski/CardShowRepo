@@ -42,6 +42,7 @@ export default function Watching() {
           <PartOfWatching here="/watching" />
           <Chips
             label="What you watch"
+            isPlain
             chips={TABS.map((one) => ({
               label: one.label,
               href: `${path}?tab=${one.tab}`,

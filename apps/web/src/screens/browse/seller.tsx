@@ -45,7 +45,9 @@ export default function Seller({ id }: { id: string }) {
     return (
       <Frame title="Seller" back="/cards">
         <Empty text="There is no such shop.">
-          <Button href="/cards">All cards</Button>
+          <Button kind="second" href="/cards">
+            All cards
+          </Button>
         </Empty>
       </Frame>
     );
@@ -85,7 +87,9 @@ export default function Seller({ id }: { id: string }) {
             !page || page.total.count === 0 ? (
               isOwn ? (
                 <Empty text="Nothing of yours is for sale right now.">
-                  <Button href="/inventory">Open my inventory</Button>
+                  <Button kind="second" href="/inventory">
+                    Open my inventory
+                  </Button>
                 </Empty>
               ) : (
                 <Empty text="Nothing for sale right now. Follow this seller, and we tell you." />
@@ -93,7 +97,7 @@ export default function Seller({ id }: { id: string }) {
             ) : (
               <div className="stack tight">
                 <div className="line">
-                  <p role="status">
+                  <p className="how-many" role="status">
                     <b>{countText(page.total)}</b>
                   </p>
                   <Button icon="search" href={`/cards?seller=${handle}`}>

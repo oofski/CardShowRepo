@@ -42,7 +42,7 @@ export function Business({ days: wanted }: { days: Days }) {
           </div>
           <Now now={numbers.now} />
           <Charts slots={numbers.slots} days={days} />
-          <div className="dash-two dash-headed">
+          <div className="dash-two">
             <TopShops shops={numbers.topShops} days={days} />
             <NextShow show={numbers.show} />
           </div>

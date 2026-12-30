@@ -1,12 +1,14 @@
-/* Two large areas for a finger while the other hand holds a slab. The one that most sellers need is the larger one. */
+/* Two large areas for a finger while the other hand holds a slab, beside each other where there is room. */
+.scan-areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--s3);
+  margin-block: var(--s1);
+}
 .scan-areas .button {
   flex-direction: column;
   min-height: 130px;
   padding: var(--s3) var(--s4);
-  border: 2px dashed var(--field-line);
-  border-radius: var(--r-card);
-  font-size: var(--text-button);
-}
-.scan-areas .button + .button {
-  min-height: 100px;
+  border-radius: var(--r-sheet);
+  font-size: var(--text-name);
 }

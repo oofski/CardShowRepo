@@ -117,7 +117,7 @@ const SIZES = [
   [320, 200],
   [1_200, 200],
 ] as const;
-/** On every screen, with a picture of the whole page. No text stands on the border of the list. */
+/** On every screen, with a picture of the whole page. No text goes beyond the sides of its list. */
 async function checkSizes(page: Page, name: string): Promise<void> {
   for (const [width, text] of SIZES) {
     await page.setViewportSize({ width, height: 900 });
@@ -133,8 +133,8 @@ async function checkSizes(page: Page, name: string): Promise<void> {
           return (
             wide > 1 &&
             (cell.scrollWidth > cell.clientWidth + 1 ||
-              left < (box?.left ?? 0) + 8 ||
-              right > (box?.right ?? 0) - 8)
+              left < (box?.left ?? 0) - 0.5 ||
+              right > (box?.right ?? 0) + 0.5)
           );
         })
         .map((cell) => cell.outerHTML.slice(0, 160)),
@@ -246,7 +246,9 @@ for (const count of [0, 1, 5, 60]) {
       if (more && count > 30) await expect(rows(page)).not.toHaveCount(0);
       // The next page comes by itself before somebody is at the end.
       if (more && count > 30) await rows(page).last().scrollIntoViewIfNeeded();
-      await expect(rows(page).filter({ has: page.getByRole('rowheader') })).toHaveCount(all);
+      // Our team is on the dashboard too, and it has everybody whom the other tests of this run have added.
+      const listed = page.locator('.people:not(.team)').getByRole('rowheader');
+      await expect(listed).toHaveCount(all);
       if (path === '/admin') {
         await expect(page.getByRole('heading', { name: 'Is everything running?' })).toBeVisible();
       }
