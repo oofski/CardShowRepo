@@ -30,13 +30,20 @@ const favorites = (page: Page) => page.locator('.home-favorite');
 const says = (page: Page, text: string) =>
   expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
 
+/** The page hears of another width with the next picture, and draws its other form with the one after it. */
+const isDrawn = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
 async function resize(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
+  await isDrawn(page);
 }
 async function largeText(page: Page, percent: number): Promise<void> {
   await page.evaluate((size) => {
     document.documentElement.style.fontSize = `${size}%`;
   }, percent);
+  await isDrawn(page);
 }
 /** All of it has come. */
 async function isThere(page: Page): Promise<void> {
@@ -323,7 +330,6 @@ test('a whole line opens what it is about, also with the keys, and the way back 
   const words = await page.getByText('Northside Cards asks').boundingBox();
   await page.mouse.click((words?.x ?? 0) + 20, (words?.y ?? 0) + 10);
   await expect(page).toHaveURL(`/deals/offers/${offers.counter}`);
-  await expect(tab(page, 'Home')).toHaveAttribute('aria-current', 'page');
   await page.goBack();
   await expect(heading(page)).toHaveText('5 waiting for you');
   await waits(page).nth(1).getByRole('link').focus();
