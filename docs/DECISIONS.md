@@ -1298,6 +1298,7 @@ The founder: "There should also be a homepage for the buyer which should show li
 - While nobody can pay online there is no high bid and no word about it.
 - The show stands at the foot of the menu of a computer, for buyers and strangers, and as the last line of Home on a phone: a dot while it is open, a ring until then. The words say the same, and change at the minute when the doors open or close. When several are on and nobody has said at which one they are, it says how many. A public page stays as the web server has drawn it, so there it comes with the next page: whoever opens a link from a chat causes no question more.
 - Strangers have "Sign in" in words in place of the drawing of a person, on every page.
+- **The app begins there** for whoever buys: from its icon, also from one that was put on the phone before there was a Home, and after a sign-in that is on the way to nothing else. In a browser an address stays what it says. Whoever sells begins as before, and never on this page.
 
 **What the API does not have, so the page asks once more for it:** an offer and a conversation have the name of a card only as one text, a conversation has no photo, and an offer does not say what was offered before. For a line that is in view the page takes the name from the favorites or asks for that listing, and keeps it for five minutes. Until then the text of the API stands there.
 
