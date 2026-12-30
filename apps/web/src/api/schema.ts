@@ -1182,6 +1182,25 @@ sales: (Sale)[];
 next: string | null;
 };
 };
+/** Show what was sold today and in the last days */
+'GET /v1/seller/sold-lately': {
+input: {query: {
+sellerId?: string | undefined;
+timeZone: string;
+};};
+answer: {
+currency: 'USD';
+/** The one of the request, as it is spelled */
+timeZone: string;
+days: ({
+/** 2026-03-07, on the clock of the seller */
+date: string;
+count: number;
+/** All that the buyers paid, with shipping */
+revenueCents: number;
+})[];
+};
+};
 /** Show a sale or purchase */
 'GET /v1/sales/{saleId}': {
 input: {path: {

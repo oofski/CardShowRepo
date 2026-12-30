@@ -34,6 +34,7 @@ import {
 } from 'drizzle-orm';
 
 import type { Author } from './catalog.ts';
+import { total } from './count-rows.ts';
 import { badQuery, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
@@ -47,12 +48,16 @@ export interface ReportFilter extends ReportDays {
   showId?: string | undefined;
 }
 
+/** The time zone of a request. A phone says it, and nobody has checked it. */
+export function readTimeZone(typed: string): string {
+  const timeZone = cleanTimeZone(typed);
+  if (timeZone === undefined) throw badQuery('/timeZone', 'not_a_time_zone');
+  return timeZone;
+}
+
 /** The sales and the expenses that belong in a report. */
 function readFilter(sellerId: string, { from, to, timeZone: typedZone, showId }: ReportFilter) {
-  const timeZone = typedZone === undefined ? undefined : cleanTimeZone(typedZone);
-  if (typedZone !== undefined && timeZone === undefined) {
-    throw badQuery('/timeZone', 'not_a_time_zone');
-  }
+  const timeZone = typedZone === undefined ? undefined : readTimeZone(typedZone);
   const hasDays = from !== undefined || to !== undefined;
   if (hasDays && timeZone === undefined) throw badQuery('/timeZone', 'required');
   if (from !== undefined && to !== undefined && from > to) throw badQuery('/to', 'before_from');
@@ -72,8 +77,6 @@ function readFilter(sellerId: string, { from, to, timeZone: typedZone, showId }:
   };
 }
 
-/** Postgres adds integers up in a bigint, and the driver returns that as text. */
-const total = (sum: SQL) => sql`coalesce(${sum}, 0)`.mapWith(Number);
 const hasNoCost = sql`${items.costCents} is null`;
 const isReported = inArray(sales.state, [...REPORTED_STATES]);
 

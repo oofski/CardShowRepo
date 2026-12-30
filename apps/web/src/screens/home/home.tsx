@@ -1,17 +1,25 @@
 'use client';
 import './home.css';
 
-import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { Listing } from '../../api/schema.ts';
-import { type Asked, useAnswer } from '../../api/use-answer.ts';
-import { later } from '../../later.ts';
+import { useAnswer } from '../../api/use-answer.ts';
+import { later, loadLater } from '../../later.ts';
 import { Button } from '../../parts/Button.tsx';
 import { findFocus, Frame, LookUp, PersonIcons, useIsWide } from '../../parts/Frame.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
 import { PhoneTop } from '../../parts/PhoneTop.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
-import { useMe, useWho } from '../../person.tsx';
+import { useMe, useShop, useSide, useWho } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
 import { useAccountFirst, useWish } from '../browse/account-first.ts';
 import { addressWith } from '../browse/filters.ts';
@@ -20,13 +28,16 @@ import { NewTerms } from '../people/Legal.tsx';
 import { Favorites } from './Favorites.tsx';
 import { copiesHref, isSameCopy, type Move, moveOf, type Watched } from './moves.ts';
 import { One } from './One.tsx';
-import { Problems } from './Problems.tsx';
+import { isSettled, Problems } from './Problems.tsx';
 import { Fresh, Shelf, type Shown } from './Shelf.tsx';
 import { ShowLine } from './ShowNow.tsx';
+import { NoTitle } from './Title.tsx';
 import { Waits } from './Waits.tsx';
 import { isRunning } from './waits.ts';
 
 const useWantSheet = later(() => import('../browse/WantSheet.tsx'));
+// A page of its own, which nobody who buys has to load.
+const SellerHome = lazy(() => loadLater(() => import('./SellerHome.tsx')));
 
 /** For how long the page can show what it knows from before. */
 const GOOD_FOR_MS = 15_000;
@@ -39,15 +50,15 @@ const NEWEST = { query: { sort: 'newest', limit: 12 } } as const;
 /** Less than that is no row of what people want. */
 const FEWEST_WANTED = 3;
 
-/** An answer has come, or none does for now. */
-const isSettled = ({ data, error }: Asked<unknown>) => data !== undefined || error !== null;
-
 /**
- * Where a buyer begins, and somebody who only looks around: what waits for them, what has become of the cards that they
- * watch, what other people want, and the show. A part without anything in it is not there.
+ * Where everybody begins. Whoever sells and has a shop sees that (SellerHome.tsx). A buyer, and somebody who only looks
+ * around: what waits for them, what has become of the cards that they watch, what other people want, and the show. A part
+ * without anything in it is not there.
  */
 export default function Home() {
   const who = useWho();
+  const isSelling = useSide() === 'seller';
+  const shop = useShop();
   const isWide = useIsWide();
   return (
     <Frame
@@ -74,6 +85,17 @@ export default function Home() {
             <NoTitle />
             <Loading onAgain={who.reload} />
           </>
+        ) : isSelling && shop ? (
+          <Suspense
+            fallback={
+              <>
+                <NoTitle />
+                <Loading shapes="page" />
+              </>
+            }
+          >
+            <SellerHome key={shop.sellerId} shop={shop} />
+          </Suspense>
         ) : (
           <Parts />
         )}
@@ -81,13 +103,6 @@ export default function Home() {
     </Frame>
   );
 }
-
-/** As long as nobody knows with what the page begins. */
-const NoTitle = () => (
-  <h1 className="sr" tabIndex={-1}>
-    Home
-  </h1>
-);
 
 function Parts() {
   const isIn = useWho().state === 'account';

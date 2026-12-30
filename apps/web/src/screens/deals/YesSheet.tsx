@@ -12,13 +12,10 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
-import { NO_MONEY_HERE } from '../../text/no-money.ts';
-import { tableText } from '../../text/place.ts';
-import { spanText } from '../../text/states.ts';
 import { usePresentShow } from '../home/present-show.ts';
-import { showNameOf } from '../home/show-now.ts';
 import { JUST_OVER, useAnswers, usePutAnswer } from './answers.ts';
 import { CardLine, type CardLook } from './CardLine.tsx';
+import { whatFollows } from './what-follows.ts';
 
 interface YesSheetProps {
   /** The one that was tapped, or missing while nothing is open. */
@@ -30,7 +27,7 @@ interface YesSheetProps {
   onClose: () => void;
 }
 
-/** Asks once before a yes in a list, because it puts the card on hold at once. Only where nobody pays with it. */
+/** Asks once before a yes in a list, because it puts the card on hold at once. Not for a buyer who pays with it. */
 export function YesSheet({ offer, ...form }: YesSheetProps) {
   const title = offer === undefined ? '' : `Accept ${money(offer.amountCents)}?`;
   return (
@@ -45,7 +42,7 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
   const { accept, decline } = useAnswers();
   const isHere = useIsHere();
   const putAnswer = usePutAnswer();
-  const here = usePresentShow();
+  const here = usePresentShow(offer.you === 'buyer');
   const [isDone, setDone] = useState(false);
   const isSending = accept.isSending || decline.isSending;
   const path = { offerId: offer.id };
@@ -103,23 +100,4 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
       </div>
     </>
   );
-}
-
-type Times = NonNullable<ReturnType<typeof useSettings>>['times'] | undefined;
-
-/** What a yes does, before anybody says it. */
-function whatFollows(
-  { you, other, inCollection, booth }: Offer,
-  times: Times,
-  here: ReturnType<typeof usePresentShow>,
-): string {
-  const { displayName } = other;
-  if (inCollection) {
-    const held =
-      you === 'buyer' ? `${displayName} holds it for you` : `It is on hold for ${displayName}`;
-    return `${held} for ${spanText(times?.collectionHoldMinutes)}. The two of you then arrange yourselves how to pay and hand it over: ${NO_MONEY_HERE}`;
-  }
-  const number = booth?.tableNumber ? tableText(booth.tableNumber) : 'their booth';
-  const place = [number, booth && showNameOf(booth, here)].filter(Boolean).join(', ');
-  return `${displayName} holds it for you for ${spanText(times?.boothHoldMinutes)}. You pay at ${place}.`;
 }

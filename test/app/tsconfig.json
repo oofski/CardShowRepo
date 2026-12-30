@@ -2,5 +2,13 @@
   // The tests run code inside of a page, so they need its types. What starts the servers belongs to the root.
   "extends": "../../apps/web/tsconfig.json",
   "compilerOptions": { "types": ["node", "next/types/global"], "plugins": [] },
-  "include": ["*.spec.ts", "front.ts", "home-scene.ts", "show-scene.ts", "person.ts", "phone.ts"]
+  "include": [
+    "*.spec.ts",
+    "front.ts",
+    "home-scene.ts",
+    "person.ts",
+    "phone.ts",
+    "seller-home-scene.ts",
+    "show-scene.ts"
+  ]
 }

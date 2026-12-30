@@ -22,9 +22,9 @@ import { useShop } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { isFree } from '../capture/free.ts';
 import { noteMade, noteRefused, noteSent } from '../capture/own-changes.ts';
+import { useOffers } from '../deals/shop-offers.ts';
 import { Missing } from './Does.tsx';
 import { endedBy } from './rules.ts';
-import { useOffers } from './use-waiting.ts';
 
 const ITEM = 'GET /v1/items/{itemId}';
 type Item = Answer<typeof ITEM>;
