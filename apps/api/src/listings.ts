@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   cards,
   type Database,
@@ -105,6 +106,10 @@ export async function loadBoothsNow(db: Reader, itemIds: readonly string[]) {
     .where(and(inArray(items.id, [...itemIds]), lte(publicBooths.startsAt, sql`now()`)));
 }
 
+/** How many people watch it, for an answer. Nothing as soon as it is switched off, and not only after the next count (D76). */
+export const sayWatchers = (people: number | null) =>
+  people === null || businessConfig.watchers.since === null ? {} : { watchers: people };
+
 /** The page of one listing. The same answer for everything that is not public, whatever the reason. */
 export async function loadListing(db: Reader, itemId: string) {
   const [found] = await readListings(db, [itemId]);
@@ -202,7 +207,7 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
     return [
       {
         ...row,
-        ...(watchers !== null && { watchers }),
+        ...sayWatchers(watchers),
         slab: grader === null ? null : { grader, grade },
         price: { state: priceState(row.visibility, priceCents), cents: priceCents },
         booths: found.flatMap(({ booth, show }) => (booth && show ? [{ ...booth, show }] : [])),

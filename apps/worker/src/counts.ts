@@ -4,7 +4,7 @@ import type { NewsJobDependencies } from './worker.ts';
 
 /**
  * people.count, at the full hour like the bids, so that all public numbers change at the same moment. When it has failed the
- * numbers of the hour before stay.
+ * numbers of the hour before stay. How many people watch an item changes only with the first run of a day.
  */
 export async function registerCountJobs(
   worker: QueueWorker,

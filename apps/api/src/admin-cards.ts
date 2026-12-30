@@ -40,7 +40,7 @@ import {
   isSameText,
   lockCatalog,
 } from './catalog.ts';
-import { closeMistakenOffers, describeItems } from './deals.ts';
+import { closeMistaken, describeItems } from './deals.ts';
 import { badField, HttpError, type Problem } from './errors.ts';
 import { cardSchema, idSchema, publicSellerSchema } from './fields.ts';
 import { identityOf, leaveWants, moveWants } from './moving-wants.ts';
@@ -262,7 +262,7 @@ export async function correctAdminCard(
     }
     const found = isOldNameFree ? await leaveWants(tx, present) : [];
     if (!isOldNameFree) await moveWants(tx, present, values);
-    await closeMistakenOffers(tx, adminId, before);
+    await closeMistaken(tx, adminId, before);
     await tellWantLists(tx, jobs, inArray(items.cardId, [cardId, ...found]));
   });
 }
@@ -368,7 +368,7 @@ export async function joinCards(
     await moveBids(tx, adminId, cardId, intoCardId);
     const found = isOldNameFree ? await leaveWants(tx, old) : [];
     const hasMoved = !isOldNameFree && (await moveWants(tx, old, into));
-    await closeMistakenOffers(tx, adminId, before);
+    await closeMistaken(tx, adminId, before);
 
     if (into.source === FROM_SELLER) {
       // Or it would be forgotten as soon as no item uses it.

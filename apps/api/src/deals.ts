@@ -3,12 +3,14 @@ import {
   cards,
   closeOffers,
   type Database,
+  follows,
   items,
+  itemWatchers,
   offers,
   sealedProducts,
   type Transaction,
 } from '@app/db';
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 
 import { describeBox, describeCard, isSameText, nameCard } from './catalog.ts';
 
@@ -23,6 +25,8 @@ interface Description {
   /** The same for a comparison. It was the title until the names of cards got another order (D45). */
   description: string;
   sport: string;
+  /** Of the slab, for the comparison too. null = none, or nobody has typed it in. */
+  certNumber: string | null;
 }
 
 /** What items are. One is missing when nobody knows yet. */
@@ -40,12 +44,13 @@ export async function describeItems(
   for (const { item, card, box } of rows) {
     if (box !== null) {
       const title = describeBox(box);
-      found.set(item.id, { title, description: title, sport: box.sport });
+      found.set(item.id, { title, description: title, sport: box.sport, certNumber: null });
     }
     if (card === null) continue;
     const parts = [describeCard(card), item.serial, item.grader, item.grade];
     const description = parts.filter((part) => part !== null).join(' ');
-    found.set(item.id, { title: nameCard(card, item), description, sport: card.sport });
+    const { certNumber } = item;
+    found.set(item.id, { title: nameCard(card, item), description, sport: card.sport, certNumber });
   }
   return found;
 }
@@ -59,22 +64,42 @@ export const loadTitle = async (db: Reader, itemId: string): Promise<string | un
   (await describeItem(db, itemId))?.title;
 
 /**
- * Closes the open offers for items that a change has made something else. A buyer must not get another card
- * than the one they made an offer for. Capitals and accents are only spelling.
+ * Whether an item is still what it was. Capitals and accents are only spelling. The same card in another slab is another one,
+ * and whoever only adds the number of the slab has the same one.
+ */
+const isSame = (was: Description, now: Description | undefined) =>
+  was.sport === now?.sport &&
+  isSameText(was.description, now.description) &&
+  (was.certNumber === null || was.certNumber === now.certNumber);
+
+/**
+ * Ends what was about items that a change has made something else. The caller holds them.
+ *
+ * - The open offers. A buyer must not get another card than the one they made an offer for.
+ * - The hearts, as far as others see them (D76): otherwise a seller could collect them with one card and show their number
+ *   next to another one. They stay in the lists of the people, and nobody learns there that a private item has changed.
  *
  * @param before what the items were before the change. It is not compared with the titles of the offers,
  * because a checklist can have written the card in its own way since then, and that closes nothing.
  */
-export async function closeMistakenOffers(
+export async function closeMistaken(
   tx: Transaction,
   actorId: string,
   before: ReadonlyMap<string, Description>,
 ): Promise<void> {
   const now = await describeItems(tx, [...before.keys()]);
-  const isSame = (a: Description, b: Description | undefined) =>
-    a.sport === b?.sport && isSameText(a.description, b.description);
   const others = [...before].filter(([itemId, was]) => !isSame(was, now.get(itemId)));
   const itemIds = others.map(([itemId]) => itemId);
+  if (itemIds.length === 0) return;
+  // In the order of the job that tells of these items, or the two could wait for each other for good.
+  const hearts = tx
+    .select({ id: follows.id })
+    .from(follows)
+    .where(and(inArray(follows.itemId, itemIds), eq(follows.knownAsOther, false)))
+    .orderBy(asc(follows.id))
+    .for('update');
+  await tx.update(follows).set({ knownAsOther: true }).where(inArray(follows.id, hearts));
+  await tx.delete(itemWatchers).where(inArray(itemWatchers.itemId, itemIds));
   await closeOffers(tx, actorId, inArray(offers.itemId, itemIds), 'item_changed');
 }
 

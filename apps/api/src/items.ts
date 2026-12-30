@@ -5,7 +5,6 @@ import {
   auditLog,
   cards,
   certLookups,
-  closeOffers,
   type Database,
   isInShownCollection,
   items,
@@ -54,9 +53,10 @@ import { actsFor } from './access.ts';
 import type { Membership } from './accounts.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
 import { refuseFull } from './collection-room.ts';
-import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
+import { closeMistaken, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { idFor } from './ids.ts';
+import { sayWatchers } from './listings.ts';
 import { isRemovalNotice } from './notices.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
@@ -454,11 +454,7 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
-  if (item.certNumber !== null && updated.certNumber !== item.certNumber) {
-    // The same card in another slab. Whoever only adds the number has the same one.
-    await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
-  }
-  if (changesMore) await closeMistakenOffers(tx, userId, before);
+  if (changesMore) await closeMistaken(tx, userId, before);
   if (changesMore || isTakenOut) await closeUnfitOffers(tx, userId, [itemId]);
   if (changesMore) {
     // The copies too: a correction makes all of them what somebody else looks for.
@@ -676,7 +672,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
             },
       flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
       removal: removalOf(item, row.notice, isOwner),
-      ...(row.watchers !== null && { watchers: row.watchers }),
+      ...sayWatchers(row.watchers),
       microseconds: row.microseconds,
     }),
   );

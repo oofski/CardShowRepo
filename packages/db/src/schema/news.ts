@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -152,6 +153,12 @@ export const follows = appSchema.table(
      * null = it has had none yet, or they followed it before we kept this and have had news of another price since.
      */
     firstPriceCents: integer(),
+    /**
+     * Of an item: it has become something else since they followed it, such as another card or another grade. They still have
+     * it in their list, but they are none of those who watch what it is now, and never knew a price of that. Only
+     * closeMistaken() writes it.
+     */
+    knownAsOther: boolean().notNull().default(false),
     /** Of an item: it was a teaser when they followed it, and they still have to hear that it is for sale. */
     knownAsTeaser: boolean().notNull().default(false),
     currency: currency(),
@@ -189,13 +196,18 @@ export const follows = appSchema.table(
 );
 
 /**
- * How many people watch an item, as of the last full hour (D76). Only countPeople() writes it, all of it at once. An item
- * with fewer than `watchers.from` has no row, so also we find no small number anywhere. Without a foreign key: it would
- * lock thousands of items.
+ * How many people watch an item, as of the last midnight in UTC (D76). countPeople() writes it, all of it at once, and an
+ * item that becomes something else loses its row. An item with fewer than `watchers.from` has none, so also we find no
+ * small number anywhere. Without a foreign key: it would lock thousands of items.
  */
 export const itemWatchers = appSchema.table(
   'item_watchers',
-  { itemId: uuid().primaryKey(), people: integer().notNull() },
+  {
+    itemId: uuid().primaryKey(),
+    people: integer().notNull(),
+    /** The day in UTC whose first run has counted it. */
+    countedOn: date().notNull(),
+  },
   (table) => [check('item_watchers_people_check', sql`${table.people} >= 3`)],
 );
 
