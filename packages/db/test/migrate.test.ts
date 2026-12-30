@@ -162,6 +162,28 @@ it('0012 knows who waits for a teaser, and takes the lonely "#" out of the names
   await old.drop();
 });
 
+it('0021 remembers who was taken off the team before', async () => {
+  const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
+  await migrateUpTo(20, old.owner.url);
+  await old.query(`
+    insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at, is_admin)
+      select gen_random_uuid(), handle, 'A', 18, now(), handle in ('an_admin', 'back_again')
+      from unnest(array['an_admin', 'back_again', 'taken_off', 'nobody_special']) handle;
+    insert into app.audit_log (action, entity, entity_id, created_at)
+      select 'user.admin_revoked', 'user', id, day::timestamptz from app.users, unnest(array['2026-12-01', '2026-12-05']) day
+      where handle in ('back_again', 'taken_off')`);
+  await runMigrations(old.owner);
+  expect(
+    await old.query('select handle, admin_revoked_at as at from app.users order by handle'),
+  ).toEqual([
+    { handle: 'an_admin', at: null },
+    { handle: 'back_again', at: null },
+    { handle: 'nobody_special', at: null },
+    { handle: 'taken_off', at: new Date('2026-12-05T00:00:00Z') },
+  ]);
+  await old.drop();
+});
+
 describe('createSchemaCheck', () => {
   let young: TestDatabase;
   let pool: Pool;

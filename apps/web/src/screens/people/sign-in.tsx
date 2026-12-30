@@ -21,7 +21,8 @@ export default function SignIn() {
   const { query } = useAddress();
   const next = safePath(query.get('next'));
   const [kept, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
-  const first = app.hasMailCodes ? 'email' : 'phone';
+  // By phone from /portal, which has named the phone, and in a test version that sends no mails.
+  const first = !app.hasMailCodes || query.get('by') === 'phone' ? 'phone' : 'email';
   // An email address from before is good for nothing in a test version that sends no mails.
   const isGood = app.hasMailCodes || kept.to === undefined || kindOf(kept.to) === 'phone';
   const step = isGood ? kept : {};

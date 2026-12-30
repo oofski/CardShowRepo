@@ -120,6 +120,8 @@ export const SCREENS: readonly ScreenEntry[] = [
 
   // Signing in, and the account
   at('/sign-in', 'stranger', 'Sign in', () => import('./screens/people/sign-in.tsx')),
+  // For our own team. In the first page there is only this line of it, see loadAll().
+  at('/portal', 'anyone', 'Sign in', () => import('./screens/portal/portal.tsx')),
   at('/welcome', 'person', 'Choose your name', () => import('./screens/people/welcome.tsx')),
   at('/news', 'account', 'News', () => import('./screens/people/news.tsx')),
   at('/account', 'account', 'Your account', () => import('./screens/people/account.tsx')),

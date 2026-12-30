@@ -12,7 +12,7 @@
 **Planned work**
 
 - **A new version:** [Changes that the owner asks for](#changes-that-the-owner-asks-for) · [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
-- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
+- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [The door for the team](#the-door-for-the-team) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
 - **On your own computer:** [Try real photos of slabs](#try-real-photos-of-slabs) · [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
 - **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Call the API as an admin](#call-the-api-as-an-admin) · [Measures of the pilot](#measures-of-the-pilot)
 
@@ -301,7 +301,7 @@ This does not go back:
 - What people have done in the meantime. It stays, and that is right. Money that has moved stays moved.
 - A migration with the line `-- contract:`. The version before it does not work any more. Do not roll back, but correct the new version and deploy again.
 - Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
-- A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`.
+- A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`. The same with `team_joined` of migration 0021, which only admins have. It has the line `-- contract:`, but a way back works. Whoever has joined the team stays on it, and is taken off with SQL then ([Accounts](#accounts)).
 - Collections of people without a shop. For a version from before migration 0017 each of them is a small shop: they see an inventory, and could publish a card. Nothing gets public by itself, and the pages of collections are not there. After the next deploy it is as before. A card that somebody has published meanwhile stays for sale without a shop. `select a.id from app.seller_accounts a where not a.is_shop and exists (select from app.items i where i.seller_id = a.id and i.visibility <> 'private');` finds them. Set `is_shop = true` there, because they wanted one.
 - Offers for cards of a collection (migration 0018). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before takes such an offer for one at the booth: an owner without a shop does not see theirs, a yes holds for 30 minutes, and any change of the card ends the open ones. The clock ends all the others. No money can move.
 - The rule about answers of PSA (migration 0019). It has the line `-- contract:`, but no version has a grader connected, so none writes there and a way back works.
@@ -670,6 +670,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
 | `PUSH_PRIVATE_KEY` | API, worker | A secret, from `npm run push:key`. With it phones get news while the app is closed, and without it nothing of that runs. Both services need the same one. With a new one nobody gets news before they have opened the app again. **A restore drill must not have it,** or real people get messages |
 | `ADMIN_SECOND_FACTOR` | API | `required` when it is missing. `off` is only possible in staging, and then an admin needs no code there |
+| `TEAM_EMAIL_DOMAIN` | API | The domain of our own email addresses, such as `example.com`: one, without an @. **Whoever signs in with Microsoft, has an address there and sets up a second step is an admin** (D72). Empty: nobody gets that by their address. First do all of [The door for the team](#the-door-for-the-team) |
 | `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
 | `RELEASE` | API, worker | In the image already: the commit it was built from |
 | `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
@@ -692,6 +693,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `WEBSITE` | `coming-soon` when it is missing: a waitlist, and no way into the app. `open`: everybody may come |
 | `MAIL_CODES` | `on` when it is missing. `off` is for a test version without a mail service: the sign-in only takes phone numbers, and says that these are test numbers with fixed codes and that nothing is sent. The website then has "Sign in" and no "Sign up". Not possible in production |
 | `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: they are let in at once, also while the website is coming soon: [The website](#the-website) |
+| `MICROSOFT_SIGN_IN` | `off` when it is missing. `on`: `/portal` has the button "Sign in with Microsoft". Only once it works at Supabase: [The door for the team](#the-door-for-the-team) |
 | `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
 | `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
 | `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
@@ -718,7 +720,7 @@ docker ps --all --quiet --filter status=exited --filter name=^api- --filter name
    update app.users set signed_out_at = now();
    ```
 
-4. Set the new address in Supabase too (Authentication, URL Configuration).
+4. Set the new address in Supabase too (Authentication, URL Configuration). Without it nobody of our team comes back from Microsoft.
 5. Look: `curl -sI https://<old address>/shows | grep -i -E '^HTTP|^location'` has to say 308 and the new address. Scan a printed code.
 6. Everybody signs in once more and puts the new app on their home screen. The old one opens the new address in the browser after a start or two, and can be removed.
 
@@ -980,6 +982,82 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    ```
 
 **At a show many people have one address.** For each address our limits allow 200 requests for a code, 300 tries to type one, and 1,800 new tokens in five minutes. Wrong passwords count as tokens. Nobody counts the tries for one person, so only the length of a code stops a guess: that is why it has 8 digits by email. For admins there is the second factor on top. [The check against bots](#the-check-against-bots) would stop more.
+
+## The door for the team
+
+**`https://<our domain>/portal` is where our team signs in.** Whoever has an email address of the company taps "Sign in with Microsoft", and is in the dashboard after their second step (D72). It needs a one-time setup at Microsoft and at Supabase. Not tried with a real account at either of them. Supabase describes the same in [Sign in with Azure](https://supabase.com/docs/guides/auth/social-login/auth-azure): Azure is their name for Microsoft.
+
+### Set it up, once
+
+A person does it who may change the directory of the company at Microsoft. **In this order:** the button comes before the last checks, because they need it, and `TEAM_EMAIL_DOMAIN` comes last. Without that nobody gets any rights.
+
+1. **Register the app.** [entra.microsoft.com](https://entra.microsoft.com), App registrations, New registration. Any name, such as "Dealt Cards team".
+   - Supported account types: **only this organization's directory (single tenant).** This is what keeps people of other companies out of our sign-in.
+   - Redirect URI: "Web", and `https://<project>.supabase.co/auth/v1/callback`
+2. **Write down** the "Application (client) ID" and the "Directory (tenant) ID" from its overview.
+3. **Make a secret:** Certificates & secrets, New client secret. Copy the **Value**, not the ID. It shows only once, so it goes into the password manager at once, and nowhere else. **Put its end date into the calendar of two people, two weeks before.** After that day nobody comes in with Microsoft.
+4. **Let Microsoft say whether an address is really ours.** Open the Manifest of the app, find `optionalClaims`, put this in its place, and save. It is from "Guarding against unverified email domains" on Supabase's page:
+
+   ```json
+   "optionalClaims": {
+     "idToken": [
+       { "name": "xms_edov", "source": null, "essential": false, "additionalProperties": [] },
+       { "name": "email", "source": null, "essential": false, "additionalProperties": [] }
+     ],
+     "accessToken": [
+       { "name": "xms_edov", "source": null, "essential": false, "additionalProperties": [] }
+     ],
+     "saml2Token": []
+   },
+   ```
+
+   **Do not leave this out:** without it, whoever can give a user in our directory the address of a customer gets into the account of that customer. And nobody of us gets any rights.
+5. **Only for the people that you choose** (recommended): Enterprise applications, the same app, Properties, "Assignment required": Yes. Then Users and groups: add each one. Guests in the directory cannot come in then either. After that nobody can agree for themselves to what the app may read, so do it for all of them: the same app, Permissions, "Grant admin consent". (That is how we know Microsoft. Nobody has looked it up or tried it.)
+6. **At Supabase:** Authentication, Sign In / Providers, Azure. Switch it on. Client ID and secret are from steps 2 and 3. Azure Tenant URL: `https://login.microsoftonline.com/<directory id>`, with nothing after it. **Never leave the last one empty:** then the button leads to the sign-in for every company. Filled in it does not keep other companies out by itself. The choice in step 1 does.
+   `supabase/config.toml` says nothing of this, so `npm run supabase:push` leaves it alone. `npm run supabase:diff` lists it as `[remote-only]`.
+7. **Look at the directory:** "One directory only" [below](#look-whether-it-is-safe).
+8. **Show the button:** set `MICROSOFT_SIGN_IN=on` for the web app (`web.env`), and start it anew as in [Settings](#settings). Leave `TEAM_EMAIL_DOMAIN` empty.
+9. **Try it, before anybody gets rights by it.** Sign in once at `/portal` with a work account. After choosing a name it has to say "This login is not on the team." Then do the other checks below. **"Who has come so far" has to answer with one line, our directory, and `true` or `1`.** With an empty `vouched` step 4 is missing, and nobody would get in.
+10. **Let the team in:** set `TEAM_EMAIL_DOMAIN` for the API (`production.env`), and start it anew. The migration of this version has to be done by then. Open `/portal` again: now it asks for the second step, and leads to the dashboard after that.
+
+The way back needs nothing else: Supabase sends people to `/portal` of the address in "Site URL", which is `APP_URL`.
+
+### Look whether it is safe
+
+During the setup (steps 7 and 9), after each change at Microsoft or Supabase, and once every three months:
+
+- **One directory only.** At Microsoft, on the overview of the app: "Supported account types" has to say "My organization only". And at Supabase, from any computer:
+
+  ```bash
+  curl -sS -o /dev/null -w '%{redirect_url}\n' "https://<project>.supabase.co/auth/v1/authorize?provider=azure&scopes=email" | cut -d'?' -f1
+  ```
+
+  It has to answer `https://login.microsoftonline.com/<our directory id>/oauth2/v2.0/authorize`. `common`, `organizations` or `consumers` in the middle: the Azure Tenant URL is missing. Switch Azure off at Supabase until it is right.
+- **A private Microsoft account does not get in.** Try one in a private window at `/portal`. Microsoft itself has to refuse it.
+- **Who has come so far:**
+
+  ```sql
+  select i.identity_data ->> 'iss' as directory, i.identity_data -> 'custom_claims' ->> 'xms_edov' as vouched, count(*)
+  from auth.identities i where i.provider = 'azure' group by 1, 2;
+  ```
+
+  One line is right: our directory, and `true` or `1`. No line: nobody has signed in with Microsoft yet. An empty `vouched` means that step 4 is missing. It stays until they sign in again. Another directory: switch Azure off, and go on with [An admin account was taken over](#an-admin-account-was-taken-over).
+- **Who is on the team:** "Your team" on the dashboard. Do you know everybody, and does everybody have their second step?
+
+### When something is wrong
+
+| What people read at `/portal` | What it is |
+| --- | --- |
+| "That did not work. Try again.", for everybody and after Microsoft | Most often **the secret has run out.** Make a new one (step 3), put it in at Supabase (step 6), try, and delete the old one at Microsoft. Nothing has to start anew. Until then the phone number is the way in, for those who have one on their account |
+| "This Microsoft account is not one of ours." | Microsoft does not stand up for the address, or nobody has added this person in step 5. Look whether our domain is verified in the directory |
+| "That did not work. Try again.", for one person | They have loaded the page again while it signed them in. The next try helps |
+| "Microsoft gave us no email address for this account." | At Microsoft their user has no email address, most often because the mailbox is not set up yet |
+| "This login is not on the team." | They came with a code and not with Microsoft, their address is not one of `TEAM_EMAIL_DOMAIN`, Microsoft does not stand up for it (`vouched` above is empty), or somebody has taken them off |
+| "Type the code from your authenticator app.", and they have none | Somebody has set one up for this account before, such as whoever had the address earlier. Nobody has any rights by it. See "By hand" in [Accounts](#accounts) |
+| "That took too long." | More than five minutes at Microsoft: Supabase forgets the sign-in then. They start again. It happens on the first day, when Microsoft wants a new password first |
+| Microsoft says "Need admin approval" | "Grant admin consent" in step 5 is missing |
+| "Second step is missing" for everybody in "Your team", and nobody new gets in | The database cannot read the tables of Supabase Auth, because they are not next to ours or have changed. `select app.has_second_step('<user id>')` in the SQL editor has to say `true` for somebody who has it. The functions are at the end of `packages/db/migrations/0021_team.sql`. Nobody loses their rights by it |
+| A page of Microsoft with a number that begins with AADSTS | Microsoft says it itself, and they never came back to us. `50020`: an account of somebody else. `50105`: not added in step 5 |
 
 ## Stripe
 
@@ -1608,12 +1686,17 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
   The first line ends the sign-ins at Supabase, so no phone gets a new token. The second one makes our API refuse the tokens that are still out there, and the app on the lost phone then deletes the inventory with its costs at its next contact. The third one stops news on its locked screen. They can sign in again right after that.
 
-- **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
+- **On the team.** Everybody on the team is an admin. They open `https://<our domain>/portal`, tap "Sign in with Microsoft", and use their work email. The first time they choose a name and set up their second step: an app for codes, such as Google Authenticator or 1Password, best on two phones at the same moment. After that they are on the team, and the others read in the app that they are new. Nobody has to do anything else ([The door for the team](#the-door-for-the-team)). **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
+- **Take somebody off the team,** the same day when somebody leaves. Both, in this order:
+  1. **Close the door at Microsoft:** [entra.microsoft.com](https://entra.microsoft.com), Users, the person, "Block sign-in". Or, when only the app is meant, take them out of its list (step 5 of [Set it up, once](#set-it-up-once)). The bin alone is not enough for somebody whose account here is another one, with a phone number or a private email: they could sign in with Microsoft, get a second account, and be on the team again. We cannot see that the two are one person.
+  2. **Take the rights away:** dashboard, "Your team", the bin next to their name. Do it for each account of theirs. It counts with their next request, and signing in to that account again does not bring it back. "Let them in again" below the list does. Nobody can take off themselves. Without this a phone that is signed in stays so, and a phone number on the account still works.
 
-  Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
+  Sentry gets an `AdminAlarm` (`admin_taken_off`) each time, so say to the others that it was you.
+- **Never give the address of somebody who has left to somebody else.** The new person would get into the old account, with its cards and its messages, and the old one could still get in too, with a phone number. When it has to be: first give the old account another address, as in "Somebody wants another email address" below. The new person then gets an account of their own.
+- **By hand, for an emergency:** nobody can come in with Microsoft, or the account has an authenticator app that is not theirs. Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
 
-  1. They sign up in the app like everyone else, and install an app for codes, such as Google Authenticator or 1Password.
-  2. They tap "Sign out on all my phones" under Your account and sign in again. Now nobody else is in the account.
+  1. They sign up in the app like everyone else, and install an app for codes.
+  2. They tap "Sign out on all my phones" under Your account and sign in again. Now nobody else is in the account. Is there an authenticator app already that is not theirs? Delete it: `delete from auth.mfa_factors where user_id = '<user id>'`.
   3. A person runs this on the database:
 
      ```sql
@@ -1621,10 +1704,10 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
        update app.users set is_admin = true where handle = '<handle>' and not is_admin returning id
      )
      insert into app.audit_log (action, entity, entity_id, after)
-     select 'user.admin_granted', 'user', id, '{"isAdmin": true}' from changed;
+     select 'user.admin_granted', 'user', id, '{"isAdmin": true, "how": "by_hand"}' from changed;
      ```
 
-  4. They close the app and open it again. Under Your account, "For admins", is **Second step**. They tap "Set it up", scan the code with the app for codes, and type the six digits that it shows. Best they scan it with a second phone at the same moment, or tap "Add a second phone" afterwards.
+  4. They open `/portal`, or close the app and open it again. Under Your account, "For admins", is **Second step**. They tap "Set it up", scan the code with the app for codes, and type the six digits that it shows. Best they scan it with a second phone at the same moment, or tap "Add a second phone" afterwards.
   5. Look whether it was them. There has to be one line with `verified`, or two with a second phone that was added afterwards, and all of them from the last minutes:
 
      ```sql
@@ -1635,7 +1718,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
      Something else is there, or nothing? Take the rights away again and delete these lines, both as below, and begin anew.
 
 - **"Type the code from your authenticator app":** the app asks an admin for it after each sign-in and every 12 hours. Without the code they have no more rights than everyone else (`second_factor_required`).
-- **An admin has lost their phone:** make sure that it is really them. With a second phone for codes they can go on, but the lost one still gives codes. So take all of them away in any case, `delete from auth.mfa_factors where user_id = '<user id>'`, and then do steps 2, 4 and 5 again at once. If they cannot do it now, take their admin rights away until then:
+- **An admin has lost their phone:** make sure that it is really them. With a second phone for codes they can go on, but the lost one still gives codes. So take all of them away in any case, `delete from auth.mfa_factors where user_id = '<user id>'`, and then do steps 2, 4 and 5 of "By hand" at once. If they cannot do it now, take their admin rights away until then:
 
   ```sql
   with changed as (
@@ -1644,6 +1727,8 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   insert into app.audit_log (action, entity, entity_id, before, after)
   select 'user.admin_revoked', 'user', id, '{"isAdmin": true}', '{"isAdmin": false}' from changed;
   ```
+
+  They are off the team then, also with Microsoft: the database keeps the day by itself. "Let them in again" on the dashboard ends that, after they have their second step.
 
 - **Lock someone out:** an admin opens Your account, "Owner dashboard", People, "See all" below "Everybody with an account", finds them by name, short name, email or phone number (whoever has just the short name that you type stands at the top), and taps "Lock the account" on their page. The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
 - **The same page** has "Give them a plan", and "Trust this seller" for somebody who has passed the check of Stripe.
@@ -1759,6 +1844,7 @@ npm run openapi:freeze -- --accept-breaks
 | Code | What happened |
 | --- | --- |
 | `admin_suspended` | An admin has suspended another admin |
+| `admin_taken_off` | An admin has taken another one off the team |
 | `suspensions.<number>` | One admin has suspended more than 5 people in an hour |
 | `adminActions.<number>` | One admin did more than 60 things in an hour. Looking does not count |
 
@@ -1793,7 +1879,9 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
    commit;
    ```
 
-3. **Let the other admin in again,** when the thief has suspended them:
+   They do not get the rights back with Microsoft either. When the account at Microsoft was taken too, close it there first (Users, "Block sign-in").
+
+3. **Let the other admin in again,** when the thief has suspended them. Were they taken off the team? Then also step 3 of "By hand" in [Accounts](#accounts):
 
    ```sql
    with changed as (
@@ -1817,11 +1905,12 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
    | `rating.removed`, `notice.sent` | On the page of the person: "Take it back". The column `after` of `notice.sent` has their `userId`, and `select handle from app.users where id = '<userId>'` gives the short name for the search in the list of people |
    | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
    | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
+   | `user.admin_granted`, `user.admin_revoked` | On the dashboard, "Your team": take off whom you do not know, and let in again whom the thief has taken off |
    | `seller.plan_granted`, `user.trust_changed` | On the page of the person: "Give them a plan", "Trust this seller" |
    | `report.read`, `thread.read`, `dispute.read` | They have read private messages and notes. Ask the lawyer whether these people have to be told |
    | Nothing | They could look at the email and phone number of everybody with an account and on the waitlist, and that is not written down (D70). So take it that they did, and ask the lawyer the same. `waitlist.taken` in the list: they have the waitlist in a file |
 
-5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them: a thief who had the session can have added a number of their own. The command under "Somebody wants another email address" in [Accounts](#accounts) changes the address. Whoever reads their mails can sign in as them, so they change the password of their mailbox first. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
+5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them: a thief who had the session can have added a number of their own. The command under "Somebody wants another email address" in [Accounts](#accounts) changes the address. Whoever reads their mails can sign in as them, so they change the password of their mailbox first. Lift the suspension with step 3, and then begin with step 2 of "By hand" in [Accounts](#accounts).
 
 **The history cannot be erased with the keys of the app.** Whoever has the account at Supabase or the password of `postgres` can do it. Then go on with [A key got out](#a-key-got-out).
 

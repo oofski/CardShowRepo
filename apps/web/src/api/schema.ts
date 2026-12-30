@@ -1953,6 +1953,40 @@ note?: string | undefined;
 };};
 answer: AdminUser;
 };
+/** Ask to be let in to the team */
+'POST /v1/me/team': {
+input: {};
+answer: {
+isOnTeam: boolean;
+/** They have to type the code of a second factor first. Without isOnTeam: ask again after that, and they are on the team. With isOnTeam: their rights do not count before */
+needsCode: boolean;
+};
+};
+/** See who is on the team */
+'GET /v1/admin/team': {
+input: {};
+answer: {
+team: (TeamMember)[];
+};
+};
+/** Take somebody off the team */
+'DELETE /v1/admin/team/{handle}': {
+input: {path: {
+handle: string;
+};};
+answer: {
+team: (TeamMember)[];
+};
+};
+/** Let somebody in to the team again */
+'POST /v1/admin/team/{handle}': {
+input: {path: {
+handle: string;
+};};
+answer: {
+team: (TeamMember)[];
+};
+};
 /** See how the business does */
 'GET /v1/admin/business': {
 input: {query: {
@@ -3655,7 +3689,7 @@ export type Notification = {
 id: string;
 /** item_cheaper: something you follow is cheaper, or for sale now. The text says which */
 kind: 'offer_received' | 'offer_countered' | 'offer_accepted' | 'offer_declined' | 'offer_ended' | 'hold_ended' | 'bid_received' | 'bid_accepted' | 'bid_ended' | 'sale_paid' | 'payment_failed' | 'sale_cancelled' | 'sale_shipped' | 'sale_delivered' | 'sale_completed' | 'sale_refunded' | 'dispute' | 'message_received' | 'want_offered' | 'item_cheaper' | 'seller_listed' | 'show_changed' | 'booth_changed' | 'staff_invited' | 'notice';
-/** What has happened, in English. It has no card, amount or name, as on a locked phone */
+/** What has happened, in English. It has no card, amount or name, as on a locked phone. Only an admin reads the name of somebody who is new on their team */
 text: string;
 /** What it is about: a card, a show or a seller. null = several things, or it is not public any more */
 title: string | null;
@@ -4333,6 +4367,24 @@ paidUntil: string | null;
 /** It is cancelled and ends then. null = it goes on */
 endsAt: string | null;
 payBefore: string | null;
+};
+
+export type TeamMember = {
+handle: string;
+displayName: string;
+/** null = none that is confirmed */
+email: string | null;
+/** suspended: they have no rights until it is over */
+status: 'active' | 'suspended';
+/** When they got the rights last. null = by hand, and nobody has written it down */
+since: string | null;
+/** null = they are on the team */
+takenOffAt: string | null;
+/** An authenticator app is set up. Without one their rights do not count */
+hasSecondStep: boolean;
+/** Microsoft knows this account by its email. false: once they are taken off, they can still join with another account and a work email, until their account at Microsoft is closed */
+isFromMicrosoft: boolean;
+isYou: boolean;
 };
 
 export type Thread = {

@@ -75,6 +75,9 @@ verify_enabled = false
 [auth.oauth_server]
 enabled = false
 
+# Not in here: Microsoft for our own team ([auth.external.azure]). A person sets it in the dashboard, because this file
+# would need the secret (docs/RUNBOOK.md, "The door for the team").
+
 # So that the owner of an account hears of what a thief does with it.
 [auth.email.notification.password_changed]
 enabled = true

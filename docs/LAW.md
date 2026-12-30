@@ -43,10 +43,11 @@ There is no password. People get a code by email or by text message. Supabase Au
 
 | What | From whom, and what for | How long | Who sees it | How it goes | Read in |
 | --- | --- | --- | --- | --- | --- |
-| Email address and phone number, and when each was confirmed: `auth.users`, `auth.identities`, and a copy in `app.users` | The person, to sign in. Both together are the first level, which offers, messages and selling need | No end | The person, and we. Admins in the app, in a list of everybody and on the page of a person (D70). That is not written down. No buyer, no seller and nobody who works for a shop sees them. An owner sees the address that they have invited themselves | By hand. The person can add the one that is missing. Another email address is changed by us | `packages/db/src/schema/accounts.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/admin-people.ts`, `apps/api/src/admin-sellers.ts` |
+| Email address and phone number, and when each was confirmed: `auth.users`, `auth.identities`, and a copy in `app.users` | The person, to sign in. Both together are the first level, which offers, messages and selling need | No end | The person, and we. Admins in the app, in a list of everybody and on the page of a person (D70). That is not written down. **Everybody with an email address of our company can become an admin by themselves,** by signing in with Microsoft and setting up a second step (D72). Admins also see who else is one, with the email address. No buyer, no seller and nobody who works for a shop sees them. An owner sees the address that they have invited themselves | By hand. The person can add the one that is missing. Another email address is changed by us | `packages/db/src/schema/accounts.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/admin-people.ts`, `apps/api/src/admin-sellers.ts` |
 | Email address or phone number of somebody who only asked for a code, or typed it and never chose a name: `auth.users` | The person | No end. Nobody cleans up | We | By hand | Seen in the database of the sign-in server on our own machine |
 | Each sign-in: network address, name of the browser, times: `auth.sessions` | The browser. Supabase writes it, and we do not use it | Until the sign-out. We have set no end. Not in the backups | We | The person signs out, on this phone or on all | The same, and `backup/backup.sh` |
 | The history of sign-ins and of changes to them: `auth.audit_log_entries`. It has the email address or phone number, and for the second step of an admin the network address too | Supabase, to find out who got into an account | No end. In the backups | We | By hand | The same, and `docs/RUNBOOK.md` ("Set up the Supabase project") |
+| What Microsoft says about somebody of our team who signs in there: name, email address, and the ids of the person and of our company at Microsoft: `auth.identities`, `auth.users` | Microsoft | No end | We | By hand | `apps/web/src/auth/microsoft.ts`, `docs/RUNBOOK.md` ("The door for the team") |
 | The second step of admins: `auth.mfa_factors`, `auth.mfa_challenges` | The admin | No end. The challenges are not in the backups | We | By hand | The same, and `supabase/config.toml` |
 | Since when a person has signed out everywhere: `app.users` | The person | No end | We | Not at all | `apps/api/src/accounts.ts` |
 
@@ -135,6 +136,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | What was sent and has no clear answer yet, with its text. So that nothing goes out twice | It counts for an hour, and goes at the sign-out at the latest | `apps/web/src/api/unanswered.ts` |
 | The address of this phone for news | Until the sign-out | `apps/web/src/offline/push.ts` |
 | The email address or phone number that was typed at the sign-in, and what the person wanted to do, such as an offer | It counts for half an hour, and goes when somebody has signed in or the app looks for it again | `apps/web/src/auth/steps.ts` |
+| Only for our team: a number made at random that belongs to a sign-in with Microsoft which has begun | It counts for ten minutes, and goes when they are back, open that page again or close the tab | `apps/web/src/auth/microsoft.ts` |
 | The phone number or email address that somebody has begun to confirm after the sign-up | It counts for half an hour, and stays until it is confirmed there, or the sign-out | `apps/web/src/screens/people/ConfirmSheet.tsx` |
 | Cards, photos and sales that wait until they can be sent | Photos until they are sent, cards and sales a day longer. What is not sent also stays after a sign-out, when the person wants that (Q95) | `apps/web/src/offline/store.ts`, `apps/web/src/offline/verdicts.ts`, `apps/web/src/leave.ts` |
 | **[payments]** That somebody has gone to a page of Stripe, without its address | Until they are back, or the sign-out | `apps/web/src/screens/shop/stripe-pages.tsx` |
@@ -152,6 +154,7 @@ We sell none.
 | Database, sign-in and photos | Supabase, in the region ______ | Everything in the tables above |
 | Emails with the codes | ______ (Q76) | Email address and code |
 | Text messages with the codes | ______ (Q76) | Phone number and code |
+| Sign-in of our own team | Microsoft | That somebody of our team signs in, and when. Nothing about anybody else |
 | Host of the services | ______ (Q16) | Everything that goes through them, and the logs |
 | Backups | ______ (Q75) | Encrypted files, and never the password |
 | Reports about mistakes | Sentry | See above |
@@ -178,7 +181,7 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 - **Names:** two short names that look the same cannot exist. A name cannot have words such as "official", "support" or "verified" (Q85).
 - **Reports:** whoever has an account can report a card, a message, a person or a rating. 20 reports of one person can be open (`moderation.openReportsPerPerson` = 20). Nothing happens by itself. An admin can take a card or a rating down, warn somebody, or lock an account. The person reads the reason and a note, and can answer once. No admin can decide about their own account or their own deal. No time is set in which we have to look.
 - **Whoever is locked out** cannot use the account, and their cards are not shown. Sales that still run go on.
-- **Admins** type a second code every 12 hours (`moderation.secondFactorHours` = 12). Opening a report, a conversation or a problem is written down. Looking at a person, a card, the waitlist or the list of everybody with an account is not (D70).
+- **Admins** are the people of our own company with an email address there, unless one of them has taken somebody off (D72). They type a second code every 12 hours (`moderation.secondFactorHours` = 12). Opening a report, a conversation or a problem is written down. Looking at a person, a card, the waitlist or the list of everybody with an account is not (D70).
 - **Everybody can see** which seller stands at which table with which cards at what price.
 - **Length of texts:** a message has at most 2,000 characters (`messages.maxLength` = 2000).
 
@@ -216,4 +219,4 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write, and for a text message to those who typed a phone number (the rules for text messages in the United States ask for consent), and may an address or a number be on the list that nobody has confirmed? Is "18+ only" next to the form enough?
 13. Is the tick for the age enough, and what do we do when we learn that somebody is younger?
 14. Two people agree here on a card that one of them only shows in a collection, and pay each other outside the app (Q116). We take no money and no fee, and hold nothing. Is what the app says about that enough, and what else do we owe the two?
-15. Admins see the email address and the phone number of everybody with an account and of everybody on the waitlist (D70). The notice about data has to say so. In which words, and is it right that we write down who downloads the list and not who looks at it?
+15. Admins see the email address and the phone number of everybody with an account and of everybody on the waitlist (D70), and everybody with an email address of our company can become one (D72). The notice about data has to say so. In which words, and is it right that we write down who downloads the list and not who looks at it?

@@ -1150,3 +1150,39 @@ The founder has compared the app with their own design and said yes to three cha
 - What was written before keeps its words: news that is stored, and "What is new".
 - A test reads every text in the code and fails when "table" comes back for the place of a seller (`apps/web/test/booth-word.test.ts`). It has a list of the texts that may say it, each with the reason.
 - **Known limit:** four pictures of the website still show the old words: `table` (the sign "Table 214"), `app-card` and `app-who` ("Table 214"), and `app-offer` ("Sold at the table").
+
+### D72. The door for the team (2026-12-29)
+
+The founder wants a way to the dashboard on our own domain, for whoever has an email address of the company. Until now somebody had to know the address `/admin`, and a person at the database made each admin.
+
+- **`/portal` is the door:** "Sign in with Microsoft" with the work email, and a phone number as the other way. Whoever is on the team goes straight on to the dashboard. Everybody else reads that this login is not on the team, and nothing about who is.
+- **Who gets the rights of an admin by themselves:** somebody whose sign-in on this phone came from Microsoft, whose email address Supabase Auth has confirmed, whose address at Microsoft is the same one, for which Microsoft stands up (the claim `xms_edov`), and whose address ends in exactly the domain of the setting `TEAM_EMAIL_DOMAIN`. No domain below it, and nothing that only looks like it. All of it is from the signed token and from Supabase, never from what a person or a browser can write. Without the setting nobody gets anything, and all is as before.
+- **First the second step, and then the rights.** The same sign-in has to have both, Microsoft and the code of an authenticator app, before somebody is on the team. So a new colleague sets the app up at the door, and is on the team after that. The rights also count only with the second factor (D34), at each sign-in. Signing in with Microsoft does not replace it, also when Microsoft has asked for a code of its own.
+- **It is written down once,** in the history with "how", and the others on the team read in the app who is new. It is not sent to phones, because names never are.
+- **"Your team" on the dashboard** has everybody with the rights, since when, and whether their second step is set up. An admin takes somebody off after a question. It counts with their next request, and signing in to this account again does not bring the rights back, because the database keeps the day. "Let them in again" does. **It holds for the account and not for the person:** an admin who was made by hand, with a phone number or a private email, has a second account as soon as they sign in with Microsoft, and that one can join. No code can know that the two are one person. So the list knows who came from Microsoft, the question says it for everybody else, and the RUNBOOK closes the account at Microsoft first. Nobody takes off themselves, or the last one whose second step works. Taking somebody off sends us the report `AdminAlarm`, as locking an admin out does: otherwise a thief would have a quiet way to be alone.
+
+**The guard in the database is no longer as strict, and that is on purpose.** Since M7 the app itself could make nobody an admin, whatever its code did (migration 0010). Now it can, in two cases that the database checks itself (migration 0021): the tables of Supabase Auth say that Microsoft has named this person by the same address and stands up for it, or the person was an admin before. The app cannot write either of the two. So whoever has the keys of the app still makes no admin out of any other account, but they could let in somebody again who was taken off.
+
+**Can somebody get in over an account that is not theirs?** Supabase Auth makes one account out of two sign-ins with the same confirmed address. We have tried what that means with the real server (v2.200.0) and a stand-in for Microsoft:
+
+| Who | What happens |
+| --- | --- |
+| Somebody signs up with an address of ours and never confirms it, and then its owner comes with Microsoft | The owner gets the account. The password of the other one is gone |
+| Somebody had the address before, and their old phone is still signed in with a code by mail | The old phone gets no rights: its sign-in did not come from Microsoft, although its next token names Microsoft too. When the new owner comes in, every other sign-in of the account ends before the rights are there |
+| Somebody had the address before, and can still sign in to the account with a phone number or a password of their own | They get no rights, because they do not come from Microsoft. Once the owner has set up their authenticator app, the other one has no code for the account. When the other one is quicker and sets up an app of their own, the owner has no code, and nobody gets any rights until a person has found out whose it is |
+| Microsoft names an address that it does not stand up for (`xms_edov` is false) | Supabase refuses the sign-in |
+| **The app at Microsoft does not send `xms_edov`** | Nobody gets the rights of an admin. **But Supabase believes every address:** whoever can give a user in our directory the address of a customer then gets into the account of that customer |
+| Somebody follows a link with a code of a thief | Nothing. The code is good only in the tab where the sign-in began, once, and for a few minutes |
+| Somebody follows a link to our sign-in at Supabase that a stranger has put together without a challenge | Supabase sends their own tokens back in the address. `/portal` does not read them and takes them out of the address at once, so that nobody copies them to somebody else |
+
+**For the rights our code and the database check what Microsoft says,** so a mistake in the setup makes nobody an admin. `xms_edov` also keeps other companies out, because as far as we know only one directory at Microsoft can have our domain. For the accounts of customers no code of ours can check anything, because Supabase signs people in without asking us. What protects those stands at Microsoft and at Supabase: `xms_edov` is switched on, and the app at Microsoft is only for our own directory. The address of the directory at Supabase alone is not enough: it decides where the button leads, but Supabase also takes a token of another directory that somebody sends to it directly. How to look is in the [RUNBOOK](RUNBOOK.md#the-door-for-the-team).
+
+- **Known limits:**
+  - Whoever has a mailbox of the company can see the email and the phone number of everybody, once they have set up their second step. So only people who may see that get a mailbox.
+  - Whoever is taken off and has a second account can join with that, as long as they can sign in at Microsoft.
+  - On other pages than `/portal` the tokens of such a link by a stranger would stay in the address. Whoever has made the link does not get them.
+  - A mailbox that is closed takes no rights away. Somebody on the team has to take them off, and an address should never be given to a second person.
+  - Who is still in the company is only looked at when somebody signs in with Microsoft, and not again after that.
+- Supabase forgets a sign-in after five minutes at Microsoft, and then also that it began at `/portal`: it sends people to the start of the website. So the web server sends whoever comes there with such a mistake on to `/portal`, which says that it took too long.
+- **Not tried:** a real Microsoft account and a hosted Supabase project. The migration ran on Supabase's own Postgres with its roles.
+- API 1.14.0, which only grew. Migration 0021 adds one column, and remembers who was taken off before.

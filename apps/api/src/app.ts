@@ -63,6 +63,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { showRoutes } from './routes/shows.ts';
 import { sitemapRoutes } from './routes/sitemap.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
+import { teamRoutes } from './routes/team.ts';
 import { waitlistRoutes } from './routes/waitlist.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 
@@ -90,6 +91,8 @@ export interface AppDependencies {
   pushKey?: string | undefined;
   /** Without one an admin has no more rights than everyone else (D34). */
   adminsNeedSecondFactor: boolean;
+  /** Whoever comes from Microsoft with an address there is an admin (D72). Without it nobody is by their address. */
+  teamEmailDomain?: string | undefined;
   limits: BusinessConfig['limits'];
   limiter?: Limiter;
   clientAddress: ClientAddress;
@@ -139,7 +142,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.13.0', // from here on it can only grow, see contract.ts
+        version: '1.14.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -224,6 +227,13 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(followRoutes, photos);
   await app.register(noticeRoutes, { pool });
   await app.register(adminRoutes, { pool, jobs, reportError, networkFor });
+  await app.register(teamRoutes, {
+    pool,
+    auth,
+    reportError,
+    adminsNeedSecondFactor,
+    teamEmailDomain: deps.teamEmailDomain,
+  });
   await app.register(adminDashboardRoutes, { pool, healthPool: deps.healthPool ?? pool });
   await app.register(adminReportRoutes, photos);
   await app.register(adminItemRoutes, photos);

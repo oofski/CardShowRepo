@@ -13,6 +13,8 @@ export interface AccessToken {
   phone: string | null;
   /** They have proved it with a code from an app too, not longer ago than businessConfig allows. */
   hasSecondFactor: boolean;
+  /** This sign-in, and not only another one of the same person, came from Microsoft. */
+  cameWithMicrosoft: boolean;
   /** When this phone was signed in. The tokens that it gets after that keep the time. */
   signedInAt: Date;
   issuedAt: Date;
@@ -33,8 +35,14 @@ export interface AuthProvider {
   checkSession: (token: string) => Promise<void>;
   /** Ends all sign-ins of the owner of the token. The tokens that are out there still pass verifyToken(). */
   endSessions: (token: string) => Promise<void>;
+  /** The same without the sign-in of this token itself. */
+  endOtherSessions: (token: string) => Promise<void>;
   /** Asks the provider, as the owner of the token. Fails for a signed-out, banned or deleted user. */
   fetchConfirmedContacts: (token: string) => Promise<ConfirmedContacts>;
+  /**
+   * The same way. undefined: Microsoft has not named this person by their confirmed address, or does not stand up for it.
+   */
+  fetchMicrosoftContacts: (token: string) => Promise<ConfirmedContacts | undefined>;
   /** Settings at the provider that would lock everyone out, or let them skip a confirmation. */
   findProblems: () => Promise<string[]>;
 }
@@ -64,7 +72,18 @@ const claimsSchema = z.object({
   aal: z.unknown().optional(),
   /** How they have signed in, and when. A refresh keeps the times, so the session of an admin gets old. */
   amr: z.array(z.object({ method: z.string(), timestamp: z.number() })).catch([]),
+  /** Every way that they have ever used. Only Supabase writes it, and it is the same in all of their sign-ins. */
+  app_metadata: z.object({ providers: z.array(z.string()) }).catch({ providers: [] }),
 });
+
+/** What Supabase calls Microsoft. */
+const MICROSOFT = 'azure';
+
+/**
+ * What Microsoft says about the domain of the address: it belongs to the directory that the person is from. Without this
+ * claim Supabase believes every address, and we do not (D72). Microsoft writes it as a yes or as a 1.
+ */
+const VOUCHED = new Set<unknown>([true, 'true', 1, '1']);
 
 const userSchema = z.object({
   id: z.uuid(),
@@ -72,7 +91,22 @@ const userSchema = z.object({
   email_confirmed_at: z.coerce.date().nullish(),
   phone: z.string().nullish(),
   phone_confirmed_at: z.coerce.date().nullish(),
+  /** What each provider has said about them. People cannot edit it. */
+  identities: z
+    .array(
+      z.object({
+        provider: z.string(),
+        identity_data: z
+          .object({
+            email: z.string().nullish(),
+            custom_claims: z.object({ xms_edov: z.unknown() }).nullish().catch(null),
+          })
+          .nullish(),
+      }),
+    )
+    .nullish(),
 });
+type AuthUser = z.infer<typeof userSchema>;
 
 const sessionOverSchema = z.object({ error_code: z.literal('session_not_found') });
 
@@ -180,11 +214,20 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
     }
   }
 
-  async function fetchUser(token: string): Promise<z.infer<typeof userSchema>> {
+  async function fetchUser(token: string): Promise<AuthUser> {
     const { status, body } = await ask('GET', '/user', token);
     // 403 is about the token, the session or the user. 401 is about our own key.
     if (status === 403) throw new InvalidTokenError();
     return parseAnswer(userSchema, status, body);
+  }
+
+  async function logOut(token: string, scope: 'global' | 'others'): Promise<void> {
+    const { status, body } = await ask('POST', `/logout?scope=${scope}`, token);
+    if (status === 204) return;
+    // It was done before, and we did not hear of it. The others go on when only this one is over.
+    if (scope === 'global' && sessionOverSchema.safeParse(body).success) return;
+    if (status === 403) throw new InvalidTokenError();
+    throw unavailable(new Error(`HTTP ${status}`));
   }
 
   return {
@@ -206,12 +249,17 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       }
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) throw new InvalidTokenError(claims.error);
-      const { sub, iat, email, phone, aal, amr } = claims.data;
+      const { sub, iat, email, phone, aal, amr, app_metadata } = claims.data;
       return {
         userId: sub,
         email: email || null,
         phone: withPlus(phone),
         hasSecondFactor: aal === 'aal2' && amr.some(isCodeOfToday),
+        // The first is true for every sign-in of an account that Microsoft was used for once, also for an older one that
+        // somebody else can still have on their phone. The second is about this one.
+        cameWithMicrosoft:
+          app_metadata.providers.includes(MICROSOFT) &&
+          amr.some(({ method }) => method === 'oauth'),
         signedInAt: new Date(Math.min(iat, ...amr.map(({ timestamp }) => timestamp)) * 1_000),
         issuedAt: new Date(iat * 1_000),
       };
@@ -221,24 +269,24 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       await fetchUser(token);
     },
 
-    async endSessions(token) {
-      const { status, body } = await ask('POST', '/logout?scope=global', token);
-      // Or it was done before, and we did not hear of it.
-      if (status === 204 || sessionOverSchema.safeParse(body).success) return;
-      if (status === 403) throw new InvalidTokenError();
-      throw unavailable(new Error(`HTTP ${status}`));
-    },
+    endSessions: (token) => logOut(token, 'global'),
+    endOtherSessions: (token) => logOut(token, 'others'),
 
     async fetchConfirmedContacts(token) {
+      return confirmedIn(await fetchUser(token));
+    },
+
+    async fetchMicrosoftContacts(token) {
       const user = await fetchUser(token);
-      const emailConfirmedAt = (user.email && user.email_confirmed_at) || null;
-      const phoneConfirmedAt = (user.phone && user.phone_confirmed_at) || null;
-      return {
-        email: emailConfirmedAt === null ? null : (user.email ?? null),
-        emailConfirmedAt,
-        phone: phoneConfirmedAt === null ? null : withPlus(user.phone),
-        phoneConfirmedAt,
-      };
+      const contacts = confirmedIn(user);
+      const email = contacts.email?.toLowerCase();
+      const isNamed = user.identities?.some(
+        ({ provider, identity_data: said }) =>
+          provider === MICROSOFT &&
+          said?.email?.toLowerCase() === email &&
+          VOUCHED.has(said?.custom_claims?.xms_edov),
+      );
+      return email !== undefined && isNamed === true ? contacts : undefined;
     },
 
     async findProblems() {
@@ -258,6 +306,17 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       if (settings.external.anonymous_users) problems.push('it lets people in without an account');
       return problems;
     },
+  };
+}
+
+function confirmedIn(user: AuthUser): ConfirmedContacts {
+  const emailConfirmedAt = (user.email && user.email_confirmed_at) || null;
+  const phoneConfirmedAt = (user.phone && user.phone_confirmed_at) || null;
+  return {
+    email: emailConfirmedAt === null ? null : (user.email ?? null),
+    emailConfirmedAt,
+    phone: phoneConfirmedAt === null ? null : withPlus(user.phone),
+    phoneConfirmedAt,
   };
 }
 

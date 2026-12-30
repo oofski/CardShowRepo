@@ -74,6 +74,7 @@ const app = {
   hasMailCodes: true,
   turnstileKey: undefined,
   stripeKey: undefined,
+  hasMicrosoft: false,
 };
 
 function Book() {

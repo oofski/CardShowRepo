@@ -91,6 +91,7 @@ describe('settings of the web app', () => {
     { MAIL_CODES: 'false' },
     // Real people have no test number.
     { MAIL_CODES: 'off' },
+    { MICROSOFT_SIGN_IN: 'yes' },
     { FORMER_APP_URLS: 'pilot.example.net' },
     { FORMER_APP_URLS: 'https://pilot.example.net https://old.example.org/' },
     // It would send everybody round and round.
@@ -127,6 +128,8 @@ describe('settings of the web app', () => {
     });
     expect(read({ ...PRODUCTION, WEBSITE: 'coming-soon' }).site.isOpen).toBe(false);
     expect(read({ ...PRODUCTION, WEBSITE: 'open' }).site.isOpen).toBe(true);
+    expect(read({ ...PRODUCTION, MICROSOFT_SIGN_IN: 'on' }).settings.hasMicrosoft).toBe(true);
+    expect(read({ ...PRODUCTION, MICROSOFT_SIGN_IN: 'off' }).settings.hasMicrosoft).toBe(false);
     expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'off' }).site.isInSearch).toBe(false);
     expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'on' }).site.isInSearch).toBe(true);
     // As the API reads it.

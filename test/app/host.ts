@@ -175,6 +175,8 @@ async function start(): Promise<Site> {
     AUTH_URL: config.auth.url,
     STORAGE_URL: config.storage.url,
     ...(hasPayments && { STRIPE_PUBLISHABLE_KEY: 'pk_test_stand_in' }),
+    // One of the two has the button, although the sign-in server of this machine does not know Microsoft (portal.spec.ts).
+    MICROSOFT_SIGN_IN: hasPayments ? 'off' : 'on',
   });
   undo.push(() => web.stop());
   return {

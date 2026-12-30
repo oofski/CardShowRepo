@@ -25,6 +25,8 @@ export interface AppSettings {
   /** Sets off the check against bots at the sign-in (Q77). */
   turnstileKey: string | undefined;
   stripeKey: string | undefined;
+  /** Whether /portal offers Microsoft. */
+  hasMicrosoft: boolean;
 }
 
 type Env = Record<string, string | undefined>;
@@ -70,6 +72,11 @@ const schema = z.object({
   WEBSITE: z.enum(['coming-soon', 'open']).default('coming-soon'),
   /** off = the sign-in takes only phone numbers. For a test version without a service for mails. */
   MAIL_CODES: z.enum(['on', 'off']).default('on'),
+  /**
+   * on = our team signs in with Microsoft at /portal. Only when it is switched on at Supabase too, or the button leads to
+   * a mistake. Who gets which rights is not for this server to say: TEAM_EMAIL_DOMAIN of the API.
+   */
+  MICROSOFT_SIGN_IN: z.enum(['on', 'off']).default('off'),
   TURNSTILE_SITE_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z
     .string()
@@ -184,6 +191,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       hasMailCodes: values.MAIL_CODES === 'on',
       turnstileKey: values.TURNSTILE_SITE_KEY,
       stripeKey: values.STRIPE_PUBLISHABLE_KEY,
+      hasMicrosoft: values.MICROSOFT_SIGN_IN === 'on',
     },
   };
 }

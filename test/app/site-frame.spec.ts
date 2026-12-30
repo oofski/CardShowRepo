@@ -28,6 +28,7 @@ for (const WEBSITE of ['coming-soon', 'open'])
         'Terms',
         'Privacy',
         ...(isOpen ? [] : ['Open the app']),
+        'Team sign in',
         'help@lonestarsportscardexchange.com',
       ]);
       const head = page.getByRole('banner').getByRole('link');
@@ -78,14 +79,17 @@ test('it says nothing of texts that nobody has written, and leaves nothing on th
   expect(asked.filter((path) => !/^\/(?:_next\/static|site)\//.test(path))).toEqual(pages);
 });
 
-test('while it is coming soon, only one link leads into the app, for those who test it', async ({
+test('while it is coming soon, one link leads into the app, for those who test it, and one to the door of our team', async ({
   page,
 }) => {
   await page.goto('/');
   const places = await page
     .getByRole('link')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
-  expect(places.filter((place) => SCREENS.some(({ path }) => path === place))).toEqual(['/cards']);
+  expect(places.filter((place) => SCREENS.some(({ path }) => path === place))).toEqual([
+    '/cards',
+    '/portal',
+  ]);
   await page.getByRole('link', { name: 'Open the app' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards');
 });
@@ -95,14 +99,14 @@ hosted(
   async ({ host, page, people }) => {
     await host.deploy({ settings: { WEBSITE: 'open' } });
     await page.goto('/');
-    await page.getByRole('link', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in or sign up');
     await page.goBack();
     await expect(page.getByRole('contentinfo')).toBeVisible();
 
     const phone = await (await people.addPerson()).open('/');
     await expect(phone.getByRole('contentinfo')).toBeVisible();
-    await phone.getByRole('link', { name: 'Sign in' }).click();
+    await phone.getByRole('link', { name: 'Sign in', exact: true }).click();
     await expect(phone).toHaveURL('/cards');
     await expect(phone.getByRole('heading', { level: 1 })).toHaveText('All cards');
     await phone.goto('/sign-in?next=/');
