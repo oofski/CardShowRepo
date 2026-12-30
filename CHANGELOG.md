@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.29 (2026-12-29)
+
+- Our team has its own door: open /portal and sign in with Microsoft and your work email.
+- The dashboard shows who is on your team, and you can take somebody off.
+
 ## 1.0.28 (2026-12-29)
 
 - The app says "Booth" everywhere, also on each card. Sellers find "Booths" in their menu.
