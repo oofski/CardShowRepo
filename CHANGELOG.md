@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.42 (2026-12-30)
+
+- Cards now stand by themselves on the white page, without the grey box around them.
+- Tap the photo of a card to see all of the picture, with every edge.
+
 ## 1.0.41 (2026-12-30)
 
 - Sellers now have their own Home: your booth, today’s sales, the offers that wait for you and your last 7 days.
