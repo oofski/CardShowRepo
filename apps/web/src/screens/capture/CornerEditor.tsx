@@ -28,6 +28,8 @@ interface CornerEditorProps {
   /** 'card': one without a case. */
   shape?: Shape;
   isBusy?: boolean;
+  /** The other way to go on is the better one, and comes first. */
+  isDoubtful?: boolean;
   onFits: (corners: Corners) => unknown;
   /** Another way to go on. */
   children?: ReactNode;
@@ -43,6 +45,7 @@ export function CornerEditor({
   first,
   shape = 'slab',
   isBusy = false,
+  isDoubtful = false,
   onFits,
   children,
 }: CornerEditorProps) {
@@ -164,8 +167,9 @@ export function CornerEditor({
         </p>
       )}
       <div className="fit-bar">
+        {isDoubtful && children}
         <Button
-          kind="main"
+          kind={isDoubtful ? 'second' : 'main'}
           isBusy={isBusy}
           onTap={() => {
             const isRight = areUsable(corners, size, shape);
@@ -175,7 +179,7 @@ export function CornerEditor({
         >
           It fits
         </Button>
-        {children}
+        {!isDoubtful && children}
       </div>
     </div>
   );

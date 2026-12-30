@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { NOT_MENDED, whereIsLight } from '../src/screens/capture/photo-text.ts';
+import { lightWarning, NOT_MENDED, whereIsLight } from '../src/screens/capture/photo-text.ts';
 
 it('says in plain words where a light covers the card', () => {
   const at = (...places: [x: number, y: number][]) =>
@@ -18,4 +18,20 @@ it('says in plain words where a light covers the card', () => {
 
 it('has a sentence for each way in which a second photo cannot help', () => {
   for (const text of Object.values(NOT_MENDED)) expect(text).toMatch(/^[A-Z].*\.$/);
+});
+
+it('says one thing about the light of a photo, and nothing when it is good or not known', () => {
+  const shadow = (shape: 'card' | 'slab') => lightWarning({ isDark: false, shadow: 'left' }, shape);
+  expect(shadow('card')).toBe(
+    'There is a shadow on the card. Turn so that the light falls on all of it.',
+  );
+  expect(shadow('slab')).toMatch(/^There is a shadow on the slab\./);
+  // Whoever goes to a brighter place sees a shadow better, too.
+  expect(lightWarning({ isDark: true, shadow: 'left' }, 'card')).toBe(
+    'The photo is too dark. Go to a brighter place.',
+  );
+  for (const light of ['none', 'lightened'] as const) {
+    expect(lightWarning({ isDark: false, shadow: light }, 'card')).toBeUndefined();
+  }
+  expect(lightWarning(undefined, 'card')).toBeUndefined();
 });

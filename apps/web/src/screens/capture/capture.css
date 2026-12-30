@@ -434,13 +434,13 @@ main:has(> .scan-page) {
   text-align: center;
 }
 
+/* One line for the main button. The others share the next one, and with large letters one more. */
 .fit-bar.done {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  flex-wrap: wrap;
 }
 .fit-bar.done .button {
   padding: 0 var(--s2);
 }
 .fit-bar.done .main {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }

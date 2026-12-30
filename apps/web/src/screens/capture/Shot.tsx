@@ -2,6 +2,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Camera } from '../../capture/camera.ts';
+import { readExposure } from '../../capture/exposure.ts';
 import { type Hint, hintFor } from '../../capture/hints.ts';
 import type { Reader } from '../../capture/reader.ts';
 import { HINT_EVERY_MS, LONG_SIDE } from '../../capture/settings.ts';
@@ -56,7 +57,11 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, advice, onTake }:
       return toJpeg(current, area);
     });
   }
-  const fromFile = (file: File) => onTake(() => shrink(file, LONG_SIDE));
+  const fromFile = (file: File) =>
+    onTake(async () => {
+      const exposure = await readExposure(file);
+      return { ...(await shrink(file, LONG_SIDE)), ...(exposure && { exposure }) };
+    });
   const isLit = kind !== 'box' && camera.light?.isOn === true;
   return (
     <>
