@@ -7,12 +7,14 @@ import { z } from 'zod';
 import { callerOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import {
+  boothSchema,
   cardSchema,
   centsSchema,
   handleSchema,
   idSchema,
   publicSellerSchema,
   sealedProductSchema,
+  watchersSchema,
 } from '../fields.ts';
 import type { Gate } from '../limits.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
@@ -46,22 +48,10 @@ export const listingSchema = z
     currency: z.literal('USD'),
     ships: z.boolean().describe('Sold online too, and not only at the booth'),
     isOnHold: z.boolean().describe('Another buyer has it reserved'),
+    watchers: watchersSchema,
     seller: publicSellerSchema,
     booths: z
-      .array(
-        z.object({
-          id: idSchema,
-          tableNumber: z.string().nullable().describe('null = not known yet'),
-          isConfirmed: z.boolean().describe('false = only the seller says so'),
-          show: z.object({
-            id: idSchema,
-            name: z.string(),
-            startsAt: z.date(),
-            endsAt: z.date(),
-            timeZone: z.string().describe('America/Chicago'),
-          }),
-        }),
-      )
+      .array(boothSchema)
       .describe(
         'Where it is or will be, the next show first. A next_show item only has several when these shows ' +
           'overlap, and then only the seller knows where it is',

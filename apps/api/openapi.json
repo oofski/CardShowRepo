@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again, once. When details has the issue signed_out, this person has ended the sign-in with POST /me/sign-out, here or on another phone, and no new token helps: forget the sign-in, and let them sign in again. When a new token is refused without that, the mistake can be ours, so sign nobody out.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
@@ -4398,6 +4398,49 @@
         ],
         "additionalProperties": false
       },
+      "FollowedMarket": {
+        "type": "object",
+        "properties": {
+          "copies": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many copies of the same card in the same grade somebody can buy now, with this one: with a price and not on hold. So it can be 0, and less than asks.count of GET /cards/{id}/market"
+          },
+          "lowestCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest price of these. null = there is none, or it is a card without a slab: nobody knows in which condition the others are"
+          },
+          "highestBidCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As of the last full hour. null = nobody bids, and always for a card without a slab"
+          }
+        },
+        "required": [
+          "copies",
+          "lowestCents",
+          "highestBidCents"
+        ],
+        "additionalProperties": false
+      },
       "Item": {
         "type": "object",
         "properties": {
@@ -4641,6 +4684,12 @@
               }
             ],
             "description": "We have taken it down. It stays private and cannot be deleted, but it can be corrected"
+          },
+          "watchers": {
+            "description": "How many people watch it: \"12 people are watching\". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "version": {
             "type": "integer",
@@ -5181,6 +5230,12 @@
             "type": "boolean",
             "description": "Another buyer has it reserved"
           },
+          "watchers": {
+            "description": "How many people watch it: \"12 people are watching\". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "seller": {
             "$ref": "#/components/schemas/PublicSeller"
           },
@@ -5566,6 +5621,12 @@
           "isOnHold": {
             "type": "boolean",
             "description": "Another buyer has it reserved"
+          },
+          "watchers": {
+            "description": "How many people watch it: \"12 people are watching\". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "seller": {
             "type": "object",
@@ -6973,6 +7034,75 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "booth": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "tableNumber": {
+                    "description": "null = not known yet",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isConfirmed": {
+                    "type": "boolean",
+                    "description": "false = only the seller says so"
+                  },
+                  "show": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "startsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "endsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "timeZone": {
+                        "type": "string",
+                        "description": "America/Chicago"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "startsAt",
+                      "endsAt",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "tableNumber",
+                  "isConfirmed",
+                  "show"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the item is now, so where the two meet. Only at a booth, and only while the offer is open or the item is on hold for the buyer. null = it is not at a show that is on (any more), or the seller is at two shows now and only they know at which one it is: ask them"
+          },
           "canBeDone": {
             "type": "boolean",
             "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
@@ -7140,6 +7270,7 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "booth",
           "canBeDone",
           "sale",
           "youGetCents",
@@ -7391,6 +7522,75 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "booth": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "tableNumber": {
+                    "description": "null = not known yet",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isConfirmed": {
+                    "type": "boolean",
+                    "description": "false = only the seller says so"
+                  },
+                  "show": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "startsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "endsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "timeZone": {
+                        "type": "string",
+                        "description": "America/Chicago"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "startsAt",
+                      "endsAt",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "tableNumber",
+                  "isConfirmed",
+                  "show"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the item is now, so where the two meet. Only at a booth, and only while the offer is open or the item is on hold for the buyer. null = it is not at a show that is on (any more), or the seller is at two shows now and only they know at which one it is: ask them"
+          },
           "canBeDone": {
             "type": "boolean",
             "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
@@ -7565,6 +7765,7 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "booth",
           "canBeDone",
           "sale",
           "youGetCents",
@@ -10103,6 +10304,78 @@
         ],
         "additionalProperties": false
       },
+      "ShowList": {
+        "type": "object",
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "followId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = they do not follow it"
+                },
+                "wantIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "description": "Which entries of their want list it fits. Empty = they only follow it"
+                },
+                "maxPriceCents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The most that they would pay by these entries: \"Want list, up to\". null = any price, or no entry fits"
+                },
+                "listing": {
+                  "description": "With all booths where it is. The one at this show has the show of the request",
+                  "$ref": "#/components/schemas/Listing"
+                }
+              },
+              "required": [
+                "followId",
+                "wantIds",
+                "maxPriceCents",
+                "listing"
+              ],
+              "additionalProperties": false
+            },
+            "description": "By the number of the booth, those without a number last, at most 200. Each item once, also when they both follow it and look for it. What is on hold is missing, also for them: see holds"
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "description": "What is on hold for them at this show, the one that ends first on top. When its seller is at two shows now, only GET /me/waiting has it, without a booth"
+          }
+        },
+        "required": [
+          "cards",
+          "holds"
+        ],
+        "additionalProperties": false
+      },
       "Sitemap": {
         "type": "object",
         "properties": {
@@ -10402,6 +10675,157 @@
           "canWrite",
           "isBlockedByYou",
           "lastMessage"
+        ],
+        "additionalProperties": false
+      },
+      "Waiting": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The number for the menu: all that waits for this person as a buyer and for their own collection. The offers and holds in offers, the purchases in sales and the conversations in threads, also those that are not in the lists"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "description": "At most 20, the one that ends first on top: by expiresAt while it is open, by hold.expiresAt after that, by sale.payBy for a payment. As a buyer: offers that the seller has countered, what is on hold for them at a booth or from a collection, and purchases whose payment has failed (sale.problem). For cards of their own collection: offers to answer, and cards on hold for somebody else (canBeDone). A purchase that is being paid is not in it, and nothing about a shop"
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sale"
+            },
+            "description": "Purchases where they have to do something: a card to send back. At most 20, and none as long as nobody can pay online"
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "itemId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null for the buyer when the item is not public any more, or canWrite is false"
+                },
+                "about": {
+                  "type": "string",
+                  "description": "What the item was when the conversation began"
+                },
+                "you": {
+                  "type": "string",
+                  "enum": [
+                    "buyer",
+                    "seller"
+                  ],
+                  "description": "Which side you are on"
+                },
+                "other": {
+                  "description": "The other side: the seller, or the buyer",
+                  "$ref": "#/components/schemas/PublicSeller"
+                },
+                "canWrite": {
+                  "type": "boolean",
+                  "description": "false = neither side can write or make offers any more. Nobody learns why"
+                },
+                "isBlockedByYou": {
+                  "type": "boolean",
+                  "description": "Your side has blocked the other one"
+                },
+                "lastMessage": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Message"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = there is only an offer so far"
+                },
+                "unread": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many messages they have not read. lastMessage is the last one"
+                }
+              },
+              "required": [
+                "id",
+                "itemId",
+                "about",
+                "you",
+                "other",
+                "canWrite",
+                "isBlockedByYou",
+                "lastMessage",
+                "unread"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Conversations with messages that they have not read, the last one first, at most 20: as a buyer, and about cards of their own collection. A conversation is read with POST /notifications/read and its id as about"
+          },
+          "theirs": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "offers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Offer"
+                },
+                "description": "The 5 that end first"
+              }
+            },
+            "required": [
+              "count",
+              "offers"
+            ],
+            "additionalProperties": false,
+            "description": "Their own open offers, that wait for the other side: as a buyer, and what they have countered for a card of their collection. Not in count"
+          },
+          "inShop": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Only how much waits in the shops that they own or work for: offers to answer, sales with something to do, and conversations with unread messages. Not in count, and 0 without a shop"
+          },
+          "shows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Show"
+            },
+            "description": "All shows that are on now. When none is on, only the next one. A cancelled one never"
+          }
+        },
+        "required": [
+          "count",
+          "offers",
+          "sales",
+          "threads",
+          "theirs",
+          "inShop",
+          "shows"
         ],
         "additionalProperties": false
       },
@@ -10712,6 +11136,59 @@
           "currency",
           "offered",
           "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "WantedCard": {
+        "type": "object",
+        "properties": {
+          "wantedBy": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "At least so many different people look for this card in this grade, or for any copy of it: show \"10+\". It is never exact, only the step that they have reached (10+, 15+, 20+, 30+, 50+ and so on), and a card that fewer than 10 people look for is not in the list. Only people with a confirmed email address and phone, and the people behind one shop count as one, and none who sell this card. Never who, and never what they would pay"
+          },
+          "listing": {
+            "description": "The cheapest copy that somebody can buy now, with its photo. Its card and slab are those that people want. A heart follows this copy",
+            "$ref": "#/components/schemas/Listing"
+          },
+          "lowestCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What this copy costs, so the lowest price in this grade"
+          },
+          "highestBidCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In this grade, as of the last full hour. null = nobody bids, or it has no slab"
+          },
+          "soldIn30Days": {
+            "description": "Online, in this grade: today and the 29 days before, in UTC. Missing below 10",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "priceChangeBps": {
+            "description": "How the price has moved, in hundredths of a percent: 840 is +8.4%. It compares the middle of what was paid in these 30 days with the middle of the 30 days before, by the newest sale of each seller. Missing with fewer than 5 sellers in one of the two, and always without a slab",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "wantedBy",
+          "listing",
+          "lowestCents",
+          "highestBidCents"
         ],
         "additionalProperties": false
       }
@@ -30785,7 +31262,7 @@
         "tags": [
           "Want list"
         ],
-        "description": "The newest first. For the next page, send \"next\" as \"after\". Nobody else learns of your list, and no seller sees how many people look for a card.",
+        "description": "The newest first. For the next page, send \"next\" as \"after\". Nobody learns that a card is on your list, or what you would pay. How many people look for a card shows only from 10 on and only in steps, in GET /cards/wanted, and nobody counts what you added before we said so.",
         "parameters": [
           {
             "schema": {
@@ -30925,7 +31402,7 @@
         "tags": [
           "Want list"
         ],
-        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. An item that was on hold or sold and is free again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved as the other one, also when you type its old name and that was a mistake. A number is on your list with one player, the one that you named last. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody else learns of your list, and no seller sees how many people look for a card.",
+        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. An item that was on hold or sold and is free again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved as the other one, also when you type its old name and that was a mistake. A number is on your list with one player, the one that you named last. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody learns that a card is on your list, or what you would pay. How many people look for a card shows only from 10 on and only in steps, in GET /cards/wanted, and nobody counts what you added before we said so.",
         "requestBody": {
           "required": true,
           "content": {
@@ -31646,7 +32123,7 @@
         "tags": [
           "Follows"
         ],
-        "description": "One kind at a time, the newest first. What belongs to a seller whom you have blocked is missing. For the next page, send \"next\" as \"after\".",
+        "description": "One kind at a time, the newest first. What belongs to a seller whom you have blocked is missing. For the next page, send \"next\" as \"after\". For the first page of the app send what=items, sort=moved, market=true and a small limit.",
         "parameters": [
           {
             "schema": {
@@ -31660,6 +32137,32 @@
             "in": "query",
             "name": "what",
             "required": true
+          },
+          {
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "moved"
+              ]
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "description": "moved: the largest change between firstPriceCents and the price now first, up or down, as a part of firstPriceCents. Those without a change or without one of the two prices follow, the newest first. Only with what=items and without after, and next is always null"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "description": "Adds \"market\" to each item. Only with what=items. Leave it out where you do not show it"
           },
           {
             "schema": {
@@ -31717,6 +32220,19 @@
                               "null"
                             ]
                           },
+                          "firstPriceCents": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Of an item: what it cost when you followed it, or the first price that it got after that. It never changes, so \"Up from\" and \"Down from\" compare listing.price.cents with it. null = it has had no price yet, or you follow it since before version 1.16.0 and it was lost: then say nothing"
+                          },
                           "listing": {
                             "anyOf": [
                               {
@@ -31727,6 +32243,17 @@
                               }
                             ],
                             "description": "Of an item, as it is now. null = it is not for sale any more"
+                          },
+                          "market": {
+                            "description": "Only when you ask for it. null = the item is not for sale any more, so nobody can say of what it is a copy",
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/FollowedMarket"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "seller": {
                             "anyOf": [
@@ -31753,6 +32280,7 @@
                           "id",
                           "since",
                           "itemTitle",
+                          "firstPriceCents",
                           "listing",
                           "seller",
                           "show"
@@ -31843,7 +32371,7 @@
         "tags": [
           "Follows"
         ],
-        "description": "Name one of the three. You learn when a teaser is for sale, once for each follow, when the item costs less than ever since you know it, once an hour how many new cards the seller has, and when the show has a new day or is cancelled. Nobody else learns that you follow them. own_item: it is yours, or of a seller that you work for. too_many_follows: there can be 500, so take one away first.",
+        "description": "Name one of the three. You learn when a teaser is for sale, once for each follow, when the item costs less than ever since you know it, once an hour how many new cards the seller has, and when the show has a new day or is cancelled. Nobody learns that it is you who follows them. Everybody can see how many people watch an item, from 3 on: \"watchers\" of a listing. own_item: it is yours, or of a seller that you work for. too_many_follows: there can be 500, so take one away first.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32159,6 +32687,302 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/waiting": {
+      "get": {
+        "summary": "Show what waits for you",
+        "tags": [
+          "Home"
+        ],
+        "description": "For the first page of the app and the number in its menu, all at once. Ask again when the number of unread news changes, and every 10 seconds while an offer or a hold at a booth runs. Everything in it opens and is answered like the same thing in GET /deals, /sales, /threads and /shows.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Waiting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shows/{showId}/mine": {
+      "get": {
+        "summary": "List what you look for at a show",
+        "tags": [
+          "Home"
+        ],
+        "description": "The own list for a walk from booth to booth: what you follow and what fits your want list, as long as you can have it there now, also when it says Ask me or Coming soon. Not from sellers that you have blocked or work for. Both lists are empty for a show that is over or cancelled.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "showId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/wanted": {
+      "get": {
+        "summary": "List what people want",
+        "tags": [
+          "Home"
+        ],
+        "description": "At most 24 cards that somebody can buy now, those that the most people look for first. Empty with fewer than 5 such cards, and as long as we have not told people that we count: then show new cards, and call them new. The people are counted once at each full hour, and only by what they have put on their want list since we said so. The answer is the same for everybody, so leave out what the person follows.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "baseball",
+                "basketball",
+                "football",
+                "hockey",
+                "soccer",
+                "golf",
+                "tennis",
+                "boxing",
+                "mma",
+                "wrestling",
+                "racing",
+                "cricket",
+                "multi_sport",
+                "other"
+              ]
+            },
+            "in": "query",
+            "name": "sport",
+            "required": false
+          }
+        ],
+        "x-who": "anyone",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WantedCard"
+                      }
+                    }
+                  },
+                  "required": [
+                    "cards"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
             "description": "Default Response",
             "content": {
               "application/json": {

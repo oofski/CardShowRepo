@@ -36,6 +36,7 @@ export const rows: Record<string, Route> = {
   },
   'GET /v1/feed': { expected: everyone(200) },
   'GET /v1/sitemap': { expected: everyone(200) },
+  'GET /v1/cards/wanted': { expected: everyone(200) },
   'PATCH /v1/sales/{saleId}': {
     params: async ({ api, sellerId, bystander }) => {
       const itemId = await api.addItem(sellerId, { visibility: 'live' });

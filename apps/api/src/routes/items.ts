@@ -19,6 +19,7 @@ import {
   sealedProductInputSchema,
   sealedProductSchema,
   slabInputSchema,
+  watchersSchema,
 } from '../fields.ts';
 import {
   addItem,
@@ -117,6 +118,7 @@ export const itemSchema = z
       .describe(
         'We have taken it down. It stays private and cannot be deleted, but it can be corrected',
       ),
+    watchers: watchersSchema,
     version: z.int(),
     createdAt: z.date(),
     updatedAt: z.date(),

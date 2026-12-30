@@ -12,7 +12,7 @@ import {
   writeAudit,
 } from '@app/db';
 import { boothAfter, cleanTimeZone, localDay, readShowDays, type ShowDay } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { type LoadedAccount, findByHandle } from './accounts.ts';
 import { badField, HttpError } from './errors.ts';
@@ -107,6 +107,23 @@ export async function loadNextShow(db: Reader) {
     .orderBy(asc(shows.startsAt), asc(shows.id))
     .limit(1);
   return show === undefined ? null : withLocalDays(show);
+}
+
+/** All that are on at this moment, or else only the next one. */
+export async function loadShowsNow(db: Reader) {
+  const isAhead = and(gt(shows.endsAt, sql`now()`), isNull(shows.cancelledAt));
+  const next = db
+    .select({ id: shows.id })
+    .from(shows)
+    .where(isAhead)
+    .orderBy(asc(shows.startsAt), asc(shows.id))
+    .limit(1);
+  const found = await db
+    .select(publicShow)
+    .from(shows)
+    .where(and(isAhead, or(lte(shows.startsAt, sql`now()`), eq(shows.id, next))))
+    .orderBy(asc(shows.startsAt), asc(shows.id));
+  return found.map(withLocalDays);
 }
 
 /** Also a show that is over or cancelled, so that an old link explains itself. */

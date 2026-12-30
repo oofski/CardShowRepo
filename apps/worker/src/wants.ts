@@ -133,9 +133,12 @@ async function newsOfFollowed(tx: Transaction, itemIds: readonly string[]): Prom
   const lockedIds = sql.param(locked.map(({ id }) => id));
   const changes = await findChanges(tx, sql`${followed.id} = any(${lockedIds}::uuid[])`);
   const [ids, prices] = [changes.map((one) => one.id), changes.map((one) => one.priceCents)];
-  // Each of these prices is the first or the lowest: whoever waits for a teaser knows none.
+  // Each of these prices is the first or the lowest: whoever waits for a teaser knows none. Only somebody who knows none
+  // gets a first price, and never a second one. Whoever knows one without a first price has lost it (0023).
   await tx.execute(sql`
-    update ${follows} set updated_at = now(), known_as_teaser = false, low_price_cents = present.price
+    update ${follows} set updated_at = now(), known_as_teaser = false, low_price_cents = present.price,
+      first_price_cents = case when follows.low_price_cents is null
+        then coalesce(follows.first_price_cents, present.price) else follows.first_price_cents end
     from unnest(${sql.param(ids)}::uuid[], ${sql.param(prices)}::int[]) as present (id, price)
     where follows.id = present.id`);
   return changes.map(({ userId, itemId, wasTeaser }) => ({

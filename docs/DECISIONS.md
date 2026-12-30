@@ -512,7 +512,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The side that has done something is not told. An admin is on no side. For a bid, the colleagues of the bidder are told like everyone else, or their silence would say who it was.
 - The text is the same in the app and on a locked phone: never a card, an amount, a name or a reason.
 - Nothing left the app before M8. Since then people can have news on their phone (D43).
-- **A want is private.** Nobody else sees one, not even a number, a log or an admin. A price alert is a want with a price. It keeps what the person said and not the id of a card, so people can look for cards that nobody has listed yet.
+- **A want is private.** Nobody else sees one, not even a number, a log or an admin. **Since 2026-12-30 the founder allows a number, from 10 people on and never who: see D76.** A price alert is a want with a price. It keeps what the person said and not the id of a card, so people can look for cards that nobody has listed yet.
 - **A want keeps what the person said.** When an admin corrects a card or joins it to another one, only the admin knows whether the old name was a mistake, or belongs to another real card such as the base card of a parallel. So the app asks (`oldNameExists`). When it was a mistake the wants go along, and after a join people hear of the items of the other card too. Where someone has both, one stays. When the number stays the same, or a checklist takes it, the wants stay with their card. When a **seller** corrects a card, no want changes: otherwise every seller could write into the lists of strangers. **Known limit:** the want then keeps the old player and fits nothing until the person adds the card again, or somebody lists it with that player.
 - A number is on a list with one player, the one that was named last. An admin who gives a card that number counts too. **Known limit:** when a list has taken the number of a typed card, and someone looks for both players under it, their entry for the typed one can stay without a card until they add it again.
 - Each item is told once for each want (Q71 says for how long we remember it). A followed item only when it gets cheaper than all prices that the person knew. Whoever follows a card that is a teaser hears when it is for sale or marked for the next show, whatever its price is, and then not also as cheaper. That happens once for each follow, however often the seller changes it. Whoever followed it when it was for sale hears nothing when it was a teaser in between, only when it costs less than ever. So nobody can call people by switching a card back and forth, and the page of a teaser promises news only to somebody who does not follow it yet. An item is told when it is published or gets cheap enough. One that is on hold then is not told later, and one that is free again after a hold is no news: the list shows it. The same alert comes again after a day at the earliest.
@@ -1205,3 +1205,27 @@ The founder wants to try every feature as a buyer or as a seller, without a cust
 - Real news that is tapped opens at once, and what the test person has typed is gone then.
 - **Not tried:** a hosted Supabase project, and a tap on real news on an iPhone.
 - API 1.15.0, which only grew. Migration 0022 adds the table `app.test_pairs`.
+
+### D76. The servers for Home, Show mode and "What people want" (founder, 2026-12-30)
+
+The founder wants a first page for buyers and a mode for the show (D55 and D71 change with the app). Asked whether we may show how many people want a card, from 10 on and never who: "yes you can, how eBay shows how many people are looking at an item, can do that as well." This update is only the servers. The app follows.
+
+**What everybody can see now**
+
+- **How many people want a card shows only in steps: 10+, 15+, 20+, 30+, 50+.** An exact number would show a single person who comes or goes, and at a booth that is the one who has just stood there. The list goes by the step too, or its order would say it.
+- **Only what people add after the app has said so counts** (`wanted.since`, empty for now, and then list and numbers are empty). Before that they read "Nobody sees your list". The count begins on the day after it, because somebody can have added a card an hour before the new words.
+- **How many people watch an item shows from 3 on, exactly.** Whoever is one of them can take their own heart away and look again. With 2 they would know that the number is about one other person; with 3 there are still two. With a second confirmed account somebody can learn that there is one more, but not who and not when.
+- **Both are counted once at the full hour, and only the numbers that show are kept** (`people.count`, tables `item_watchers` and `wanted_cards`). So a seller who writes to somebody and looks again sees nothing move. A small number is nowhere, not even with us. We chose a job and not the memory of the API, because two processes would give two answers, and a heart that is taken away leaves no trace from which the last full hour could be made again.
+- **Who counts:** people with a confirmed email address and phone who are not locked out, and nobody of our team. For a want the people behind one shop are one person, and whoever works for a shop that sells the card does not count. For a heart the shop and its team do not count. Whoever has blocked the shop still does, or the number would tell the shop (D26).
+- **"What people want" has a card once, in the grade that most of them look for,** and only while somebody can buy a copy of it now. Fewer than 5 such cards are no list. Wants for another player under the same number do not count, as in D33.
+- **The change of the price in 30 days** stands only in this list: the middle of the newest sale of each seller against the 30 days before, with at least 5 sellers in both, never without a slab. D63 and D66 stay as they are for the chart. The number of sales shows from 10 on.
+
+**What only the person sees**
+
+- `follows.first_price_cents`: what an item cost when somebody tapped the heart, or its first price after "Coming soon" or "Ask me". It never changes. Old follows without news have it too, all others stay empty.
+- `GET /me/waiting` is the first request of Home and the number in its menu: as a buyer and for the own collection. Of a shop it has only one number, so nobody forgets it. It is made of the code behind Deals, Messages, Sales and Shows, so it has no rule of its own about who sees what.
+- `GET /shows/{id}/mine` is the walk through a show. `booth` on an offer says where the two meet, while it is open or on hold. When a seller is at two shows at the same time it is empty: only they know where the card is.
+
+Migration 0023. API 1.16.0, which only grew.
+
+**Known limits:** the numbers are up to an hour old, and there are none in the first hour. Somebody with ten confirmed accounts can put a card on the list, and with nine they can learn that one more person looks for it, not who. People who followed an item before today are counted without having read that a number shows: we promised them only that nobody learns who.

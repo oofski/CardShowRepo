@@ -40,6 +40,7 @@ interface Followed {
   id: string;
   since: string;
   itemTitle: string | null;
+  firstPriceCents: number | null;
   listing: { id: string; price: { cents: number | null } } | null;
   seller: { handle: string } | null;
   show: { id: string; boothCount: number; days: unknown[] } | null;
@@ -207,6 +208,46 @@ describe('an item', () => {
     expect(await newsOf(early)).toEqual([{ kind: 'item_for_sale', count: 1, refId: itemId }]);
   });
 
+  it('keeps the first price that somebody has known, whatever comes after it', async () => {
+    /** What they follow it with, what happens to it, and what stays. */
+    const cases: [string, ItemValues, ItemValues[], number | null][] = [
+      ['for sale', {}, [{ priceCents: 700 }, { priceCents: 300 }, { priceCents: 400 }], 500],
+      ['a teaser', { visibility: 'teaser' }, [{ visibility: 'live' }, { priceCents: 300 }], 500],
+      ['a teaser for ever', { visibility: 'teaser' }, [{ priceCents: 300 }], null],
+      [
+        'a teaser, then Ask me',
+        { visibility: 'teaser' },
+        [{ visibility: 'live', priceCents: null }, { priceCents: 800 }, { priceCents: 700 }],
+        800,
+      ],
+      ['Ask me', { priceCents: null }, [{ priceCents: 900 }, { priceCents: 100 }], 900],
+      ['Ask me, always', { priceCents: null }, [{ visibility: 'next_show' }], null],
+      ['taken down', {}, [{ visibility: 'private', priceCents: 1 }], 500],
+    ];
+    for (const [name, before, changes, first] of cases) {
+      const { reader, itemId } = await createScene(before);
+      await follow(reader, { itemId });
+      for (const values of changes) {
+        await change(itemId, values);
+        await tell(itemId);
+        await tell(itemId);
+      }
+      const [mine] = (await list(reader, 'items')).follows;
+      expect([name, mine?.firstPriceCents]).toEqual([name, first]);
+    }
+  });
+
+  it('never makes up a first price for somebody who has followed it since before we kept that', async () => {
+    const { reader, itemId } = await createScene();
+    await follow(reader, { itemId });
+    // As 0023 leaves one that has had news of another price.
+    await api.db.update(follows).set({ firstPriceCents: null }).where(eq(follows.itemId, itemId));
+    await change(itemId, { priceCents: 200 });
+    await tell(itemId);
+    expect(await newsOf(reader)).toHaveLength(1);
+    expect((await list(reader, 'items')).follows).toMatchObject([{ firstPriceCents: null }]);
+  });
+
   it('is looked at once more by a job that had to wait, because it can have changed since', async () => {
     const { reader, itemId } = await createScene({ visibility: 'teaser' });
     await follow(reader, { itemId });
@@ -316,6 +357,27 @@ describe('an item', () => {
       expect(news).toHaveLength(itemIds.length);
       expect(new Set(news.map(({ count }) => count))).toEqual(new Set([1]));
     }
+  });
+});
+
+describe('how many people watch an item', () => {
+  it('is counted by the job of the full hour, which writes everything anew each time', async () => {
+    const { itemId } = await createScene();
+    const crowd = await Promise.all([1, 2, 3, 4].map(() => api.addPerson()));
+    for (const who of crowd) await follow(who, { itemId });
+    const read = async () => {
+      const page = await api.call(undefined, 'GET', `/v1/listings/${itemId}`);
+      return page.json<{ watchers?: number }>().watchers;
+    };
+    expect(await read()).toBeUndefined();
+    await worker.run('people.count', {});
+    await worker.run('people.count', {});
+    expect(await read()).toBe(4);
+    const [first, second] = crowd;
+    await suspend(first ?? (await api.addPerson()));
+    await suspend(second ?? (await api.addPerson()));
+    await worker.run('people.count', {});
+    expect(await read()).toBeUndefined();
   });
 });
 
@@ -562,7 +624,8 @@ describe('what someone follows', () => {
     const without = async () =>
       (await Promise.all(both.map(seen))).map(({ since: _since, ...rest }) => rest);
     const itemTitle = '2024 Topps Chrome Shohei Ohtani #1';
-    const gone = { id: true, itemTitle, listing: null, seller: null, show: null, statusCode: 404 };
+    const nothing = { firstPriceCents: null, listing: null, seller: null, show: null };
+    const gone = { id: true, itemTitle, ...nothing, statusCode: 404 };
     expect(await without()).toEqual([gone, gone]);
     expect(await newsOf(reader)).toEqual([]);
     // What belongs to someone whom they have blocked is missing, and that may not tell them either.

@@ -35,7 +35,7 @@ export const saleShowSchema = z
   .describe('null = not at a show');
 
 /** The same fields as in the page of one sale, so that an app needs one way to show both. */
-const saleSchema = saleDetailSchema
+export const saleSchema = saleDetailSchema
   .pick({
     id: true,
     you: true,

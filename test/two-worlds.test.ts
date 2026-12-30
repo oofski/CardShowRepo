@@ -213,6 +213,7 @@ async function allJobs(): Promise<{ [Q in QueueName]: JobPayloads[Q] }> {
     'bids.tell': {},
     'listings.changed': { itemIds: [itemId] },
     'follows.tell': {},
+    'people.count': {},
     'news.send': {},
     'push.hello': { deviceId: randomUUID() },
     'news.clean': {},

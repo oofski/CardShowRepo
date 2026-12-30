@@ -61,7 +61,9 @@ const params = z.object({ wantId: idSchema });
 const tags = ['Want list'];
 const account = { access: { who: 'account' } } as const;
 const PRIVATE =
-  'Nobody else learns of your list, and no seller sees how many people look for a card.';
+  'Nobody learns that a card is on your list, or what you would pay. How many people look for a card shows only from ' +
+  `${businessConfig.wanted.steps[0]} on and only in steps, in GET /cards/wanted, and nobody counts what you added before we ` +
+  'said so.';
 
 /** Cards that someone looks for, and price alerts (SELL-2). */
 export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> = async (

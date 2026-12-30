@@ -192,6 +192,7 @@ const EACH_DAY = [
   'provider.check',
   'bids.tell',
   'follows.tell',
+  'people.count',
   'news.send',
   'news.clean',
   'reports.find',

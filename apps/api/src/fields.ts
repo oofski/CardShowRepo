@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { BOX_TYPES, GRADERS, SPORTS } from '@app/domain';
 import { z } from 'zod';
 
@@ -196,3 +197,26 @@ export const addressSchema = z.strictObject({
     .regex(/^\d{5}(-\d{4})?$/)
     .describe('75201 or 75201-1234'),
 });
+
+/** A public booth, for everything that says where an item is. */
+export const boothSchema = z.object({
+  id: idSchema,
+  tableNumber: z.string().nullable().describe('null = not known yet'),
+  isConfirmed: z.boolean().describe('false = only the seller says so'),
+  show: z.object({
+    id: idSchema,
+    name: z.string(),
+    startsAt: z.date(),
+    endsAt: z.date(),
+    timeZone: z.string().describe('America/Chicago'),
+  }),
+});
+
+export const watchersSchema = z
+  .int()
+  .optional()
+  .describe(
+    `How many people watch it: "12 people are watching". Only from ${businessConfig.watchers.from} on, and missing below ` +
+      'that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address ' +
+      'and phone. It is counted at each full hour, so it does not change when somebody follows the item now',
+  );
