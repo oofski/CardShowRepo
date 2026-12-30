@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { FakePhone } from '@app/providers/testing';
 import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, type BrowserType, expect, type Page } from '@playwright/test';
 
@@ -170,6 +171,47 @@ export async function reopen(page: Page): Promise<Page> {
   return next;
 }
 
+/**
+ * Where one of these texts stands on the phone: 'localStorage u:1:draft: 380'. Also in all databases, in all that the
+ * service worker keeps, and on the page.
+ */
+export const findOnPhone = (page: Page, words: readonly string[]): Promise<string[]> =>
+  page.evaluate(async (all) => {
+    const places: [string, string][] = [
+      ...Object.entries({ localStorage, sessionStorage }).flatMap(([storage, kept]) =>
+        Object.entries(kept).map(([key, text]): [string, string] => [
+          `${storage} ${key}`,
+          `${key} ${String(text)}`,
+        ]),
+      ),
+      ['cookies', document.cookie],
+      ['the page', document.documentElement.outerHTML],
+    ];
+    const answer = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error('Not read'));
+      });
+    for (const { name = '' } of await indexedDB.databases()) {
+      const database = await answer(indexedDB.open(name));
+      for (const store of database.objectStoreNames) {
+        const rows = await answer(database.transaction(store).objectStore(store).getAll());
+        places.push([`${name}/${store}`, JSON.stringify(rows)]);
+      }
+      database.close();
+    }
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        const kept = await cache.match(request);
+        places.push([`cache: ${request.url}`, `${request.url} ${await kept?.text()}`]);
+      }
+    }
+    return places.flatMap(([place, text]) =>
+      all.filter((word) => text.includes(word)).map((word) => `${place}: ${word}`),
+    );
+  }, words);
+
 type Route = keyof Routes;
 /** Whether a request belongs to a route such as 'GET /v1/items/{itemId}'. */
 function matcher(route: Route) {
@@ -252,6 +294,19 @@ export async function push(page: Page, data: string): Promise<void> {
   const { origin } = new URL(scopeURL);
   await devtools.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data });
 }
+
+/** Tells the stand-in for the servers of the browsers what to do, or asks what it has seen (host.ts). */
+export async function askStandIn<T>({ controlUrl }: Site, name: string): Promise<T> {
+  const answer = await fetch(controlUrl, {
+    method: 'POST',
+    body: JSON.stringify({ name, args: [] }),
+  });
+  return ((await answer.json()) as { result: T }).result;
+}
+/** What our worker has sent to this phone. */
+export const messagesTo = async (site: Site, { endpoint }: Pick<FakePhone, 'endpoint'>) =>
+  (await askStandIn<FakePhone[]>(site, 'phones')).find((phone) => phone.endpoint === endpoint)
+    ?.messages as { notification: { title: string; navigate: string } }[];
 
 export interface RealPhone {
   /** Of the app that is open now. */

@@ -971,14 +971,25 @@ test('every page for admins fits a small phone, a computer and large letters', a
         document.documentElement.style.fontSize = `${percent}%`;
       }, text);
       await check(page);
-      // No text lies on the border of the box around it.
+      // No list has a box: its text begins on the margin of the page, as its heading does, and not left of it.
       const edges = await page.evaluate(() =>
-        Array.from(document.querySelectorAll('main .rows .row-text'), (text) => {
-          const box = text.closest('.rows')?.getBoundingClientRect();
-          return text.getBoundingClientRect().left - (box?.left ?? 0);
+        Array.from(document.querySelectorAll('main .rows'), (list) => {
+          const [text, title] = [
+            list.querySelector('.row-text, .row-photo'),
+            document.querySelector('main'),
+          ];
+          if (!text || !title) throw new Error('An empty list');
+          const { left } = text.getBoundingClientRect();
+          return (
+            left -
+            title.getBoundingClientRect().left -
+            Number.parseFloat(getComputedStyle(title).paddingLeft)
+          );
         }),
       );
-      expect(edges.filter((space) => space < 8)).toEqual([]);
+      // On the dashboard some lists are the second of two.
+      if (path === '/admin') expect(edges.filter((space) => space < -0.5)).toEqual([]);
+      else expect(edges.filter((space) => Math.abs(space) > 0.5)).toEqual([]);
     }
   }
   await page.goto(`/admin/items/${id}`);

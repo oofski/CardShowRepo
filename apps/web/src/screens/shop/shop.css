@@ -32,7 +32,6 @@
     display: none;
   }
   .sign {
-    border: 0;
     max-width: none;
   }
   .sign h2 {
@@ -48,10 +47,11 @@
 
 /* What the lines above it add up to. */
 .facts .sum {
-  border-top: 2px solid var(--ink);
+  align-items: baseline;
   font-size: var(--text-h2);
 }
-.facts .sum dt {
+.facts .sum :is(dt, dd) {
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
 }

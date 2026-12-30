@@ -3,9 +3,7 @@
   grid-column: 1 / -1;
   display: flex;
   min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  gap: var(--s5);
   overflow-x: auto;
   overscroll-behavior-x: contain; /* the end of it is no step back */
   scrollbar-width: none;
@@ -20,8 +18,9 @@
   width: min-content; /* one word below the other */
   flex: none;
   align-self: center;
-  padding: var(--s2) var(--s3) var(--s2) var(--s4);
   font-size: var(--text-m);
+  font-weight: 600;
+  letter-spacing: 0;
   line-height: 1.3;
 }
 .sold-bar ul {
@@ -31,7 +30,6 @@
   display: flex;
   flex: none;
   max-width: 100%;
-  border-left: 1px solid var(--line);
 }
 .sold-bar a {
   display: flex;
@@ -39,7 +37,7 @@
   align-items: center;
   gap: var(--s1) var(--s4);
   min-width: 0;
-  padding: 10px var(--s3);
+  padding: 10px 0;
   color: inherit;
   text-decoration: none;
 }
@@ -81,7 +79,6 @@
   white-space: nowrap;
 }
 .sold-bar .paid b {
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .sold-bar .up,
@@ -90,9 +87,6 @@
   align-items: center;
   gap: 2px;
   font-weight: 600;
-}
-.sold-bar .up {
-  color: var(--green);
 }
 .sold-bar .down {
   color: var(--red);

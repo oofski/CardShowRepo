@@ -30,6 +30,7 @@ export default function Cards() {
         />
         <Chips
           label="Which cards"
+          isPlain
           isWrapped
           chips={[
             {

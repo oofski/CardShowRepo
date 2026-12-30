@@ -16,6 +16,7 @@ import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useSettings } from '../../person.tsx';
 import { dayText } from '../../text/times.ts';
+import { testing } from '../../world.ts';
 import { useOwnShop } from './own.ts';
 
 const MEMBERS = 'GET /v1/seller/members';
@@ -145,6 +146,7 @@ function InviteForm() {
   const [email, setEmail] = useState('');
   const [invited, setInvited] = useState<string>();
   const invite = useSend('POST /v1/seller/invites', { refresh: [INVITES] });
+  const now = testing();
   async function send() {
     const { answer } = await invite.send({ body: { email: email.trim() } });
     if (answer === undefined) return;
@@ -163,6 +165,7 @@ function InviteForm() {
           value={email}
           onValue={setEmail}
           problem={problemsOf(invite.error)('/email')}
+          {...(now && { hint: `Your test buyer has ${now.buyerEmail}` })}
         />
         <Refused by={invite} onAgain={send} />
         <Button

@@ -213,7 +213,8 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
   async function openNews(path: string): Promise<void> {
     const [page] = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (page === undefined) {
-      await scope.clients.openWindow(path);
+      // It is about the person themselves, and the app can still be in the test world (../world.ts).
+      await scope.clients.openWindow(`${path}#own`);
       return;
     }
     page.postMessage({ open: path });

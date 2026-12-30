@@ -32,7 +32,9 @@ export default function PayoutsPage() {
     ) : (
       <Frame title="Not at the moment" back="/account">
         <Empty text="Nobody can pay online at the moment. You can still meet at the booth.">
-          <Button href="/inventory">Open my inventory</Button>
+          <Button kind="second" href="/inventory">
+            Open my inventory
+          </Button>
         </Empty>
       </Frame>
     );

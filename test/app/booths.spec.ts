@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 
 import { check, expect, type People, takePicture, test } from './person.ts';
 
-// The booths of a show: one box with lines on a phone, and boxes next to each other on a computer, as in the design of the
-// founder. The number is large, because somebody looks for it among hundreds (D71).
+// The booths of a show: a list on a phone, and beside each other on a computer, without a box around them. The number is
+// large, because somebody looks for it among hundreds (D71).
 
 interface Booth {
   id: string;
@@ -59,7 +59,7 @@ const placesOf = (page: Page) =>
         left: Math.round(left),
         top: Math.round(top),
         height: Math.round(height),
-        // Apart from its line the whole box opens the booth.
+        // Apart from its line all of its place opens the booth.
         isAllLink: link !== undefined && link.width > width - 14 && link.height > height - 3,
         isNumberLarge: sizeOf('b') > 1.4 * sizeOf('span span'),
         isWhole: [...one.querySelectorAll<HTMLElement>('*')].every(
@@ -76,7 +76,7 @@ async function resize(page: Page, width: number, percent = 100): Promise<void> {
 }
 
 for (const count of [1, 4, 300]) {
-  test(`a show with ${count} of them has boxes on a computer and lines on a phone`, async ({
+  test(`a show with ${count} of them has them beside each other on a computer and below each other on a phone`, async ({
     people,
     page,
   }) => {
@@ -128,7 +128,7 @@ test('a show without one says so, on a phone and on a computer', async ({ people
   }
 });
 
-test('the field finds a booth among the boxes, with the word of the app or of the show', async ({
+test('the field finds a booth among hundreds, with the word of the app or of the show', async ({
   people,
   page,
 }) => {

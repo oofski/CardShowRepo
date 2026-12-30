@@ -15,6 +15,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { useMe } from '../../person.tsx';
 import { back, goOver, Link, replace, useAddress } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
@@ -72,9 +73,11 @@ export default function ShownCollection({ id }: { id: string }) {
             </Button>
           </Empty>
         ) : (
-          <Empty text="There is no collection here. Perhaps its owner does not show it any more.">
-            <Button href="/cards">All cards</Button>
-          </Empty>
+          <NotHere text="There is no collection here. Perhaps its owner does not show it any more.">
+            <Button kind="second" href="/cards">
+              All cards
+            </Button>
+          </NotHere>
         )}
       </Frame>
     );

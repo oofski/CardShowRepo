@@ -135,7 +135,7 @@ describe('sending', () => {
         web_push: 8030,
         notification: {
           title: 'You have a new offer',
-          navigate: 'https://app.example.com/news',
+          navigate: 'https://app.example.com/news#own',
           tag: 'news',
         },
       },

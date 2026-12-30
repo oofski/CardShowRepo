@@ -15,6 +15,7 @@ export {
   ProviderUnavailableError,
 } from './errors.ts';
 export { fanaticsCollect } from './fanatics-collect.ts';
+export { inFolder } from './folder.ts';
 export type { CertAnswer, CertRecord, GraderProvider } from './graders.ts';
 export type { Notifier, PushNotifier, TextNotifier } from './notifier.ts';
 export type {
@@ -38,4 +39,4 @@ export {
   type PushOptions,
 } from './push.ts';
 export { createSupabaseStorage, PHOTO_TYPES, type PhotoStorage } from './storage.ts';
-export { createStripePayments, type StripePaymentsOptions } from './stripe.ts';
+export { createPaymentsOff, createStripePayments, type StripePaymentsOptions } from './stripe.ts';

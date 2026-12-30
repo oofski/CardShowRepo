@@ -13,16 +13,6 @@
   flex-basis: 100%;
 }
 
-/* All four fit on a phone of the usual width, also with a number. */
-.deal-tabs .chips {
-  gap: var(--s1);
-  padding-inline: var(--s3);
-}
-.deal-tabs .chip {
-  padding: 0 var(--s2);
-  font-size: 0.875rem;
-}
-
 /* A row of the list: the photo and what it is about, and below both how far it is */
 .deal-row {
   flex-wrap: wrap;
@@ -30,7 +20,7 @@
 }
 .row-text .deal-amount {
   font-size: min(var(--price-line), 7.3vw); /* the highest one still fits with a large text */
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -41,7 +31,7 @@
 .step-bar {
   flex: 1 0 100%;
   container-type: inline-size;
-  font-size: 0.75rem;
+  font-size: var(--text-s);
   line-height: 1.3;
 }
 .step-parts,
@@ -52,10 +42,11 @@
 .step-parts > span {
   flex: 1;
   height: 4px;
-  background: var(--line);
+  border-radius: 2px;
+  background: var(--chip);
 }
 .step-parts > .done {
-  background: var(--green);
+  background: var(--blue);
 }
 /* A computer with high contrast takes our colours away. An edge and a full part stay. */
 @media (forced-colors: active) {
@@ -89,7 +80,9 @@
 .said b {
   display: block;
   font-size: var(--text-h1);
-  line-height: 1.3;
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .address {
@@ -140,15 +133,14 @@
 }
 .message-text {
   padding: 10px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent; /* high contrast shows it */
   border-radius: var(--r-card);
-  background: var(--surface);
+  background: var(--sheet);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .mine .message-text {
   background: var(--blue-tint);
-  border-color: transparent;
 }
 .behind {
   position: sticky;
@@ -188,8 +180,7 @@
 /* What somebody has written, as they have typed it */
 .quote {
   margin-top: var(--s1);
-  padding-left: var(--s3);
-  border-left: 3px solid var(--line);
+  color: var(--ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -200,7 +191,7 @@
 }
 .evidence .sides {
   justify-content: flex-start;
-  margin: 0;
+  margin: 0 calc(-1 * var(--s1));
   padding: var(--s1);
 }
 .evidence .sides img {

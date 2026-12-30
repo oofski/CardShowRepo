@@ -126,7 +126,7 @@ export function ItemPhotos({
 
   return (
     <section id={PHOTOS} className="panel stack" aria-label="Photos">
-      <h2 className="legend">Photos</h2>
+      <h2>Photos</h2>
       {shown.length > 0 && <Photos photos={shown} name={name.spoken} onBroken={onReload} />}
       {photos.map((photo) => (
         <OnePhoto

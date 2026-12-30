@@ -29,6 +29,7 @@ export function Filters({
   return (
     <Chips
       label="Which cards"
+      isPlain
       chips={chips.map(({ name, label, count }) => ({
         label: name === 'all' ? label : `${label} (${count})`,
         isOn: name === filter,
@@ -100,7 +101,11 @@ export function Nothing({ isAll, filter }: { isAll: boolean; filter: Filter }) {
   if (!isAll) {
     return (
       <Empty text={filter === 'all' ? 'No card fits. Try fewer words.' : 'No card fits here.'}>
-        {filter !== 'all' && <Button href="/inventory">All my cards</Button>}
+        {filter !== 'all' && (
+          <Button kind="second" href="/inventory">
+            All my cards
+          </Button>
+        )}
       </Empty>
     );
   }

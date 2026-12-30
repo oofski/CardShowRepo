@@ -5,7 +5,7 @@ import { useServices } from '../../services.tsx';
 
 const DAY = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
-/** Every version that went online, and what is new in it. */
+/** The last versions that went online, and what was new in each. */
 export default function WhatsNew() {
   const { release } = useServices().app;
   return (

@@ -37,6 +37,7 @@ export default function People() {
         </div>
         <Chips
           label="Which people"
+          isPlain
           isWrapped
           chips={LISTS.map((one) => ({
             label: one.label,

@@ -11,6 +11,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { showDay, showHours } from '../../text/times.ts';
@@ -28,9 +29,11 @@ export default function ManageShow({ id }: { id: string }) {
   if (roster.error?.status === 404 || roster.error?.status === 400) {
     return (
       <Frame title="This is not here." back="/shows">
-        <Empty text="The address is wrong, or it is only for others.">
-          <Button href="/shows">All shows</Button>
-        </Empty>
+        <NotHere text="The address is wrong, or it is only for others.">
+          <Button kind="second" href="/shows">
+            All shows
+          </Button>
+        </NotHere>
       </Frame>
     );
   }
@@ -81,7 +84,8 @@ function Run({
   return (
     <>
       <section className="panel stack tight">
-        <h2>{show.name}</h2>
+        {/* The title of the page says it already. */}
+        <h2 className="sr">{show.name}</h2>
         <p>
           {show.venue}, {show.city}, {show.region}
         </p>

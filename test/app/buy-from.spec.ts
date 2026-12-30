@@ -247,7 +247,7 @@ test('nothing is there without another copy, for "Coming soon", and for a slab w
 }) => {
   const { here, near } = await addSellers(people);
   const asked = searchesOf(page);
-  /** Between what stands above it and the button below it. */
+  /** Between what stands above it and the button below it: the same as between any two parts. */
   const space = () =>
     others(page).evaluate((one) => {
       const above = one.parentElement?.querySelector('details')?.getBoundingClientRect();
@@ -261,13 +261,13 @@ test('nothing is there without another copy, for "Coming soon", and for a slab w
   await page.goto(`/items/${only}`);
   await expect(others(page)).toBeVisible();
   await page.waitForLoadState('networkidle');
-  expect(await space()).toBe(16);
+  expect(await space()).toBe(40);
   const found = page.waitForResponse('**/v1/listings?*');
   await readOn(page);
   await (await found).finished();
   await page.waitForLoadState('networkidle');
   await expect(title(page)).toHaveCount(0);
-  expect(await space()).toBe(16);
+  expect(await space()).toBe(40);
   expect(asked.splice(0)).toHaveLength(1);
 
   // Here others have the same one, and the page does not even ask.
@@ -299,7 +299,7 @@ test('nothing is there without another copy, for "Coming soon", and for a slab w
     await page.waitForLoadState('networkidle');
     await expect(others(page)).toBeInViewport();
     await expect(title(page)).toHaveCount(0);
-    expect(await space()).toBe(16);
+    expect(await space()).toBe(40);
     if (id === teaser) {
       expect(await page.getByRole('main').innerText()).not.toContain('$');
     }

@@ -1,3 +1,4 @@
+import { inRoom } from '../world.ts';
 import type { Contact } from './session.ts';
 
 /** How somebody wants to buy a card, and who pays for sending it. */
@@ -29,12 +30,12 @@ export interface SignIn {
   sentAt?: number;
 }
 
-const KEY = 'signin';
+const key = () => inRoom('signin');
 /** As long as a code is worth looking for. */
 const KEPT_MS = 30 * 60_000;
 
 export function readSignIn(): SignIn | undefined {
-  const found = localStorage.getItem(KEY);
+  const found = localStorage.getItem(key());
   if (found === null) return undefined;
   const { savedAt, ...step } = JSON.parse(found) as SignIn & { savedAt: number };
   const age = Date.now() - savedAt;
@@ -45,7 +46,7 @@ export function readSignIn(): SignIn | undefined {
 
 export function saveSignIn(step: SignIn): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...step, savedAt: Date.now() }));
+    localStorage.setItem(key(), JSON.stringify({ ...step, savedAt: Date.now() }));
   } catch {
     // The phone is full. Whoever it asks for a code goes on, and has to type the rest once more.
   }
@@ -58,7 +59,7 @@ export function endSignIn(): void {
   else saveSignIn({ next, wish });
 }
 
-export const forgetSignIn = (): void => localStorage.removeItem(KEY);
+export const forgetSignIn = (): void => localStorage.removeItem(key());
 
 /** The wish, once, when it is about this. A sheet then opens again with what was typed. */
 export function takeWish<W extends Wish['what']>(

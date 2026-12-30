@@ -45,7 +45,7 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
   if ((isLocked || mode === 'shown') && name !== undefined) {
     return (
       <section className="panel stack" aria-label="Which card">
-        <h2 className="legend">{which ? 'Is this your card?' : 'Your card'}</h2>
+        <h2>{which ? 'Is this your card?' : 'Your card'}</h2>
         <ul>
           <CardRow item={name} {...(item && { photo })} hasBadges />
         </ul>
@@ -66,7 +66,7 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
   const [last, ...others] = lastCards(own, item?.id ?? '');
   return (
     <section className="panel stack" aria-label="Which card">
-      <h2 className="legend">Which card is it?</h2>
+      <h2>Which card is it?</h2>
       {last && (
         <>
           <ul>
@@ -124,7 +124,7 @@ export function WhichFields({ state, error, isTried }: WhichFieldsProps) {
   };
   return (
     <section className="panel stack" aria-label="Which card">
-      <h2 className="legend">{mode === 'card' ? 'Write what it is' : 'Which box is it?'}</h2>
+      <h2>{mode === 'card' ? 'Write what it is' : 'Which box is it?'}</h2>
       {conflict && (
         <Note
           kind="warn"

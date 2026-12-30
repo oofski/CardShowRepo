@@ -85,8 +85,8 @@ describe('a chart', () => {
   it('has more room beside its lines for longer words, and for the wide M', () => {
     const left = (...values: number[]) =>
       drawChart(values, room, { textOf: shortDollars, unit: 100 }).left;
-    expect(left(60_000)).toBeCloseTo(4 * 0.65 * 13 + 10); // $600
-    expect(left(120_000_000)).toBeGreaterThanOrEqual((2 * 0.65 + 0.92) * 13 + 10); // $2M
+    expect(left(60_000)).toBeCloseTo(4 * 0.65 * 14 + 10); // $600
+    expect(left(120_000_000)).toBeGreaterThanOrEqual((2 * 0.65 + 0.92) * 14 + 10); // $2M
   });
 
   it('says the values of the highest and of the last bar, and one of them when they are the same', () => {
@@ -106,7 +106,7 @@ describe('a chart', () => {
 
   it('keeps the words in the room and apart from each other, also with large letters', () => {
     for (const rem of [16, 32]) {
-      const [size, letter] = [0.8125 * rem, 0.8125 * rem * 0.65];
+      const [size, letter] = [0.875 * rem, 0.875 * rem * 0.65];
       for (const values of [
         [12_000, 0, 0, 0],
         [0, 0, 12_000, 11_900],

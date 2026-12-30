@@ -1,6 +1,6 @@
 {
   "name": "card-show-marketplace",
-  "version": "1.0.29",
+  "version": "1.0.31",
   "private": true,
   "workspaces": [
     "packages/*",

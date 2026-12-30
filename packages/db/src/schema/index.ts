@@ -20,4 +20,5 @@ export { cardJoins, notices } from './moderation.ts';
 export { follows, notifications, pushDevices, wantItems, wantMatches } from './news.ts';
 export { chargebacks, moneyMoves, subscriptions, webhookEvents } from './payments.ts';
 export { booths, publicBooths, shows } from './shows.ts';
+export { testPairs } from './test-pairs.ts';
 export { waitlist } from './waitlist.ts';

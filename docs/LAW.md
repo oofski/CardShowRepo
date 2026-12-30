@@ -113,11 +113,14 @@ Numbers of payment cards, IDs and bank accounts go from the person to Stripe. We
 | --- | --- | --- | --- | --- | --- |
 | The history, who has changed what: `app.audit_log`. It has ids, prices and states, and no text, email address, phone number or address. Also whom somebody has blocked, and which admin has opened which report, conversation or problem | We, to find out what happened | No end | We | Not at all: the software itself cannot change or erase it (D37) | `packages/db/src/audit.ts`, `packages/db/src/grants.ts` |
 | What the owner of the app wants to be different in it, and what we answer: `app.change_requests` | An admin | No end | Admins, and we | An admin, as long as nobody has begun with it | `apps/api/src/admin-changes.ts` |
+| Which test buyer and which test seller an admin has: `app.test_pairs`. Only three ids. The history has when somebody began to test | An admin who taps "Be a buyer" or "Be a seller" | No end | We | By hand | `packages/db/src/schema/test-pairs.ts`, `apps/api/src/test-world/pair.ts` |
 | Logs of our services: kind of request, result, time that it took. The id of a person only when they asked too often | We | At the host: about the last 5 million requests | We | The oldest go by themselves | `apps/api/src/request-log.ts`, `packages/observability/src/logger.ts` |
 | The network address of whoever asks without being signed in, to count requests | The connection | Only in the memory of the API, until it is started anew or knows 100,000 of them | Nobody | By itself | `apps/api/src/limits.ts` |
 | Reports about mistakes in the software, at Sentry: where in the code, name and version of the browser, number of the request | Our services, and the app on the phone | As it is set at Sentry: ______ | We | By itself | `packages/observability/src/error-reporting.ts`, `apps/web/src/report.ts` |
 | Backups of all tables, sign-ins and photos | We | See above | Whoever has the password. They are encrypted before they leave us | By itself. Nothing can be taken out of one | `backup/backup.sh` |
 | What the web server keeps: public answers of the API, for 5 seconds | The API | In its memory | Nobody. It writes nothing about visitors | By itself | `apps/web/src/server/reader.ts` |
+
+**The test world of our team is no data of customers** (D73). It is a second database with the same tables and a folder of its own for photos (`apps/api/src/test-world/world.ts`). The test buyers and test shops in it are no persons: their email addresses end in example.com and their phone numbers are from 555-01xx, which belong to nobody. They have the first name of the admin. What our team types or photographs there itself is in no backup, and we throw it away by hand (`docs/RUNBOOK.md`, "Testing mode"). No customer gets in, and nothing of a customer is copied into it.
 
 A report to Sentry has no text, name or email address in it. We tell Sentry not to keep the network address, but the connection itself shows it to them. The host has a proxy in front of our services, which can write down network addresses and whole web addresses. We do not know that before there is a host (Q16). Supabase has logs of its own as well.
 
@@ -130,7 +133,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | What | How long | Read in |
 | --- | --- | --- |
 | The sign-in. The confirmed email address and phone number are a part of it | Until the sign-out | `apps/web/src/auth/session.ts`, `packages/providers/src/auth.ts` |
-| Name, short name and shops of the person. Which shop was chosen, whether they buy or sell now, and other small choices, such as who may see a new card | Until the sign-out | `apps/web/src/kept.ts`, `apps/web/src/person.tsx`, `apps/web/src/screens/capture/ItemForm.tsx`, `apps/web/src/screens/capture/type-in.tsx`, `apps/web/src/screens/capture/scan.tsx` |
+| Name, short name and shops of the person. Which shop was chosen, whether they buy or sell now, and other small choices, such as who may see a new card | Until the sign-out | `apps/web/src/kept.ts`, `apps/web/src/tidy.ts`, `apps/web/src/person.tsx`, `apps/web/src/screens/capture/ItemForm.tsx`, `apps/web/src/screens/capture/type-in.tsx`, `apps/web/src/screens/capture/scan.tsx` |
 | For sellers a copy of what they have for sale, for the owner with what they have paid for it, and the names of buyers who have a card on hold | Until the sign-out | `apps/web/src/offline/copy.ts` |
 | Messages that somebody has begun to write | Until they are sent, or the sign-out | `apps/web/src/screens/deals/conversation.tsx` |
 | What was sent and has no clear answer yet, with its text. So that nothing goes out twice | It counts for an hour, and goes at the sign-out at the latest | `apps/web/src/api/unanswered.ts` |
@@ -141,6 +144,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | Cards, photos and sales that wait until they can be sent | Photos until they are sent, cards and sales a day longer. What is not sent also stays after a sign-out, when the person wants that (Q95) | `apps/web/src/offline/store.ts`, `apps/web/src/offline/verdicts.ts`, `apps/web/src/leave.ts` |
 | **[payments]** That somebody has gone to a page of Stripe, without its address | Until they are back, or the sign-out | `apps/web/src/screens/shop/stripe-pages.tsx` |
 | The show that the phone is at, whether we have asked about news, and how wrong the clock is | No end. Nothing about a person | `apps/web/src/screens/browse/the-show.ts`, `apps/web/src/screens/people/PhoneNews.tsx`, `apps/web/src/api/clock.ts` |
+| Only for our team, while they use the test world (D73): who of them it is, and which of the two test people they are now. What these two leave on the phone has names of its own, which begin with `testing-` | It counts for 12 hours. The next start of the app as oneself deletes all of it | `apps/web/src/world.ts`, `apps/web/src/start-testing.ts`, `apps/web/src/offline/room.ts` |
 | The files of the app itself | Until the next versions replace them. No answer of the API is among them | `apps/web/src/server/service-worker.ts` |
 
 A visit to the website alone, without the app, leaves nothing on the phone (`test/app/site-frame.spec.ts`).

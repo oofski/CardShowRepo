@@ -1,15 +1,15 @@
-/* Where Inter does not come in time (inter.css), Arial stands in for it, made as wide as Inter is. */
+/* Where the letters do not come in time (hanken.css), Arial stands in for them, made as wide as they are. */
 @font-face {
-  font-family: 'Inter Stand-in';
+  font-family: 'Hanken Stand-in';
   src: local('Arial'), local('ArialMT'), local('Liberation Sans');
   font-weight: 100 500;
-  size-adjust: 106.7%;
+  size-adjust: 100.5%;
 }
 @font-face {
-  font-family: 'Inter Stand-in';
+  font-family: 'Hanken Stand-in';
   src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
   font-weight: 501 900;
-  size-adjust: 102.5%;
+  size-adjust: 95%;
 }
 
 *,
@@ -26,13 +26,17 @@ html {
 html:has(dialog[open]) {
   overflow: hidden;
 }
+:root {
+  --edge: var(--s4); /* from the side of the page, or of a sheet, to its text */
+  --page-width: 1256px; /* with the edge on both sides */
+}
 body {
   margin: 0;
   background: var(--page);
   color: var(--ink);
   font:
-    400 var(--text-m) / 1.45 'Inter Variable',
-    'Inter Stand-in',
+    400 var(--text-m) / 1.45 'Hanken Grotesk Variable',
+    'Hanken Stand-in',
     system-ui,
     sans-serif;
   overflow-wrap: break-word;
@@ -64,6 +68,10 @@ img {
 a {
   color: var(--blue);
 }
+b,
+strong {
+  font-weight: 600;
+}
 button,
 input,
 select,
@@ -75,20 +83,23 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+h1,
+h2 {
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
 h1 {
   font-size: var(--text-h1);
-  line-height: 1.3;
-  font-weight: 700;
-  letter-spacing: -0.01em;
 }
 h2 {
   font-size: var(--text-h2);
-  line-height: 1.35;
-  font-weight: 700;
 }
+/* A blue ring with a white one inside, so that it is seen on white, on blue and on the ground of the camera. */
 :focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 /* A heading only gets it so that a screen reader begins there. */
 h1:focus,
@@ -130,6 +141,11 @@ h2:focus {
 .stack.tight {
   gap: var(--s2);
 }
+/* Two parts of a page: room keeps them apart, and no box and no line. */
+.stack > :is(section, .panel):not(:first-child),
+.stack > :is(section, .panel) + :not(section, .panel) {
+  margin-top: var(--s5);
+}
 .line {
   display: flex;
   flex-wrap: wrap;
@@ -146,9 +162,11 @@ h2:focus {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  font-weight: 600;
+  text-decoration: none;
 }
-.out.plain {
-  color: inherit;
+h2 > .out {
+  font-weight: inherit;
 }
 .as-typed {
   white-space: pre-line;
@@ -178,6 +196,70 @@ h2:focus {
   text-align: center;
 }
 
+/* The test world. It stays above everything, and its height is --safe-top for all that is below it (Testing.tsx). */
+.test-bar {
+  position: fixed;
+  z-index: 8;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--s4);
+  padding: env(safe-area-inset-top, 0px) var(--s2) 0;
+  background: var(--violet);
+  color: var(--surface);
+  font-size: min(var(--text-m), 7vw); /* so that it never takes more than two lines */
+}
+.test-bar p {
+  padding: var(--s1) 0;
+  font-weight: 600;
+}
+.test-bar div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.test-bar .button {
+  padding: 6px var(--s2);
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.test-bar .button:disabled {
+  opacity: 0.6;
+}
+@media (max-width: 383px) {
+  /* One line on a small phone too. */
+  .test-bar {
+    column-gap: var(--s2);
+    padding-inline: var(--s1);
+    font-size: min(0.875rem, 7vw);
+  }
+  .test-bar .button {
+    padding-inline: var(--s1);
+  }
+}
+/* On a computer the search stands above the line of the page. Only the first of the two leaves room for the bar. */
+.test-bar ~ .frame > .find-cards ~ .top {
+  top: var(--safe-top);
+  padding-top: 0;
+}
+/* A large photo covers the page and not the bar. */
+.test-bar ~ .frame .large {
+  top: var(--safe-top);
+  height: calc(100% - var(--safe-top));
+}
+html:has(.test-bar) {
+  scroll-padding-top: calc(80px + var(--safe-top));
+}
+.test-bar :focus-visible {
+  outline-color: var(--surface);
+  outline-offset: -4px;
+}
+
 /* The frame of each page */
 .frame {
   display: flex;
@@ -194,8 +276,8 @@ h2:focus {
 main {
   flex: 1;
   width: 100%;
-  padding: var(--s4) var(--s4) var(--s5);
-  max-width: 1160px;
+  padding: var(--s3) var(--edge) var(--s6);
+  max-width: var(--page-width);
   margin: 0 auto;
 }
 .top {
@@ -203,8 +285,21 @@ main {
   top: 0;
   z-index: 5;
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
   padding-top: var(--safe-top);
+}
+/* A soft line only while the page goes by below it. A browser that cannot tell has none. */
+@supports (container-type: scroll-state) {
+  .top {
+    container-type: scroll-state;
+  }
+  @container scroll-state(stuck: top) {
+    .top::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      border-bottom: 1px solid var(--line);
+    }
+  }
 }
 .top-row,
 .top-end {
@@ -216,20 +311,19 @@ main {
 }
 .top-row {
   min-height: 60px;
-  max-width: 1160px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: var(--s1) var(--s2);
+  padding: var(--s1) calc(var(--edge) - 10px); /* the drawing of a button has 10 px around it, and stands on the margin */
 }
 .top-row > .title:first-child,
 .top-row > .search,
 .find-cards > .search {
-  margin-left: var(--s2);
+  margin-left: 10px;
 }
 .title {
   flex: 1;
   min-width: min(100%, 6rem);
   font-size: var(--text-title);
-  font-weight: 700;
 }
 .title:empty {
   min-width: 0;
@@ -239,28 +333,24 @@ main {
 }
 .no-connection,
 .old {
-  padding: 10px var(--s4);
-  background: var(--amber-tint);
   color: var(--amber-ink);
-  font-size: var(--text-m);
 }
 .no-connection {
-  text-align: center;
+  margin: var(--s2) var(--edge) 0;
+  padding: 10px var(--s4);
+  border-radius: var(--r-card);
+  background: var(--amber-tint);
 }
 .old {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s2) var(--s3);
-  border-radius: var(--r-field);
+  gap: 0 var(--s3);
   margin-bottom: var(--s3);
 }
 .old p {
   flex: 1 1 12rem; /* with a large text the button goes below it */
-}
-.old .button {
-  background: var(--surface);
 }
 .icon-button {
   display: grid;
@@ -278,16 +368,16 @@ main {
   position: absolute;
   top: 3px;
   right: 1px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--red);
+  min-width: 1.5em;
+  height: 1.5em;
+  padding: 0 0.4em;
+  border-radius: var(--r-pill);
+  background: var(--blue);
   color: var(--surface);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: clamp(12px, var(--text-tab), 14px); /* with large text it still fits on its drawing */
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: 1.5em;
   text-align: center;
 }
 .tabs {
@@ -295,7 +385,6 @@ main {
   z-index: 6;
   inset: auto 0 0;
   background: var(--surface);
-  box-shadow: var(--shadow-bar);
   padding-bottom: var(--safe-bottom);
 }
 .tabs ul {
@@ -314,23 +403,28 @@ main {
   color: var(--ink-2);
   text-decoration: none;
   font-size: clamp(12px, 0.75rem, 3.6vw);
-  font-weight: 600;
+  font-weight: 500;
   position: relative;
 }
 .tabs a:focus-visible {
   outline-offset: -3px;
 }
 .tabs a[aria-current] {
-  color: var(--ink);
+  color: var(--blue);
+  font-weight: 600;
 }
-.tabs a[aria-current]::before {
+/* A short round line at what is chosen, for whoever does not see the colour. A border, which high contrast keeps. */
+.tabs li a[aria-current]::before,
+.chips.plain :is([aria-pressed='true'], [aria-current])::after {
   content: '';
   position: absolute;
-  top: 0;
-  width: 32px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: var(--ink);
+  border: 0 solid var(--blue);
+  border-top-width: 3px;
+  border-radius: 2px;
+}
+.tabs li a[aria-current]::before {
+  top: 2px;
+  width: 28px;
 }
 .tabs .count {
   top: 4px;
@@ -341,8 +435,7 @@ main {
   z-index: 6;
   bottom: 0;
   background: var(--surface);
-  box-shadow: var(--shadow-bar);
-  padding: 10px var(--s4) calc(10px + var(--safe-bottom));
+  padding: 10px var(--edge) calc(10px + var(--safe-bottom));
 }
 .bar-inside {
   display: flex;
@@ -361,15 +454,17 @@ main {
 .bar .icon-button {
   width: var(--tap-main);
   height: var(--tap-main);
-  border: 1px solid var(--field-line);
+  background: var(--blue-tint);
+  color: var(--blue);
 }
 /* The logo in place of the name, whose letters stand beside it out of sight. */
 .logo {
   display: block;
   width: min(8.75rem, 36vw);
+  max-width: 100%; /* of the menu of a computer, with large text */
   aspect-ratio: 774 / 134;
   overflow: hidden;
-  background: url('../../logo/logo-black.svg') center / contain no-repeat;
+  background: url('../../logo/logo-cobalt.svg') center / contain no-repeat;
   text-indent: 110%;
   white-space: nowrap;
 }
@@ -382,16 +477,14 @@ main {
   min-height: 24px;
   padding: 0 var(--s2);
   border-radius: var(--r-pill);
-  font-size: var(--text-s);
-  font-weight: 700;
-}
-.side.buyer {
   background: var(--blue-tint);
   color: var(--blue-ink);
+  font-size: var(--text-s);
+  font-weight: 600;
 }
 .side.seller {
-  background: var(--green-tint);
-  color: var(--green-ink);
+  background: var(--blue);
+  color: var(--surface);
 }
 .side .icon {
   width: 1.1em;
@@ -431,12 +524,24 @@ main {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  padding: var(--s4);
+  border: 0;
+  background: none;
   text-align: left;
 }
 .side-choice[aria-pressed='true'] {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--blue);
+}
+/* On whatever is wider than a phone a narrow part begins at the margin too, below the title, and a button is only as wide as
+   it needs, except in a sheet. */
+@media (min-width: 600px) {
+  .narrow,
+  .bar-inside {
+    margin-left: 0;
+  }
+  .stack > .button:not(.sheet *, .quiet) {
+    align-self: flex-start;
+    min-width: 14rem;
+  }
 }
 /* On a computer the way through the app is on the left, and the page beside it, below the search for cards. */
 .brand-line,
@@ -448,6 +553,7 @@ main {
 @media (min-width: 900px) {
   :root {
     --side-bar: 256px; /* a logo of 140 px and the chip fit beside each other */
+    --edge: 48px;
   }
   .frame {
     padding-bottom: 0;
@@ -459,16 +565,39 @@ main {
   .find-cards .side-chip {
     display: none;
   }
+  /* The arrow stands in the margin, so that the title is exactly above the text. */
+  .top-row > .icon-button:first-child {
+    margin-left: -38px;
+  }
+  /* The menu begins there and would lie over the ring. */
+  .top-row > .icon-button:first-child:focus-visible {
+    outline-offset: -3px;
+  }
+  .bar {
+    padding-inline: max(var(--edge), 50% - var(--page-width) / 2 + var(--edge));
+  }
+  .search {
+    max-width: 34rem;
+  }
+  .top-row > .title + .search {
+    margin-right: 6px;
+  }
   /* The same place as on All cards, which is as wide as filter-side.css says. It scrolls away with the page. The line of
      the page below it stays in view, as it does on a phone. */
   .find-cards {
     display: flex;
     align-items: center;
     gap: var(--s1);
-    padding: calc(var(--s1) + var(--safe-top)) var(--s2) var(--s1);
-    padding-inline: max(var(--s2), calc(50% - (1160px + 14.5rem + var(--s5)) / 2 + var(--s2)));
+    padding: calc(var(--s1) + var(--safe-top)) calc(var(--edge) - 10px) var(--s1);
+    padding-inline: max(
+      var(--edge) - 10px,
+      50% - (var(--page-width) + 14.5rem + var(--s6)) / 2 + var(--edge) - 10px
+    );
     min-height: calc(60px + var(--safe-top));
-    background: var(--surface);
+  }
+  .top-row > .search:not(.title + .search),
+  .find-cards > .search {
+    margin-right: auto;
   }
   .tabs,
   .has-bar > .tabs {
@@ -477,8 +606,6 @@ main {
     inset: 0 auto 0 0;
     width: var(--side-bar);
     padding: calc(var(--safe-top) + var(--s4)) var(--s3) var(--s4);
-    border-right: 1px solid var(--line);
-    box-shadow: none;
     overflow-y: auto;
   }
   .brand-line {
@@ -521,9 +648,7 @@ main {
     display: block;
   }
   .tabs .apart {
-    margin-top: var(--s2);
-    padding-top: var(--s3);
-    border-top: 1px solid var(--line);
+    margin-top: var(--s5);
   }
   /* What stands in the menu on the left there. */
   .only-narrow {
@@ -540,12 +665,18 @@ main {
     font-size: var(--text-m);
     line-height: 1.25;
   }
-  .tabs li a:hover,
-  .tabs a[aria-current] {
-    background: var(--chip);
+  .tabs li a:not([aria-current]) {
+    color: var(--ink);
   }
-  .tabs a[aria-current]::before {
-    display: none;
+  .tabs li a[aria-current]::before {
+    top: calc(50% - 10px);
+    left: 0;
+    width: 3px;
+    height: 20px;
+    border-width: 0 0 0 3px;
+  }
+  .tabs li a:hover {
+    color: var(--blue);
   }
   .tabs .count {
     position: static;
@@ -571,9 +702,9 @@ main {
 .search input {
   width: 100%;
   height: var(--tap);
-  border: 1px solid var(--field-line);
+  border: 1px solid transparent; /* high contrast shows it, here and below */
   border-radius: var(--r-pill);
-  background: var(--surface);
+  background: var(--sheet);
   padding: 0 var(--s3) 0 42px;
   font-size: var(--text-l);
   text-overflow: ellipsis;
@@ -598,14 +729,14 @@ main {
   gap: var(--s2);
   overflow-x: auto;
   scrollbar-width: none;
-  max-width: 1160px;
+  max-width: var(--page-width);
   margin: 0 auto;
   /* The space around them is for the focus ring, which the edge would cut off. */
-  padding: 5px var(--s4) var(--s3);
+  padding: 5px var(--edge) var(--s3);
 }
 main .chips {
-  width: calc(100% + 2 * var(--s4));
-  margin: 0 calc(-1 * var(--s4));
+  width: calc(100% + 2 * var(--edge));
+  margin: 0 calc(-1 * var(--edge));
 }
 main .chips.wrap,
 .chips.wrap {
@@ -635,24 +766,56 @@ main .chips.wrap,
 }
 .chip[aria-pressed='true'],
 .chip[aria-current] {
-  background: var(--ink);
+  background: var(--blue);
   color: var(--surface);
 }
 .chip .icon {
   width: 18px;
   height: 18px;
 }
+/* A choice between a few words. The first one stands on the margin, and each of them is as wide as a finger. */
+.chips.plain {
+  gap: 0;
+  padding-inline: calc(var(--edge) - var(--s3));
+}
+main .chips.wrap.plain {
+  width: auto;
+  margin: 0 calc(-1 * var(--s3));
+  padding: 0;
+}
+.chips.plain .chip {
+  position: relative;
+  padding: 0 var(--s3);
+  border: 0;
+  background: none;
+  font-weight: 500;
+}
+.chips.plain :is([aria-pressed='true'], [aria-current]) {
+  color: var(--blue);
+  font-weight: 600;
+}
+.chips.plain :is([aria-pressed='true'], [aria-current])::after {
+  inset: auto var(--s3) 3px;
+}
+
+/* How many cards: the title of a list, as light and large as others. */
+.how-many b {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
 
 /* A grid of cards */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--s3);
+  gap: var(--s5) var(--s4);
 }
 @media (min-width: 700px) {
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
-    gap: var(--s4);
+    gap: var(--s6) var(--s5);
   }
 }
 .tile {
@@ -660,10 +823,11 @@ main .chips.wrap,
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  overflow: hidden;
+}
+/* The only one is large, when there is a photo to look at. */
+.tile:only-child:not(:has(.none)) {
+  grid-column: 1 / -1;
+  max-width: 24rem;
 }
 .tile a {
   color: inherit;
@@ -683,12 +847,22 @@ main .chips.wrap,
 }
 .tile a:focus-visible::after {
   outline: 3px solid var(--blue);
-  outline-offset: -3px;
+  outline-offset: 2px;
 }
 .photo {
   position: relative;
   aspect-ratio: 7 / 10;
-  background: var(--chip);
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--sheet);
+}
+.photo img {
+  transition: transform var(--fast) ease-out;
+}
+@media (hover: hover) {
+  .tile a:hover .photo img {
+    transform: scale(1.02);
+  }
 }
 .photo img,
 .photo .none {
@@ -700,7 +874,7 @@ main .chips.wrap,
   display: grid;
   place-items: center;
   padding: var(--s2);
-  background: var(--chip);
+  background: var(--sheet);
   color: var(--ink-2);
   font-size: var(--text-s);
   line-height: 1.3;
@@ -711,12 +885,25 @@ main .chips.wrap,
   left: var(--s2);
   bottom: var(--s2);
 }
+/* The price comes first, with the grade at the other end of its line, and the place is at the lower end of the tile. The
+   grade gets all the room that it needs beside the price, and breaks only when that is not there. */
 .body {
-  padding: 10px var(--s3) var(--s3);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
   flex: 1;
+  grid-template: repeat(4, auto) 1fr / 1fr auto;
+  align-items: baseline;
+  gap: 2px var(--s2);
+  padding-top: var(--s3);
+}
+.body > * {
+  grid-column: 1 / -1;
+}
+.body > .price {
+  grid-area: 1 / 1;
+}
+.body > .badges:has(~ .price) {
+  grid-area: 1 / 2;
+  justify-content: flex-end;
 }
 .name {
   font-weight: 600;
@@ -748,7 +935,7 @@ main .chips.wrap,
 }
 .price {
   font-size: var(--price-line);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -759,109 +946,100 @@ main .chips.wrap,
 /* With large text it grows only as far as the longest one fits on a phone. */
 .price-page {
   font-size: min(var(--price-page), 12.5vw);
-  font-weight: 700;
+  font-weight: var(--weight-large);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
-/* The room for the heart goes below a long amount, which then has the whole width. */
-.tile .price {
-  display: flex;
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-top: 6px;
-}
-/* A long amount is smaller on a phone, where two cards stand next to each other. */
-.tile .price:not(.words, .long) {
+/* A long amount is smaller on a phone, where two cards stand next to each other and the grade beside the amount. */
+.tile .price:not(.words) {
   font-size: var(--price-tile);
+}
+.tile .price.long {
+  font-size: var(--text-name);
+}
+/* On a small phone a price of six digits and "BGS 9.5" fit beside each other. */
+@media (max-width: 389px) {
+  .tile .price:not(.words) {
+    font-size: var(--price-line);
+  }
+  .tile .price.long {
+    font-size: var(--text-m);
+  }
 }
 @media (min-width: 700px) {
   .tile .price.long {
     font-size: var(--price-tile);
   }
 }
-.tile .price::after {
-  content: '';
-  width: 40px;
-  height: 12px;
-}
-.tile .where {
-  padding-right: 40px;
-}
 .where {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
   font-size: var(--text-s);
   color: var(--ink-2);
 }
-.where .icon {
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
+.tile .where {
+  grid-row: 5;
+  align-self: end;
+  margin-top: 4px;
+  padding-right: 32px;
 }
+/* The words of a place say what it is. The pages of the web server still draw a pin before them. */
+.tile .where .icon {
+  display: none;
+}
+/* In the line of the place, at the right end of the photo. */
 .heart {
   position: absolute;
   z-index: 1;
   bottom: 0;
   right: 0;
-  width: 48px;
-  height: 52px;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
   border: 0;
   background: none;
   display: grid;
-  place-items: center;
-}
-.heart span {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--chip);
-  display: grid;
-  place-items: center;
+  place-items: end;
 }
 .heart .icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
+.heart span,
 .heart-top span {
   display: grid;
 }
-.heart:focus-visible {
-  outline-offset: -3px;
-}
 .heart[aria-pressed='true'] .icon,
 .heart-top[aria-pressed='true'] .icon {
-  fill: var(--red);
-  stroke: var(--red);
+  fill: var(--blue);
+  stroke: var(--blue);
 }
+/* Clear small words. Only what somebody has to notice has a ground. */
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 4px;
+  gap: 2px 10px;
 }
 .badge {
   display: inline-flex;
   align-items: center;
-  min-height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
+  min-height: 24px;
+  border-radius: var(--r-pill);
   font-size: var(--text-s);
-  font-weight: 700;
-  background: var(--chip);
+  font-weight: 600;
 }
-.badge.grade {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+.badge.plain {
+  color: var(--ink-2);
+}
+.badge:is(.warn, .good, .bad) {
+  padding: 0 10px;
 }
 .badge.warn {
   background: var(--amber-tint);
   color: var(--amber-ink);
 }
 .badge.good {
-  background: var(--green-tint);
-  color: var(--green-ink);
+  background: var(--blue-tint);
+  color: var(--blue-ink);
 }
 .badge.bad {
   background: var(--red-tint);
@@ -871,34 +1049,41 @@ main .chips.wrap,
   flex: none;
   min-height: var(--tap);
   padding: 0 var(--s3);
-  border-radius: var(--r-pill);
+  background: var(--chip);
   color: var(--ink);
   text-decoration: none;
 }
 .badge.unsent.bad {
+  background: var(--red-tint);
   color: var(--red-ink);
 }
 
-/* A list of lines */
-.rows {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  overflow: hidden;
-}
+/* A list of lines, with a thin line between two of them */
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0 var(--s2);
-  padding-right: var(--s3);
+  gap: 0 var(--s3);
 }
 .row:has(.row-main + *) {
   padding-bottom: var(--s1);
 }
 .row + .row {
   border-top: 1px solid var(--line);
+}
+:is(h2, h3) + ul:has(> .row) {
+  margin-top: calc(-1 * var(--s2));
+}
+/* The arrow or the heart at the end of a line stands on the margin, as the line does. */
+.row-main > .icon:last-child {
+  margin-right: -8px;
+}
+:is(.row, .line) > .icon-button:last-child {
+  margin-right: -10px;
+}
+:is(.row, .line) > .button.quiet:last-child {
+  justify-content: flex-end;
 }
 .row-main {
   flex: 1 1 13rem; /* with a large text the button goes below it */
@@ -907,15 +1092,13 @@ main .chips.wrap,
   align-items: center;
   gap: var(--s3);
   min-height: 60px;
-  padding: var(--s3) 0 var(--s3) var(--s4);
+  padding: var(--s3) 0;
   border: 0;
+  border-radius: 8px; /* of the ring for the focus */
   background: none;
   color: inherit;
   text-align: left;
   text-decoration: none;
-}
-.row-main:focus-visible {
-  outline-offset: -3px;
 }
 .row-photo {
   width: 56px;
@@ -924,9 +1107,10 @@ main .chips.wrap,
   border-radius: 8px;
   flex: none;
 }
+/* It does not grow with the text, or it would lie over the name. */
 .row-photo.none {
   padding: 2px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .row-text {
   flex: 1;
@@ -935,20 +1119,12 @@ main .chips.wrap,
   flex-direction: column;
   line-height: 1.38;
 }
-.row-text b {
-  font-weight: 600;
-}
 .row-text .muted,
 .row-kind {
   font-size: var(--text-s);
 }
 .row-kind {
   font-weight: 600;
-}
-
-.panel .row,
-.panel .row-main {
-  padding: 0;
 }
 
 /* Buttons */
@@ -962,35 +1138,61 @@ main .chips.wrap,
   gap: var(--s2);
   border: 1px solid transparent;
   border-radius: 26px;
-  background: var(--chip);
-  color: var(--ink);
+  background: var(--blue-tint);
+  color: var(--blue);
   font-weight: 600;
   font-size: var(--text-m);
   line-height: 1.3;
   text-align: center;
   text-decoration: none;
+  transition: transform var(--fast) ease-out;
 }
 .button.main {
   min-height: var(--tap-main);
-  background: var(--ink);
+  background: var(--blue);
   color: var(--surface);
   font-size: var(--text-button);
 }
-.button.second {
-  background: var(--surface);
-  border-color: var(--field-line);
+/* Only words. They stand on the margin like every text, and what comes after them is not too near. */
+.button.quiet {
+  justify-content: flex-start;
+  min-width: var(--tap);
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.button.quiet:not(:last-child) {
+  margin-right: var(--s4);
+}
+.stack > .button.quiet {
+  align-self: flex-start;
+}
+.two > .button.quiet {
+  justify-self: start;
+}
+@media (hover: hover) {
+  .button:hover,
+  .chips.plain .chip:hover {
+    color: var(--blue-deep);
+  }
+  .button.main:hover {
+    background: var(--blue-deep);
+    color: var(--surface);
+  }
 }
 .button small {
   display: block;
   font-size: var(--text-s);
   font-weight: 400;
 }
-.button:active {
+:is(.button, .chip, .icon-button):active {
   transform: scale(0.98);
 }
+/* What is off has no ground: whatever has one can be pressed. */
 .button:disabled {
-  background: var(--chip);
-  border-color: transparent;
+  border-color: var(--line);
+  background: none;
   color: var(--ink-2);
   cursor: default;
   transform: none;
@@ -1014,13 +1216,7 @@ main .chips.wrap,
   }
 }
 
-/* A white box, and facts in it */
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: var(--s4);
-}
+/* Facts */
 .facts div {
   display: flex;
   flex-wrap: wrap;
@@ -1058,12 +1254,15 @@ main .chips.wrap,
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.person a {
+.person > :first-child a {
+  position: relative;
+  z-index: 1; /* above the line below it, so that a finger hits all of it */
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  color: inherit;
-  font-weight: 700;
+  margin: -10px 0;
+  font-weight: 600;
+  text-decoration: none;
 }
 .rating {
   margin-left: var(--s2);
@@ -1079,6 +1278,12 @@ main .chips.wrap,
 
 .page-name {
   font-size: var(--text-h1);
+}
+/* Below the title of a page, which is as large on a computer. */
+@media (min-width: 900px) {
+  .line > .page-name {
+    font-size: var(--text-h2);
+  }
 }
 .page-name ~ .price-page {
   margin-top: var(--s3);
@@ -1099,6 +1304,7 @@ a.place {
 
 h3 {
   font-size: var(--text-m);
+  font-weight: 600;
 }
 /* What somebody opens to see more. */
 summary {
@@ -1154,6 +1360,12 @@ details[open] > summary::after {
   padding: 0 var(--s3);
   font-size: var(--text-l);
 }
+/* No field of a form, such as the order of a list: words with an arrow. */
+.bare select {
+  padding: 0;
+  border-color: transparent;
+  font-weight: 600;
+}
 .field textarea {
   padding: 10px var(--s3);
   resize: vertical;
@@ -1208,20 +1420,14 @@ details[open] > summary::after {
   display: flex;
   gap: var(--s3);
   align-items: flex-start;
-  padding: var(--s3) 14px;
-  border: 1px solid var(--field-line);
-  border-radius: var(--r-field);
-  background: var(--surface);
-  min-height: var(--tap-main);
-}
-.choice:has(input:checked) {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  padding: 10px 0;
+  border-radius: 8px;
+  min-height: var(--tap);
 }
 .choice input {
   width: 22px;
   height: 22px;
-  accent-color: var(--ink);
+  accent-color: var(--blue);
   margin: 1px 0 0;
   flex: none;
 }
@@ -1245,7 +1451,7 @@ details[open] > summary::after {
   justify-content: space-between;
   gap: var(--s4);
   min-height: var(--tap);
-  border-radius: var(--r-field);
+  border-radius: 8px;
 }
 .switch input {
   appearance: none;
@@ -1268,13 +1474,22 @@ details[open] > summary::after {
   transition: transform var(--fast);
 }
 .switch input:checked {
-  background: var(--ink);
+  background: var(--blue);
 }
 .switch input:checked::before {
   transform: translateX(20px);
 }
 /* There the browser takes all other colours away. */
 @media (forced-colors: active) {
+  .button.quiet,
+  .chips.plain .chip:not([aria-pressed='true'], [aria-current]) {
+    text-decoration: underline;
+  }
+  .chips:not(.plain) .chip:is([aria-pressed='true'], [aria-current]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
   .switch input::before {
     background: ButtonText;
   }
@@ -1296,44 +1511,35 @@ details[open] > summary::after {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: var(--s3) 14px;
-  border-radius: var(--r-field);
-  background: var(--blue-tint);
-  color: var(--blue-ink);
 }
 .note > div {
   flex: 1;
   min-width: 0;
 }
-.note.good {
-  background: var(--green-tint);
-  color: var(--green-ink);
-}
 .note.warn {
-  background: var(--amber-tint);
   color: var(--amber-ink);
 }
 .note.bad {
-  background: var(--red-tint);
   color: var(--red-ink);
-}
-.note .button {
-  margin-top: var(--s2);
-  background: var(--surface);
 }
 .empty,
 .more {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s4);
+  padding: var(--s4) 0 var(--s5);
+}
+.more {
   align-items: center;
-  gap: var(--s3);
-  padding: var(--s6) var(--s4);
-  text-align: center;
+}
+/* All that is on the page. */
+main.empty {
+  padding: var(--s6) var(--edge);
 }
 .empty p {
   max-width: 34ch;
-  color: var(--ink-2);
-  font-size: var(--text-l);
+  font-size: var(--text-name);
 }
 /* Shows by itself after a while, also for somebody who wants no movement: it does not move. */
 .late {
@@ -1370,6 +1576,9 @@ details[open] > summary::after {
   justify-content: space-between;
   max-width: 560px;
   margin: 0 auto;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-card);
+  background: var(--surface);
   box-shadow: var(--shadow-sheet);
 }
 .new-version p {
@@ -1417,8 +1626,8 @@ details[open] > summary::after {
   border-radius: 50%;
 }
 .dot.done {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--blue);
+  background: var(--blue);
   color: var(--surface);
 }
 .dot .icon {
@@ -1437,17 +1646,35 @@ details[open] > summary::after {
 }
 .shape {
   border-radius: var(--r-card);
-  background: var(--line);
+  background: var(--sheet);
   animation: breathe 1.6s ease-in-out infinite alternate;
 }
+/* The photo, and the room for the words below it. */
 .shape.tiles {
-  aspect-ratio: 7 / 13;
+  aspect-ratio: 7 / 10;
+  margin-bottom: 7rem;
 }
-.shape.rows {
+/* Two soft lines of words, and no box: what comes has none either. */
+.shape:is(.rows, .page) {
+  display: grid;
+  align-content: center;
+  gap: 10px;
   height: 84px;
+  background: none;
 }
 .shape.page {
   height: 160px;
+}
+.shape:is(.rows, .page)::before,
+.shape:is(.rows, .page)::after {
+  content: '';
+  width: min(100%, 13rem);
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--sheet);
+}
+.shape:is(.rows, .page)::after {
+  width: min(70%, 9rem);
 }
 @keyframes come {
   from {
@@ -1468,8 +1695,8 @@ details[open] > summary::after {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  margin: 0 calc(-1 * var(--s4));
-  padding: 4px var(--s4);
+  margin: 0 calc(-1 * var(--edge));
+  padding: 4px var(--edge);
 }
 .sides button {
   flex: none;
@@ -1499,8 +1726,23 @@ main .sides + .chips {
   justify-content: center;
   margin-top: var(--s2);
 }
+@media (min-width: 600px) {
+  .sides,
+  main .sides + .chips {
+    justify-content: flex-start;
+  }
+  /* In a narrow column the row ends where the column does, and both sides of a card fit into it. */
+  .narrow .sides {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .narrow :is(.sides img, .sides .none) {
+    height: min(46svh, 392px);
+  }
+}
 .photo-page {
-  height: min(30svh, 300px);
+  width: min(50%, 11rem);
+  aspect-ratio: 7 / 10;
   border-radius: var(--r-card);
 }
 .large {
@@ -1510,14 +1752,14 @@ main .sides + .chips {
   max-height: none;
   padding: 0;
   border: 0;
-  background: var(--ink);
+  background: var(--page);
 }
 .large .icon-button {
   position: fixed;
   z-index: 1;
   top: calc(var(--s2) + var(--safe-top));
   right: var(--s2);
-  background: var(--surface);
+  background: var(--chip);
 }
 .large > button:last-child {
   display: grid;
@@ -1530,7 +1772,9 @@ main .sides + .chips {
 }
 .large img {
   margin: auto;
-  max-height: 100dvh;
+  max-width: calc(100% - 2 * var(--s4));
+  max-height: calc(100dvh - 2 * var(--s4));
+  border-radius: var(--r-card);
 }
 .large .near img {
   max-width: none;
@@ -1540,6 +1784,7 @@ main .sides + .chips {
 
 /* A sheet over the page */
 .sheet {
+  --edge: var(--s5);
   position: fixed;
   inset: auto 0 0;
   width: 100%;
@@ -1571,7 +1816,7 @@ main .sides + .chips {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s3) var(--s2) var(--s2) var(--s4);
+  padding: var(--s4) calc(var(--edge) - 10px) var(--s2) var(--edge);
 }
 .sheet-top h2 {
   flex: 1;
@@ -1580,13 +1825,12 @@ main .sides + .chips {
 .sheet-body {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s1) var(--s4) calc(var(--s4) + var(--safe-bottom));
+  padding: var(--s1) var(--edge) calc(var(--edge) + var(--safe-bottom));
 }
 .sheet-bar {
   display: flex;
   gap: var(--s2);
-  padding: 10px var(--s4) calc(10px + var(--safe-bottom));
-  border-top: 1px solid var(--line);
+  padding: 10px var(--edge) calc(var(--s4) + var(--safe-bottom));
 }
 .sheet-body:has(+ .sheet-bar) {
   padding-bottom: var(--s4);
@@ -1609,11 +1853,13 @@ main .sides + .chips {
     animation: none !important;
     scroll-behavior: auto !important;
   }
-  .button:active {
+  :is(.button, .chip, .icon-button):active,
+  .tile a:hover .photo img {
     transform: none;
   }
 }
 @media print {
+  .test-bar,
   .tabs,
   .find-cards,
   .top,

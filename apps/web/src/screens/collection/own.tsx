@@ -108,7 +108,7 @@ export default function OwnCollection() {
                     <Empty text="Keep the cards that you are proud of. Take a picture, and it becomes a clean studio picture.">
                       {take('main')}
                     </Empty>
-                    <p className="muted center">
+                    <p className="muted">
                       {page.isShown
                         ? 'Everyone can see your collection. The next card shows at once.'
                         : 'Only you see your collection, until you show it to everyone.'}
@@ -117,7 +117,7 @@ export default function OwnCollection() {
                 ) : (
                   <>
                     <div className="line">
-                      <p role="status">
+                      <p className="how-many" role="status">
                         <b>{countText({ count: page.count + waiting.length, isMore: false })}</b>
                       </p>
                       {take('second')}
@@ -132,7 +132,7 @@ export default function OwnCollection() {
                   </>
                 )}
                 {ownsShop && (
-                  <p className={isEmpty(page) ? 'muted center' : 'muted'}>
+                  <p className="muted">
                     A card of your inventory can be here too. Open it in{' '}
                     <Link href="/inventory">your inventory</Link>, and switch on “Show it in my
                     collection”.
@@ -143,9 +143,7 @@ export default function OwnCollection() {
           }
         </Loaded>
         {/* Nobody knows the other cards without a connection, and a new one waits on the phone until there is one. */}
-        {list.data === undefined && list.error !== null && (
-          <div className="center">{take('main')}</div>
-        )}
+        {list.data === undefined && list.error !== null && <div>{take('main')}</div>}
         {list.data === undefined && unsent}
       </div>
     </Frame>

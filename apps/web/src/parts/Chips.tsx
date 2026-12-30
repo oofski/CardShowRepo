@@ -18,12 +18,15 @@ interface ChipsProps {
   chips: readonly Chip[];
   /** On several lines, and not one that moves sideways. */
   isWrapped?: boolean;
+  /** One of a few words is always chosen: they are plain words, and the chosen one is blue. */
+  isPlain?: boolean;
 }
 
 /** Small round buttons in a row: filters, sides of a card, grades, or pages that belong together. */
-export function Chips({ label, chips, isWrapped = false }: ChipsProps) {
+export function Chips({ label, chips, isWrapped = false, isPlain = false }: ChipsProps) {
+  const className = `chips${isWrapped ? ' wrap' : ''}${isPlain ? ' plain' : ''}`;
   return (
-    <div className={`chips${isWrapped ? ' wrap' : ''}`} role="group" aria-label={label}>
+    <div className={className} role="group" aria-label={label}>
       {chips.map((chip) => {
         const inside = (
           <>

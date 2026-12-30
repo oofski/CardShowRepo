@@ -27,6 +27,10 @@ describe('the versions', () => {
         `\n## ${version} (${date})\n\n${points.map((point) => `- ${point}\n`).join('')}`,
     ).join('');
     const log = read('CHANGELOG.md');
-    expect(log.slice(log.indexOf('\n## '))).toBe(text);
+    const all = log.slice(log.indexOf('\n## '));
+    expect(all.slice(0, text.length)).toBe(text);
+    // The older ones are only there.
+    expect(RELEASES.length).toBeLessThanOrEqual(12);
+    expect(all).toContain('\n## 1.0.0 (');
   });
 });

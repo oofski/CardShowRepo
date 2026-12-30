@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import { signedInId } from './auth/session.ts';
+import { inRoom } from './world.ts';
 
 /**
  * Small things that stay on this phone. What belongs to a person is kept under u:<userId>: and is gone when they sign
- * out, see leave.ts. What belongs to the phone is kept under phone: and stays, so nothing private may go there.
+ * out, see leave.ts. What belongs to the phone is kept under phone: and stays, so nothing private may go there. While
+ * testing all of it has another name, see world.ts.
  */
-const ofPerson = (userId: string, name: string) => `u:${userId}:${name}`;
-const ofPhone = (name: string) => `phone:${name}`;
+const ofPerson = (userId: string, name: string) => inRoom(`u:${userId}:${name}`);
+const ofPhone = (name: string) => inRoom(`phone:${name}`);
 
 const CHANGED = 'kept';
 
@@ -69,19 +71,14 @@ const ME = 'me';
 /** Which cards the copy in src/offline has. Without it that copy counts as none. */
 const COPY = 'copy';
 
-export const readSettings = <T>(): T | undefined => answerOf(readKept<KeptAnswer<T>>(SETTINGS));
-export const writeSettings = (answer: unknown): void => writeKept(SETTINGS, withVersion(answer));
+export const readSettings = <T>(): T | undefined =>
+  answerOf(readKept<KeptAnswer<T>>(inRoom(SETTINGS)));
+export const writeSettings = (answer: unknown): void =>
+  writeKept(inRoom(SETTINGS), withVersion(answer));
 export const readMe = <T>(): T | undefined => answerOf(readOwn<KeptAnswer<T>>(ME));
 export const writeMe = (answer: unknown): void => writeOwn(ME, withVersion(answer));
 export const readCopied = <T>(): T | undefined => answerOf(readOwn<KeptAnswer<T>>(COPY));
 export const writeCopied = (answer: unknown): void => writeOwn(COPY, withVersion(answer));
-
-/** For a page that breaks at each start. What somebody has typed or saved stays. */
-export function forgetAnswers(): void {
-  for (const key of Object.keys(localStorage)) {
-    if (key === SETTINGS || /^u:[^:]+:(me|copy)$/.test(key)) localStorage.removeItem(key);
-  }
-}
 
 function subscribe(listener: () => void): () => void {
   addEventListener(CHANGED, listener); // in this tab
@@ -121,9 +118,9 @@ export function usePhone<T>(name: string, first: T): [T, (value: T | undefined) 
 
 /** Deletes what belongs to other people than this one. */
 export function forgetOthers(userId: string | undefined): void {
-  const mine = userId === undefined ? undefined : ofPerson(userId, '');
+  const people = inRoom('u:');
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith('u:') && (mine === undefined || !key.startsWith(mine))) {
+    if (key.startsWith(people) && key.slice(people.length).split(':')[0] !== userId) {
       localStorage.removeItem(key);
     }
   }

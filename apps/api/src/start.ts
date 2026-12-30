@@ -17,6 +17,7 @@ import {
 } from '@app/providers';
 
 import { buildApp } from './app.ts';
+import { openTestWorld } from './test-world/world.ts';
 
 export interface Surroundings {
   logger: Logger;
@@ -44,6 +45,9 @@ export async function startApi(
     ...config.storage,
     maxBytes: businessConfig.photos.uploadBytes,
   });
+  const testWorld =
+    config.testWorld &&
+    openTestWorld({ database: config.testWorld.database, storage, appUrl: config.appUrl, logger });
   const { pushPrivateKey } = config;
   const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
   const app = await buildApp({
@@ -65,6 +69,7 @@ export async function startApi(
     clientAddress: config.clientAddress,
     isLocal: config.isLocal,
     appOrigin: new URL(config.appUrl).origin,
+    testWorld,
   });
   await app.listen({ host: config.api.host, port: config.api.port });
 
@@ -99,7 +104,7 @@ export async function startApi(
       isStopping = true;
       await app.close(); // finishes the requests in progress
       await jobs.stop();
-      await Promise.all([pool.end(), ownPool.end()]);
+      await Promise.all([pool.end(), ownPool.end(), testWorld?.stop()]);
     },
   };
 }
