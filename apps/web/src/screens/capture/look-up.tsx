@@ -28,6 +28,7 @@ import { go } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useUnsavedChoice } from '../../unsaved.ts';
 import { inRoom } from '../../world.ts';
+import { SeeMarket } from '../browse/SeeMarket.tsx';
 import { InSoldPrices, SoldLinks } from '../browse/SoldPrices.tsx';
 import './capture.css';
 import { Looking } from './Looking.tsx';
@@ -298,6 +299,11 @@ function WhatItSoldFor({ grader }: { grader: Grader }) {
           />
           {card && grade !== '' && (
             <InSoldPrices cardId={card.id} copy={{ grader, grade }} isOpen />
+          )}
+          {card && (
+            <SeeMarket
+              item={{ card, sealedProduct: null, slab: { grader, grade: grade || null } }}
+            />
           )}
           {!card && words !== '' && (
             <SoldLinks
