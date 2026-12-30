@@ -1,15 +1,15 @@
-/* Where Inter does not come in time (inter.css), Arial stands in for it, made as wide as Inter is. */
+/* Where the letters do not come in time (hanken.css), Arial stands in for them, made as wide as they are. */
 @font-face {
-  font-family: 'Inter Stand-in';
+  font-family: 'Hanken Stand-in';
   src: local('Arial'), local('ArialMT'), local('Liberation Sans');
   font-weight: 100 500;
-  size-adjust: 106.7%;
+  size-adjust: 100.5%;
 }
 @font-face {
-  font-family: 'Inter Stand-in';
+  font-family: 'Hanken Stand-in';
   src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
   font-weight: 501 900;
-  size-adjust: 102.5%;
+  size-adjust: 95%;
 }
 
 *,
@@ -31,8 +31,8 @@ body {
   background: var(--page);
   color: var(--ink);
   font:
-    400 var(--text-m) / 1.45 'Inter Variable',
-    'Inter Stand-in',
+    400 var(--text-m) / 1.45 'Hanken Grotesk Variable',
+    'Hanken Stand-in',
     system-ui,
     sans-serif;
   overflow-wrap: break-word;
@@ -330,7 +330,7 @@ main {
   width: 32px;
   height: 3px;
   border-radius: 0 0 3px 3px;
-  background: var(--ink);
+  background: var(--blue);
 }
 .tabs .count {
   top: 4px;
@@ -635,7 +635,7 @@ main .chips.wrap,
 }
 .chip[aria-pressed='true'],
 .chip[aria-current] {
-  background: var(--ink);
+  background: var(--blue);
   color: var(--surface);
 }
 .chip .icon {
@@ -972,7 +972,7 @@ main .chips.wrap,
 }
 .button.main {
   min-height: var(--tap-main);
-  background: var(--ink);
+  background: var(--blue);
   color: var(--surface);
   font-size: var(--text-button);
 }
@@ -1268,7 +1268,7 @@ details[open] > summary::after {
   transition: transform var(--fast);
 }
 .switch input:checked {
-  background: var(--ink);
+  background: var(--blue);
 }
 .switch input:checked::before {
   transform: translateX(20px);

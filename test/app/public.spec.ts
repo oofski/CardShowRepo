@@ -320,7 +320,7 @@ for (const width of [390, 1_200])
       await openBare(page, path, path.startsWith('/cards') ? '4 copies' : 'Other shows');
       // The first answer of the server asks for them already, before any style is read.
       const { link = '' } = (await page.request.get(path)).headers();
-      expect(link).toMatch(/<[^>]*inter-latin-wght[^>]*\.woff2>; rel=preload; as="font"/);
+      expect(link).toMatch(/<[^>]*hanken-grotesk-latin-wght[^>]*\.woff2>; rel=preload; as="font"/);
       await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loading');
       // For a tenth of a second the browser waits for them and shows no text yet.
       await page.waitForTimeout(300);

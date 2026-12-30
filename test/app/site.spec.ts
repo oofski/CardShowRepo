@@ -205,7 +205,9 @@ for (const website of ['coming-soon', 'open'] as const) {
         const before = await heights();
         letters.resolve();
         await page.evaluate(() => document.fonts.ready);
-        expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true);
+        expect(
+          await page.evaluate(() => document.fonts.check('16px "Hanken Grotesk Variable"')),
+        ).toBe(true);
 
         pictures.resolve();
         const findSeen = () =>

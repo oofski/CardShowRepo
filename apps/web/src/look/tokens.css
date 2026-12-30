@@ -1,67 +1,80 @@
-/* The look. Light only, because a dark page is hard to read in a bright hall. A colour stands nowhere else. */
+/*
+ * The look. Light only, because a dark page is hard to read in a bright hall. A colour stands nowhere else.
+ * Open, and not boxy: the page is white, nothing on it has a frame, and room keeps two things apart. What can be pressed is
+ * round and blue. Only a photo, a sheet and the ground below a card have an edge that one can see, and it is a soft one.
+ */
 :root {
   color-scheme: light;
 
-  --page: #f7f7f8;
+  --page: #ffffff;
   --surface: #ffffff;
-  --ink: #111111;
-  --chip: #f1f2f4;
-  --line: #e7e8ea; /* only decoration */
-  --green: #15803d; /* bids and what somebody gets, only on --surface */
-  --red: #b91c1c;
-  --blue: #1d4ed8; /* links and the focus ring */
-  --ink-2: #575b63; /* 6.8 to 1 on --page */
-  --field-line: #7c818a; /* 3.9 to 1, the least for the border of a field is 3 */
+  --sheet: #f1f4fa; /* the ground on which a card stands, and a field to search in. --ink-2 on it has 7 to 1 */
+  --ink: #0f1d4d; /* a very dark blue, 16 to 1 on --page: text, prices, the lines of charts. Never a button */
+  --chip: #e9eef8; /* something quiet that can be pressed, and what is switched off */
+  --line: #e3e8f2; /* only decoration, between two rows */
+  --blue: #1d4ed8; /* the blue of the logo: what one can press, where one is, what is yours, the show that is on */
+  --blue-deep: #173fb0; /* --blue below the mouse, and pressed */
+  --green: #0b7038; /* bids and what somebody gets */
+  --red: #b3261e; /* a fall or a mistake */
+  --ink-2: #465173; /* 7.8 to 1 on --page */
+  --field-line: #76809f; /* 3.9 to 1, the least for the border of a field is 3 */
+  --past: #b4bdd3; /* what is over, in a chart. Only with a word next to it */
 
-  --green-ink: #166534;
-  --green-tint: #e8f5ec;
-  --amber-ink: #854d0e;
-  --amber-tint: #fdf3d7;
-  --red-ink: #991b1b;
-  --red-tint: #fdecec;
-  --blue-ink: #1e40af;
-  --blue-tint: #e8eefc;
+  --green-ink: #0a5c2f;
+  --green-tint: #e4f3ea;
+  --amber-ink: #7a4708;
+  --amber-tint: #fbf0d6;
+  --red-ink: #8f1d17;
+  --red-tint: #fcebe9;
+  --blue-ink: #173fb0;
+  --blue-tint: #eaf0fe; /* a second button, what is chosen, and your own row */
 
-  /* rem, so that a larger text on the phone makes all of it larger */
-  --text-s: 0.8125rem; /* 13: badges and the second line */
-  --text-m: 0.9375rem; /* 15: text */
+  /* rem, so that a larger text on the phone makes all of it larger. No other sizes. */
+  --text-tab: 0.75rem; /* 12: the bar at the bottom and counts, nothing else */
+  --text-s: 0.875rem; /* 14: badges and the second line */
+  --text-m: 1rem; /* 16: text */
   --text-l: 1rem; /* 16: fields, never less or iPhones zoom in */
-  --text-button: 1.0625rem; /* 17 */
-  --text-h2: 1.125rem; /* 18 */
-  --text-h1: 1.375rem; /* 22 */
-  --text-title: 1.125rem; /* 18: the title of a page, 24 on a computer */
+  --text-button: 1rem; /* 16 */
+  --text-name: 1.0625rem; /* 17: the name of a card, a shop, a person */
+  --text-h2: 1.375rem; /* 22, on a computer 26 */
+  --text-h1: 1.75rem; /* 28, on a computer 40 */
+  --text-title: 1.25rem; /* 20: the title of a page in the bar at the top, on a computer 40 */
   --price-line: 1.25rem; /* 20 */
-  --price-tile: 1.625rem; /* 26 */
-  --price-page: 2.75rem; /* 44 */
+  --price-tile: 1.375rem; /* 22 */
+  --price-page: 2.75rem; /* 44, on a computer 64 */
+  --weight-large: 500; /* titles and the large prices: large needs no weight. Names, small prices and buttons have 600 */
 
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
   --s4: 16px;
   --s5: 24px;
-  --s6: 32px;
+  --s6: 40px;
 
-  --r-field: 10px;
-  --r-card: 14px;
-  --r-sheet: 20px;
+  --r-field: 14px;
+  --r-card: 20px; /* a photo, and the ground below a card */
+  --r-sheet: 28px;
   --r-pill: 999px;
 
   --tap: 44px; /* the least that a finger has to hit */
   --tap-main: 52px; /* the main button */
-  --tabbar: 56px;
+  --tabbar: 60px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --shadow-bar: 0 -1px 0 var(--line);
-  --shadow-sheet: 0 -8px 32px rgb(17 17 17 / 0.18);
+  --shadow-sheet: 0 -8px 40px rgb(15 29 77 / 0.16);
   --fast: 160ms;
 }
 
 ::backdrop {
-  background: rgb(17 17 17 / 0.5); /* a backdrop does not know the names above in older browsers */
+  background: rgb(15 29 77 / 0.4); /* a backdrop does not know the names above in older browsers */
 }
 
 @media (min-width: 900px) {
   :root {
-    --text-title: 1.5rem;
+    --text-h2: 1.625rem;
+    --text-h1: 2.5rem;
+    --text-title: 2.5rem;
+    --price-page: 4rem;
   }
 }
