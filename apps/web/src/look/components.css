@@ -821,11 +821,12 @@ main .chips.wrap.plain {
   left: var(--s2);
   bottom: var(--s2);
 }
-/* The price comes first, with the grade at the other end of its line, and the place is at the lower end of the tile. */
+/* The price comes first, with the grade at the other end of its line, and the place is at the lower end of the tile. The
+   grade gets all the room that it needs beside the price, and breaks only when that is not there. */
 .body {
   display: grid;
   flex: 1;
-  grid-template: repeat(4, auto) 1fr / auto auto;
+  grid-template: repeat(4, auto) 1fr / 1fr auto;
   align-items: baseline;
   gap: 2px var(--s2);
   padding-top: var(--s3);
@@ -961,9 +962,6 @@ main .chips.wrap.plain {
   border-radius: var(--r-pill);
   font-size: var(--text-s);
   font-weight: 600;
-}
-.tile .badge {
-  white-space: nowrap;
 }
 .badge.plain {
   color: var(--ink-2);

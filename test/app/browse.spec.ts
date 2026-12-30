@@ -350,6 +350,8 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
         const end = one.getBoundingClientRect().right + 8;
         return {
           hasGrade: grade.left >= right && grade.right <= end,
+          // With letters of the usual size "PSA 10" is never on two lines.
+          isGradeWhole: percent !== 100 || grade.height < 30,
           amount: amount.textContent,
           isWhole: others.length === 0 && right <= one.getBoundingClientRect().right - 8,
           isClear: right <= heart.left || bottom <= heart.top,
@@ -358,7 +360,7 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
     }, text);
     expect(tiles, `${width} px, ${text}%`).toEqual(
       ['$420', '$9,999.50', '$12,500.50', '$125,000.50', '$1,289,999.50', '$10,000,000'].map(
-        (amount) => ({ amount, hasGrade: true, isWhole: true, isClear: true }),
+        (amount) => ({ amount, hasGrade: true, isGradeWhole: true, isWhole: true, isClear: true }),
       ),
     );
   }
