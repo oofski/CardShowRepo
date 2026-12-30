@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import type { Corners, StudioSettings } from '@app/domain';
 
-import { type Plate, project, type Raster, rectangleToCorners } from './geometry.ts';
+import { type Around, type Plate, project, type Raster, rectangleToCorners } from './geometry.ts';
 import { evenLight, readLight } from './light.ts';
 import { lookAround } from './find-edge.ts';
 import { placeOnStage, plateSize, type Shape, STAGE } from './shape.ts';
@@ -13,8 +13,17 @@ import { warp } from './warp.ts';
 /** A card is cut out by a hair further inside than its edge, so that no line of the table is left. 0.1 mm. */
 const HAIR = 2;
 
-/** Cuts a slab or a card out of the photo and makes it straight. */
-export function straighten(photo: Raster, corners: Corners, shape: Shape, scale = 1): Plate {
+/**
+ * Cuts a slab or a card out of the photo and makes it straight. around: what a larger copy of the same photo shows, when
+ * this one is small.
+ */
+export function straighten(
+  photo: Raster,
+  corners: Corners,
+  shape: Shape,
+  scale = 1,
+  around: Around = lookAround(photo, corners, shape),
+): Plate {
   const { width, height } = plateSize(corners, photo, shape);
   const hair = shape === 'card' ? HAIR : 0;
   const matrix = rectangleToCorners(width, height, corners);
@@ -26,7 +35,7 @@ export function straighten(photo: Raster, corners: Corners, shape: Shape, scale 
     at(hair, height - hair),
   ];
   const plate = warp(photo, inner, Math.round(width * scale), Math.round(height * scale));
-  return { ...plate, around: lookAround(photo, corners, height / width) };
+  return { ...plate, around };
 }
 
 /** The whole picture, from the straight plate: even light, the stage and the shadow. */

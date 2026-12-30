@@ -2,6 +2,7 @@
 import type { Corners } from '@app/domain';
 
 import { type Around, type Raster, rectangleToCorners } from './geometry.ts';
+import { plateSize, type Shape } from './shape.ts';
 
 // Finds the edge of a shadow. Across it all colours lose the same share of their light, whatever is printed there, and it
 // goes on past the rim of the card, where nothing is printed. Print does neither.
@@ -24,7 +25,9 @@ const LINEAR = Float32Array.from({ length: 256 }, (_, v) =>
 const seen = new WeakMap<Raster, { where: string; around: Around }>();
 
 /** The card and what is next to it, from any photo of it that is large enough for a look. */
-export function lookAround(photo: Raster, corners: Corners, aspect: number): Around {
+export function lookAround(photo: Raster, corners: Corners, shape: Shape): Around {
+  const { width, height } = plateSize(corners, photo, shape);
+  const aspect = height / width;
   const where = [...corners.flat(), aspect].join();
   const last = seen.get(photo);
   if (last?.where === where) return last.around;
@@ -99,7 +102,7 @@ export interface Logs {
   zone: Uint8Array;
 }
 /** Sums of all cells above and to the left, so that any mean needs four of them only. */
-interface Sums {
+export interface Sums {
   around: Around;
   wide: number;
   high: number;
@@ -192,15 +195,22 @@ export interface Path {
 const BEND = 0.6 * ACROSS;
 export const bent = ({ off, bow }: Path, along: number) => off + bow * (1 - (along / BEND) ** 2);
 
-export interface Edge extends Path {
+/** A place where an edge could be. */
+interface Start extends Path {
   /** How far to both sides was looked: an index of STEPS. */
   step: number;
-  /** How many times the light is another one, as a logarithm. */
-  share: number;
   /** 0 to 1. */
   sure: number;
+}
+export interface Edge extends Start {
+  /** How many times the light is another one, as a logarithm. */
+  share: number;
+  /** How the colours differ in that. */
+  lean: Lean;
   /** It goes on past the rim at both ends. */
   isWhole: boolean;
+  /** So many places of it are on the card. */
+  onCard: number;
   /** Where it begins next to the card, and how far it is seen from there: places along the path. */
   from: number;
   to: number;
@@ -218,11 +228,12 @@ export const LEAST_LEFT = 0.16;
 /** Below this a colour is only noise. */
 const NO_COLOUR = Math.log(0.012);
 
-/** What lies along a path: the difference between its two sides at each place, and whether all colours have it. */
+/** What lies along a path: the difference between its two sides at each place, of all light and of each colour. */
 interface Walk {
   length: number;
   share: Float32Array;
-  isGrey: Uint8Array;
+  /** Red, green and blue of each place. NaN: too dark to say anything. */
+  colours: Float32Array;
   zone: Uint8Array;
   light: Float32Array;
   along: Float32Array;
@@ -230,17 +241,46 @@ interface Walk {
 const newWalk = (length: number): Walk => ({
   length: 0,
   share: new Float32Array(length),
-  isGrey: new Uint8Array(length),
+  colours: new Float32Array(length * 3),
   zone: new Uint8Array(length),
   light: new Float32Array(length),
   along: new Float32Array(length),
 });
 
+/**
+ * How much more than all light together red, green and blue have lost, as a part of it. A warm lamp is in the way, and the
+ * light of a window still falls there: then a shadow is blue, and the same blue all along its edge.
+ */
+type Lean = readonly [number, number, number];
+const NO_LEAN: Lean = [0, 0, 0];
+/** Two lamps are never further apart than this, as a logarithm. With less than the other one they are nearly the same. */
+const MOST_LEAN = 0.5;
+const LEAST_LEAN = 0.13;
+
+/** Whether all colours have lost this share there, each one with its lean. */
+function isSameShare({ colours }: Walk, at: number, share: number, lean: Lean): boolean {
+  const room = 0.095 + 0.08 * Math.abs(share);
+  for (let c = 0; c < 3; c += 1) {
+    const here = colours[at * 3 + c]!;
+    // Never for NaN.
+    if (Math.abs(here - share * (1 + lean[c]!)) >= room) return false;
+  }
+  return true;
+}
+/** Writes down what one colour has lost between two places. */
+function lost(first: number, second: number, share: number): number {
+  if (first < NO_COLOUR && second < NO_COLOUR) return NaN;
+  const part = (first - second) / share;
+  // In the dark a colour cannot lose all of its share any more.
+  if ((first < NO_COLOUR || second < NO_COLOUR) && part > 0.3 && part < 1) return NaN;
+  return first - second;
+}
+
 /** How a place fits to an edge that has this share. */
-function fits(walk: Walk, at: number, share: number): number {
+function fits(walk: Walk, at: number, share: number, lean: Lean): number {
   const size = Math.abs(share);
   const here = walk.share[at]!;
-  if (walk.isGrey[at] === 1 && Math.abs(here - share) < 0.08 + 0.11 * size) return 1;
+  if (Math.abs(here - share) < 0.08 + 0.11 * size && isSameShare(walk, at, share, lean)) return 1;
   const part = here / share;
   return part < 0.4 ? -1 : part < 1.8 ? 0.2 : -0.1;
 }
@@ -250,6 +290,7 @@ interface End {
   outside: number;
   sure: number;
   share: number;
+  lean: Lean;
   /** The places in the walk where it begins and ends. */
   from: number;
   to: number;
@@ -264,9 +305,10 @@ function readEnd(
   samples: number,
   enough: number,
   least: number,
+  canLean: boolean,
 ): End {
   const { length, zone, share } = walk;
-  const none = { outside: -1, sure: 0, share: 0, from: 0, to: 0 };
+  const none = { outside: -1, sure: 0, share: 0, lean: NO_LEAN, from: 0, to: 0 };
   const step = isFirst ? 1 : -1;
   let start = isFirst ? 0 : length - 1;
   while (start >= 0 && start < length && zone[start] !== 1) start += step;
@@ -279,9 +321,15 @@ function readEnd(
   const beside = sum / count;
   const size = Math.abs(beside);
   if (size < least) return none;
+  const own = leanOf(walk, start, step, count, beside);
+  if (canLean && (own === undefined || Math.max(...own.map(Math.abs)) * size < LEAST_LEAN)) {
+    return none;
+  }
+  const lean = canLean && own !== undefined ? own : NO_LEAN;
   let hits = 0;
   for (let at = start - step, n = 0; n < count; at -= step, n += 1) {
-    const isSame = walk.isGrey[at] === 1 && Math.abs(share[at]! - beside) < 0.08 + 0.1 * size;
+    const isSame =
+      Math.abs(share[at]! - beside) < 0.08 + 0.1 * size && isSameShare(walk, at, share[at]!, lean);
     hits += isSame ? 1 : Math.abs(share[at]!) < 0.4 * size ? -1 : -0.35;
   }
   const outside = hits / count;
@@ -290,19 +338,20 @@ function readEnd(
   [sum, count] = [0, 0];
   for (let at = start; at >= 0 && at < length && count < 2.2 * samples; at += step) {
     if (zone[at] !== 1) continue;
-    if (walk.isGrey[at] === 0 || Math.abs(share[at]! - beside) > 0.45 * size) continue;
+    if (Math.abs(share[at]! - beside) > 0.45 * size) continue;
+    if (!isSameShare(walk, at, share[at]!, lean)) continue;
     sum += share[at]!;
     count += 1;
   }
   if (count < 0.5 * samples) return { ...none, outside };
-  const own = sum / count;
+  const average = sum / count;
   // It has to begin at the rim, and to go a good way into the card. Print that happens to meet a thing next to it does not.
   let [points, most, far, near, place, to] = [0, 0, 1, 0, 0, start];
   const first = Math.round(0.6 * samples);
   for (let at = start; at >= 0 && at < length; at += step) {
     if (zone[at] !== 1) continue;
     place += 1;
-    points += fits(walk, at, own);
+    points += fits(walk, at, average, lean);
     if (points > most) {
       most = points;
       far = place;
@@ -311,7 +360,58 @@ function readEnd(
     if (place === first) near = points / first;
   }
   const sure = Math.min(outside, 0.1 + 1.4 * near, most / enough, (2 * most) / far);
-  return { outside, sure: Math.max(0, sure), share: own, from: start, to };
+  return {
+    outside,
+    sure: Math.max(0, sure),
+    share: average,
+    lean: own ?? NO_LEAN,
+    from: start,
+    to,
+  };
+}
+
+/**
+ * The lean of the places next to the card. Where a table is too dark for a colour, the first places on the card say it.
+ * Lamps are warm or cold, so green always lies between red and blue. Undefined: it is another colour, as where two things
+ * meet.
+ */
+function leanOf(
+  { colours, share, zone, length }: Walk,
+  start: number,
+  step: number,
+  count: number,
+  beside: number,
+): Lean | undefined {
+  const lean: [number, number, number] = [0, 0, 0];
+  for (let c = 0; c < 3; c += 1) {
+    let [sum, seen] = [0, 0];
+    for (let at = start - step, n = 0; n < count; at -= step, n += 1) {
+      const here = colours[at * 3 + c]!;
+      if (Number.isNaN(here)) continue;
+      sum += here;
+      seen += 1;
+    }
+    if (seen > 0.6 * count) {
+      lean[c] = sum / seen / beside - 1;
+      continue;
+    }
+    const onCard: number[] = [];
+    for (let at = start, n = 0; at >= 0 && at < length && n < 2.5 * count; at += step) {
+      if (zone[at] !== 1) continue;
+      n += 1;
+      const [here, all] = [colours[at * 3 + c]!, share[at]!];
+      if (Number.isNaN(here) || Math.abs(all - beside) > 0.45 * Math.abs(beside)) continue;
+      onCard.push(here / all - 1);
+    }
+    if (onCard.length > 0.5 * count) {
+      onCard.sort((a, b) => a - b);
+      lean[c] = onCard[onCard.length >> 1]!;
+    }
+  }
+  const [red, green, blue] = lean;
+  const outside = Math.max(Math.min(red, blue) - green, green - Math.max(red, blue));
+  const most = Math.max(Math.abs(red), Math.abs(green), Math.abs(blue)) * Math.abs(beside);
+  return most > MOST_LEAN || outside > 0.12 ? undefined : lean;
 }
 
 /** How far to both sides the first look goes, how far apart its paths lie, in its cells, in how many directions, and bent how far. */
@@ -322,7 +422,7 @@ const FIRST_STEPS = [
 ];
 
 /** Edges with cells of 0.8 mm, the surest first. Quick: only where something is seen next to the card it looks on. */
-function firstLook(sums: Sums, least: number): Edge[] {
+function firstLook(sums: Sums, least: number): { grey: Start[]; leaning: Start[] } {
   const { columns, rows, size, values, zone } = logsOf(sums, 3, 0);
   const [all, red, green, blue] = values;
   const long = Math.ceil(Math.hypot(columns, rows) / 2);
@@ -334,7 +434,7 @@ function firstLook(sums: Sums, least: number): Edge[] {
   const walk = newWalk(length);
   const [xs, ys] = [new Float32Array(length), new Float32Array(length)];
   const [heads, tails] = [new Float32Array(length), new Float32Array(length)];
-  const found: Edge[] = [];
+  const [grey, leaning]: [Start[], Start[]] = [[], []];
   for (const [step, { far, apart, turns, bows }] of FIRST_STEPS.entries()) {
     for (let index = 0; index < turns; index += 1) {
       const turn = (index * Math.PI) / turns;
@@ -400,26 +500,30 @@ function firstLook(sums: Sums, least: number): Edge[] {
             const o = Math.trunc(y) * columns + Math.trunc(x);
             if (at[o] === 0) continue;
             walk.share[count] = share[o]!;
-            walk.isGrey[count] = isSameShare(red, green, blue, o + across, o - across, share[o]!)
-              ? 1
-              : 0;
+            const [p, q] = [o + across, o - across];
+            walk.colours[count * 3] = lost(red[p]!, red[q]!, share[o]!);
+            walk.colours[count * 3 + 1] = lost(green[p]!, green[q]!, share[o]!);
+            walk.colours[count * 3 + 2] = lost(blue[p]!, blue[q]!, share[o]!);
             walk.zone[count] = at[o]!;
             count += 1;
           }
           if (count < 25) continue;
           walk.length = count;
-          for (const isFirst of [true, false]) {
-            const end = readEnd(walk, isFirst, 11, 27, least);
-            const sure = end.sure - 0.004 * Math.abs(bow);
-            if (sure <= 0.15) continue;
-            const path = { turn, off: off * size, bow: bow * size };
-            found.push({ ...path, step, share: end.share, sure, isWhole: false, from: 0, to: 0 });
+          for (const [list, canLean] of [
+            [grey, false],
+            [leaning, true],
+          ] as const) {
+            for (const isFirst of [true, false]) {
+              const end = readEnd(walk, isFirst, 11, 27, least, canLean);
+              const sure = end.sure - 0.004 * Math.abs(bow);
+              if (sure > 0.15) list.push({ turn, off: off * size, bow: bow * size, step, sure });
+            }
           }
         }
       }
     }
   }
-  return found.sort((a, b) => b.sure - a.sure);
+  return { grey, leaning };
 }
 /** Whether the last places before the card have an edge: nearly all of them about the same one. */
 function showsSomething(shares: Float32Array, count: number, least: number): boolean {
@@ -435,28 +539,6 @@ function showsSomething(shares: Float32Array, count: number, least: number): boo
     if (Math.abs(shares[k]! - mean) < 0.08 + 0.1 * size) hits += 1;
   }
   return hits > 0.4 * (count - first);
-}
-
-function isSameShare(
-  red: Float32Array,
-  green: Float32Array,
-  blue: Float32Array,
-  p: number,
-  q: number,
-  share: number,
-): boolean {
-  return (
-    hasShare(red[p]!, red[q]!, share) &&
-    hasShare(green[p]!, green[q]!, share) &&
-    hasShare(blue[p]!, blue[q]!, share)
-  );
-}
-function hasShare(first: number, second: number, share: number): boolean {
-  if (first < NO_COLOUR && second < NO_COLOUR) return true;
-  const part = (first - second) / share;
-  // In the dark a colour cannot lose all of its share any more.
-  if ((first < NO_COLOUR || second < NO_COLOUR) && part > 0.3 && part < 1) return true;
-  return Math.abs(first - second - share) < 0.095 + 0.08 * Math.abs(share);
 }
 
 /** Two starts that mean the same edge. */
@@ -494,7 +576,9 @@ function walkAlong(logs: Logs, path: Path, far: number, walk: Walk): Walk {
     if (zone[p] === 0 || zone[p] !== zone[q]) continue;
     const share = all[p]! - all[q]!;
     walk.share[length] = share;
-    walk.isGrey[length] = isSameShare(red, green, blue, p, q, share) ? 1 : 0;
+    walk.colours[length * 3] = lost(red[p]!, red[q]!, share);
+    walk.colours[length * 3 + 1] = lost(green[p]!, green[q]!, share);
+    walk.colours[length * 3 + 2] = lost(blue[p]!, blue[q]!, share);
     walk.zone[length] = zone[p]!;
     walk.light[length] = Math.max(all[p]!, all[q]!);
     walk.along[length] = along;
@@ -505,10 +589,10 @@ function walkAlong(logs: Logs, path: Path, far: number, walk: Walk): Walk {
 }
 
 /** How many places of an edge are not of the kind of print that most of them are. A line between two colours has none. */
-function otherPrint(walk: Walk, share: number): number {
+function otherPrint(walk: Walk, share: number, lean: Lean): number {
   const lights: number[] = [];
   for (let at = 0; at < walk.length; at += 1) {
-    if (walk.zone[at] === 1 && fits(walk, at, share) === 1) lights.push(walk.light[at]!);
+    if (walk.zone[at] === 1 && fits(walk, at, share, lean) === 1) lights.push(walk.light[at]!);
   }
   lights.sort((a, b) => a - b);
   let most = 0;
@@ -519,25 +603,53 @@ function otherPrint(walk: Walk, share: number): number {
   return lights.length - most;
 }
 
-/** Edges of shadows, the surest first. Empty: there is none. */
-export function findEdges(around: Around, least: number): Edge[] {
-  const sums = sumsOf(around);
-  const starts: Edge[] = [];
-  for (const one of firstLook(sums, least)) {
+/**
+ * Looks for the edges of shadows: first for those in one light, and only when somebody asks for more also for those where
+ * the light of another lamp falls. Each time the surest one comes first.
+ */
+export function* findEdges(sums: Sums, least: number): Generator<Edge[]> {
+  const { grey, leaning } = firstLook(sums, least);
+  const known: Logs[] = [];
+  const logsAt = (step: number) =>
+    (known[step] ??= logsOf(sums, STEPS[step]!.size, STEPS[step]!.reach));
+  yield lookCloser(grey, logsAt, least, false);
+  yield lookCloser(leaning, logsAt, least, true);
+}
+
+function lookCloser(
+  first: Start[],
+  logsAt: (step: number) => Logs,
+  least: number,
+  canLean: boolean,
+): Edge[] {
+  const starts: Start[] = [];
+  for (const one of first.sort((a, b) => b.sure - a.sure)) {
     if (starts.length >= STARTS) break;
     if (!starts.some((start) => isNear(start, one))) starts.push(one);
   }
   if (starts.length === 0) return [];
-  const logs = STEPS.map(({ size, reach }) => logsOf(sums, size, reach));
   const walk = newWalk(1_000);
   const look = (path: Path, step: number): Edge => {
-    walkAlong(logs[step]!, path, STEPS[step]!.far, walk);
-    const ends = [readEnd(walk, true, 16, 40, least), readEnd(walk, false, 16, 40, least)] as const;
+    walkAlong(logsAt(step), path, STEPS[step]!.far, walk);
+    const ends = [
+      readEnd(walk, true, 16, 40, least, canLean),
+      readEnd(walk, false, 16, 40, least, canLean),
+    ] as const;
     const best = ends[0].sure > ends[1].sure ? ends[0] : ends[1];
     const sure = Math.max(0, best.sure - 0.002 * Math.abs(path.bow));
     const isWhole = Math.min(ends[0].outside, ends[1].outside) > 0.25;
     const [from, to] = [walk.along[best.from]!, walk.along[best.to]!];
-    return { ...path, step, share: best.share, sure, isWhole, from, to };
+    return {
+      ...path,
+      step,
+      share: best.share,
+      lean: best.lean,
+      sure,
+      isWhole,
+      onCard: 0,
+      from,
+      to,
+    };
   };
   const best = (edges: readonly Edge[]) => edges.reduce((a, b) => (b.sure > a.sure ? b : a));
   const near = starts.map((start) => {
@@ -593,11 +705,11 @@ export function findEdges(around: Around, least: number): Edge[] {
             ),
           ),
       );
-      walkAlong(logs[edge.step]!, edge, STEPS[edge.step]!.far, walk);
+      walkAlong(logsAt(edge.step), edge, STEPS[edge.step]!.far, walk);
       const onCard = walk.zone.subarray(0, walk.length).filter((zone) => zone === 1).length;
-      const kinds = otherPrint(walk, edge.share);
-      const weight = onCard < 50 ? 0 : edge.isWhole ? 1.3 : kinds < 4 ? 0.3 : 1;
-      return { ...edge, sure: Math.min(edge.sure, again.sure + 0.1) * weight };
+      const kinds = otherPrint(walk, edge.share, canLean ? edge.lean : NO_LEAN);
+      const weight = onCard < 10 ? 0 : edge.isWhole ? 1.3 : kinds < 4 ? 0.3 : 1;
+      return { ...edge, onCard, sure: Math.min(edge.sure, again.sure + 0.1) * weight };
     });
   return edges.filter(({ sure }) => sure > 0).sort((a, b) => b.sure - a.sure);
 }

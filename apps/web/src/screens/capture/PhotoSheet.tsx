@@ -8,10 +8,9 @@ import { otherSlab } from '../../capture/accept.ts';
 import type { Camera } from '../../capture/camera.ts';
 import { startCorners, turn } from '../../capture/corners.ts';
 import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
-import type { Reader } from '../../capture/reader.ts';
+import { numberOf, type Reader } from '../../capture/reader.ts';
 import { ANSWER_MS } from '../../capture/settings.ts';
 import { NoPhoto, type Shrunk, turnPhoto } from '../../capture/shrink.ts';
-import type { CoveredPlace } from '../../capture/worker.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { changeEntry } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
@@ -26,7 +25,7 @@ import { CornerEditor } from './CornerEditor.tsx';
 import { LIGHTENED, lightWarning, TILT_IT, WARNINGS, whereIsLight } from './photo-text.ts';
 import { type News, SecondPhoto } from './SecondPhoto.tsx';
 import { Shot } from './Shot.tsx';
-import { Studio } from './Studio.tsx';
+import { type About, Studio } from './Studio.tsx';
 import { useIsHere } from '../../here.ts';
 import { LOOK_MS, within } from '../../within.ts';
 
@@ -177,13 +176,15 @@ function OneSide({
     urls.current.push(url);
     setTaken({ ...about, photo, url });
   }
-  /** The photo is of use without the answer, so nobody waits long for it. */
-  async function lightOf(photo: Shrunk, corners?: Corners): Promise<LightCheck | undefined> {
-    const { file, exposure } = photo;
+  async function lightOf(
+    { file }: Shrunk,
+    ms: number,
+    corners?: Corners,
+  ): Promise<LightCheck | undefined> {
     try {
       const picture = await createImageBitmap(file);
-      const answer = reader.ask('light', { picture, corners, shape, exposure });
-      return await within(LOOK_MS, answer);
+      const answer = reader.ask('light', { picture, photo: numberOf(file), corners, shape });
+      return await within(ms, answer);
     } catch {
       return undefined;
     }
@@ -206,15 +207,16 @@ function OneSide({
       const photo = await make();
       if (!isHere.current) return; // or the reader would start again for nobody
       if (!hasCorners) {
-        const light = await lightOf(photo);
+        // The photo is of use without the answer, so nobody waits long for it.
+        const light = await lightOf(photo, LOOK_MS);
         if (!isHere.current) return;
         present(photo, { corners: undefined, isSure: false, doubts: [], light, isOther: false });
         return;
       }
       const picture = await createImageBitmap(photo.file);
+      const input = { picture, photo: numberOf(photo.file), shape };
       // Without the reader a person looks at every photo.
-      const { exposure } = photo;
-      const answer = within(ANSWER_MS, reader.ask('check', { picture, shape, exposure }));
+      const answer = within(ANSWER_MS, reader.ask('check', input));
       const checked = await answer.catch(() => undefined);
       if (!isHere.current) return;
       const { slab } = of;
@@ -269,14 +271,16 @@ function OneSide({
   async function fit(before: Taken, corners: Corners): Promise<boolean> {
     setBusy(true);
     // When nothing could look at the photo before, nothing will now.
-    const light = before.light && (await lightOf(before.photo, corners));
+    const light = before.light && (await lightOf(before.photo, ANSWER_MS, corners));
     if (!isHere.current) return false;
     setBusy(false);
-    if (shape === 'slab' && isGood(light)) {
+    // Without an answer nobody knows whether it is good, and what is known already still holds.
+    const isKnown = before.light === undefined || light !== undefined;
+    if (shape === 'slab' && isKnown && isGood(light)) {
       await keepIt(before, corners);
       return false;
     }
-    setTaken({ ...before, corners, isSure: true, light });
+    setTaken({ ...before, corners, isSure: true, light: light ?? before.light });
     return true;
   }
 
@@ -353,7 +357,7 @@ const isMeant = (text: string | undefined): Promise<boolean> =>
 
 /** A person decides about the photo. */
 function Look({
-  taken: { photo, url, corners, isSure, doubts, light },
+  taken: { photo, url, corners, isSure, doubts, light: before },
   shape,
   reader,
   news,
@@ -381,6 +385,10 @@ function Look({
   onAgain: () => void;
 }) {
   const [isSetting, setSetting] = useState(!isSure);
+  /** Undefined until the finished picture is there. What is said about it is what was done to it. */
+  const [made, setMade] = useState<About>();
+  const finished = made?.corners === corners ? made : undefined;
+  const { covered, light = before } = finished ?? {};
   // Whoever has seen it and wants to set the corners is not told once more.
   const warning = isSetting && isSure ? undefined : lightWarning(light, shape);
   const isDoubtful = warning !== undefined;
@@ -395,8 +403,6 @@ function Look({
       {isDoubtful ? 'Use it anyway' : label}
     </Button>
   );
-  /** Undefined until the finished picture is there. */
-  const [covered, setCovered] = useState<CoveredPlace[]>();
   // Nobody hears that the light is gone while it can still be seen on the finished picture.
   const isTrue = news?.kind !== 'good' || covered?.length === 0;
   const notes = (isDoubtful ? [...doubts, warning] : doubts).map((text) => (
@@ -408,7 +414,7 @@ function Look({
         {notes}
         {!isDoubtful && light?.shadow === 'lightened' && (
           <p className="muted center" role="status">
-            {LIGHTENED}
+            {finished ? LIGHTENED : 'One moment.'}
           </p>
         )}
         {news && isTrue && <Note {...news} />}
@@ -418,7 +424,7 @@ function Look({
           corners={corners}
           shape={shape}
           reader={reader}
-          onCovered={setCovered}
+          onFinished={setMade}
         />
         <p className="muted center">This is how others will see it.</p>
         {shape === 'card' && covered !== undefined && covered.length > 0 && (
@@ -432,7 +438,7 @@ function Look({
           {isDoubtful && again}
           {use('Looks good')}
           <Button icon="turn" onTap={() => onCorners(turn(corners, photo, shape))}>
-            Turn
+            Rotate
           </Button>
           <Button onTap={() => setSetting(true)}>Set the corners</Button>
           {!isDoubtful && again}
@@ -461,7 +467,7 @@ function Look({
         <>
           <img className="look" src={url} alt="What the camera took" />
           <Button icon="turn" onTap={onTurn}>
-            Turn
+            Rotate
           </Button>
           <div className="fit-bar">
             {isDoubtful && again}

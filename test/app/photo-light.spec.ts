@@ -28,16 +28,19 @@ const SHADOW = {
 const DARK = 'The photo is too dark. Go to a brighter place.';
 const LIGHTENED = 'We lightened a shadow. Is the picture right?';
 
-/** `left`: the share of the light that is left there. */
-type Light = { left: number; isEverywhere?: boolean };
+/** `left`: the share of the light that is left there. `slope` and `lower`: where its edge goes. */
+type Light = { left: number; isEverywhere?: boolean; slope?: number; lower?: number };
 /** Less light in a dim room, or in the shadow of a hand that lies across the photo. */
-async function shade(photo: Buffer, { left, isEverywhere = false }: Light): Promise<Buffer> {
+async function shade(
+  photo: Buffer,
+  { left, isEverywhere = false, slope = 0.6, lower = 0 }: Light,
+): Promise<Buffer> {
   const { data, info } = await sharp(photo).raw().toBuffer({ resolveWithObject: true });
   const { width, height } = info;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      // Its edge goes from the lower left to the upper right, and is a little soft.
-      const into = (x / width - 0.5) * 0.6 + y / height - 0.5;
+      // Its edge goes from the lower left to the upper right, or the other way round, and is a little soft.
+      const into = (x / width - 0.5) * slope + y / height - 0.5 - lower;
       const depth = isEverywhere ? 1 : Math.max(0, Math.min(1, into / 0.012 + 0.5));
       const share = (1 - depth * (1 - left)) ** (1 / 2.2);
       for (let c = 0; c < 3; c += 1) {
@@ -48,10 +51,23 @@ async function shade(photo: Buffer, { left, isEverywhere = false }: Light): Prom
   }
   return toJpeg({ data: new Uint8Array(data), width, height, channels: 3 });
 }
-/** One that stays, one that can be taken back, and a room in which nobody sees a card. */
+/** One that stays, one that can be taken back, one that is only just so, and a dark room. */
 const DEEP = { left: 0.1 };
-const WEAK = { left: 0.5 };
+const WEAK = { left: 0.45, slope: -0.5, lower: 0.1 };
+const ALMOST = { left: 0.45, lower: 0.1 };
 const DIM = { left: 0.01, isEverywhere: true };
+
+/** Lets the one that looks at the photos wait before it begins with a job, as on a slow phone. */
+const slowDown = (page: Page, waits: { light?: number; finish?: number }) =>
+  page.addInitScript((ms: Record<string, number>) => {
+    const post = Object.getOwnPropertyDescriptor(Worker.prototype, 'postMessage')?.value as (
+      ...all: unknown[]
+    ) => void;
+    Worker.prototype.postMessage = function (this: Worker, ...all: unknown[]) {
+      const [{ job }] = all as [{ job?: string }];
+      setTimeout(() => post.apply(this, all), ms[job ?? ''] ?? 0);
+    };
+  }, waits);
 
 /** On a small phone, on a computer and with large letters. */
 async function checkSizes(page: Page, name: string): Promise<void> {
@@ -93,6 +109,10 @@ test('a shadow or too little light is said next to the finished picture, and nob
   await expect(main(sheet)).toHaveText('Take it again');
   await expect(button(sheet, 'Looks good')).toHaveCount(0);
   await checkSizes(page, 'light-shadow');
+  // In a low window the buttons would cover the picture that they are about.
+  await page.setViewportSize({ width: 320, height: 380 });
+  await expect(sheet.locator('.fit-bar')).toHaveCSS('position', 'static');
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await button(sheet, 'Take it again').click();
   await expect(sheet.getByText(SHADOW.card)).toHaveCount(0);
@@ -281,42 +301,94 @@ test('a second photo in bad light does not help, and says why while it is taken 
   await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
 });
 
-/** What the page tells the one that looks at the photos about the light. */
-type WithNumbers = typeof globalThis & { testNumbers: unknown[] };
-
-test('what the camera wrote into the file is read, and a broken part of it stops nobody', async ({
+test('buyers get the picture that the phone has shown, with a shadow on it and without', async ({
   people,
 }) => {
-  const casey = await people.addPerson();
-  const page = await casey.open('/health');
-  await page.addInitScript(() => {
-    const numbers: unknown[] = [];
-    Object.assign(globalThis, { testNumbers: numbers });
-    const post = Object.getOwnPropertyDescriptor(Worker.prototype, 'postMessage')?.value as (
-      ...all: unknown[]
-    ) => void;
-    Worker.prototype.postMessage = function (this: Worker, ...all: unknown[]) {
-      const [{ job, exposure }] = all as [{ job?: string; exposure?: unknown }];
-      if (job === 'check') numbers.push(exposure ?? 'nothing');
-      post.apply(this, all);
-    };
+  test.slow();
+  const seller = await people.addSeller();
+  const { id } = await seller.ask('POST /v1/items', {
+    body: {
+      sellerId: seller.sellerId,
+      card: {
+        sport: 'basketball',
+        brand: 'Panini',
+        year: '2023-24',
+        setName: 'Prizm',
+        player: 'Theo Marsh',
+      },
+    },
   });
-  await page.goto('/collection/new');
+  const page = await seller.open(`/inventory/${id}`);
   const sheet = page.getByRole('dialog');
   const good = await pictureOf(rawCard(90, 330));
-  const numbers = { ExposureTime: '1/30', FNumber: '18/10', ISOSpeedRatings: '1600' };
-  const told = await sharp(good).withExif({ IFD2: numbers }).jpeg().toBuffer();
-  const broken = Buffer.from(told);
-  broken.fill(0xff, broken.indexOf('Exif') + 14, broken.indexOf('Exif') + 60);
-  const files = [told, broken, good];
-  for (const [index, file] of files.entries()) {
-    await pick(sheet, file);
-    await expect(main(sheet)).toHaveText('Looks good');
-    if (index + 1 < files.length) await button(sheet, 'Take it again').click();
+  const seen: Record<string, Buffer> = {};
+  await button(page, 'Front and back').click();
+  // A smaller copy of the photo can say something else about each of the two.
+  for (const [side, light] of [
+    ['front', WEAK],
+    ['back', ALMOST],
+  ] as const) {
+    await expect(
+      sheet.getByRole('heading', { name: new RegExp(`^${side} of`, 'i') }),
+    ).toBeVisible();
+    await pick(sheet, await shade(good, light));
+    await expect(sheet.getByText(LIGHTENED).or(sheet.getByText(SHADOW.card))).toBeVisible();
+    await expect(studioOf(sheet)).toHaveAttribute('data-finished', 'true');
+    const shown = await studioOf(sheet)
+      .locator('canvas')
+      .evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL('image/png').split(',')[1]);
+    seen[side] = Buffer.from(shown ?? '', 'base64');
+    await button(sheet, 'Looks good').or(button(sheet, 'Use it anyway')).click();
   }
-  expect(await page.evaluate(() => (globalThis as WithNumbers).testNumbers)).toEqual([
-    { seconds: 1 / 30, aperture: 1.8, iso: 1600 },
-    'nothing',
-    'nothing',
-  ]);
+  await expect(sheet).toHaveCount(0);
+  const photos = async () => (await get(seller, id)).photos;
+  await expect
+    .poll(async () => (await photos()).filter(({ status }) => status === 'ready').length, {
+      timeout: 40_000,
+    })
+    .toBe(2);
+  for (const { kind, links } of await photos()) {
+    const phone = seen[kind] ?? Buffer.alloc(0);
+    const { width } = await sharp(phone).metadata();
+    const pixels = async (file: Buffer) => sharp(file).resize(width).removeAlpha().raw().toBuffer();
+    const made = Buffer.from(await (await fetch(links?.large ?? '')).arrayBuffer());
+    const [a, b] = [await pixels(phone), await pixels(made)];
+    const off = a.reduce((sum, value, i) => sum + Math.abs(value - (b[i] ?? 0)), 0) / a.length;
+    expect(off, kind).toBeLessThan(4);
+  }
+});
+
+test('a slab is never saved by itself while nobody knows how its light is', async ({ people }) => {
+  test.slow();
+  const seller = await people.addSeller();
+  const { id } = await seller.ask('POST /v1/items', {
+    body: { sellerId: seller.sellerId, slab: { grader: 'PSA', certNumber: '41852963' } },
+  });
+  const page = await seller.open('/health');
+  // The second look takes longer than the app waits for most other things.
+  await slowDown(page, { light: 6_000 });
+  await page.goto(`/inventory/${id}`);
+  const sheet = page.getByRole('dialog');
+  await button(page, 'Front and back').click();
+  await pick(sheet, await shade(await pictureOf(psaInView('41852963')), DEEP));
+  await expect(sheet.getByText(SHADOW.slab)).toBeVisible();
+  await button(sheet, 'Set the corners').click();
+  await button(sheet, 'It fits').click();
+  await expect(button(sheet, 'Use it anyway')).toBeVisible();
+  await expect(sheet.getByText(SHADOW.slab)).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: /^Front of/ })).toBeVisible();
+});
+
+test('nobody is asked about a lightened picture before it is there', async ({ people }) => {
+  const casey = await people.addPerson();
+  const page = await casey.open('/health');
+  await slowDown(page, { finish: 4_000 });
+  await page.goto('/collection/new');
+  const sheet = page.getByRole('dialog');
+  await pick(sheet, await shade(await pictureOf(rawCard(90, 330)), WEAK));
+  await expect(sheet.getByText('One moment.')).toBeVisible();
+  await expect(studioOf(sheet)).toHaveAttribute('data-finished', 'false');
+  await expect(sheet.getByText(LIGHTENED)).toHaveCount(0);
+  await expect(sheet.getByText(LIGHTENED)).toBeVisible();
+  await expect(studioOf(sheet)).toHaveAttribute('data-finished', 'true');
 });

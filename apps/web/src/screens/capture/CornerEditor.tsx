@@ -102,7 +102,7 @@ export function CornerEditor({
           <p>Put each point on a corner of the {shape}. The small picture shows the result.</p>
           <div>
             <Button icon="turn" onTap={() => setCorners(turn(corners, size, shape))}>
-              Turn
+              Rotate
             </Button>
           </div>
         </div>

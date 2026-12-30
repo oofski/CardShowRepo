@@ -51,14 +51,12 @@ export function SecondPhoto({ photo, corners, camera, reader, onDone, onLeave }:
     setBusy(true);
     setProblem(undefined);
     try {
-      const { file, exposure: secondExposure } = await make();
+      const { file } = await make();
       const [picture, second] = [
         await createImageBitmap(photo.file),
         await createImageBitmap(file),
       ];
-      const { exposure } = photo;
-      const input = { picture, corners, exposure, second, secondExposure };
-      const mended = await within(ANSWER_MS, reader.ask('mend', input));
+      const mended = await within(ANSWER_MS, reader.ask('mend', { picture, corners, second }));
       if (!isHere.current) return;
       const { light } = mended;
       if ('problem' in mended) {
@@ -70,11 +68,10 @@ export function SecondPhoto({ photo, corners, camera, reader, onDone, onLeave }:
         setBusy(false);
         return;
       }
-      const whole = { ...photo, ...mended.photo };
       if (mended.covered.length > 0) {
         const text = 'The picture is better, and some of the light is still there.';
-        onDone({ kind: 'warn', text }, whole, light);
-      } else onDone({ kind: 'good', text: 'The light is gone.' }, whole, light);
+        onDone({ kind: 'warn', text }, mended.photo, light);
+      } else onDone({ kind: 'good', text: 'The light is gone.' }, mended.photo, light);
     } catch (error) {
       if (error instanceof NoPhoto) {
         setProblem({ kind: 'bad', text: otherText('photo', error.problem) });

@@ -246,11 +246,14 @@ export function fitShade(logs: Logs, edge: Edge, isPart = false): { shade: Shade
   }
   const lessOf = (colour: number) => {
     const seen = strip.change[colour]!.filter((value) => !Number.isNaN(value)).length;
-    if (seen < 0.3 * strip.change[0]!.length) return less;
-    let best = { less, cost: Infinity };
+    if (seen < 0.3 * strip.change[0]!.length) return less * (1 + edge.lean[colour - 1]!);
+    // The light of another lamp is known from the first look.
+    const start = less * (1 + edge.lean[colour - 1]!);
+    let best = { less: start, cost: Infinity };
     for (let by = -0.12; by <= 0.121; by += 0.03) {
-      const here = unrest(strip, { bends, knot: KNOT }, softChanges(soft, less + by), colour);
-      if (here < best.cost) best = { less: less + by, cost: here };
+      const here = Math.max(0.05, start + by);
+      const cost = unrest(strip, { bends, knot: KNOT }, softChanges(soft, here), colour);
+      if (cost < best.cost) best = { less: here, cost };
     }
     return best.less;
   };
@@ -356,7 +359,7 @@ export function works(strip: Strip, shade: Shade): boolean {
     parts.length > 3 &&
     shade.soft > 3 &&
     shade.less[0] < MOST_LESS &&
-    Math.max(...shade.less) - Math.min(...shade.less) < 0.45 &&
+    Math.max(...shade.less) - Math.min(...shade.less) < 0.75 * shade.less[0] &&
     hidden <= 1 &&
     Math.min(...calm) > -0.25 &&
     calm.reduce((sum, value) => sum + value, 0) / calm.length > 0.36 &&
@@ -550,3 +553,88 @@ const CALM = 0.12;
 
 /** With 83% less light only the grain is left. */
 const MOST_LESS = 1.77;
+
+/** A line as thin as a crease is no wider than so many cells, 0.8 mm. */
+const THIN = 3;
+/** How much lighter or darker it is than what lies on both sides of it: along all of the edge, and along 1.5 cm of it. */
+const LINE = 0.02;
+const COLOURED_LINE = 0.025;
+const SHORT_LINE = 0.045;
+/** How much the same print may differ in one colour on the two sides of the edge. */
+const OTHER_COLOUR = 0.06;
+
+/**
+ * Whether the finished picture shows where the edge was: a thin line, or another colour on one side of it. A buyer would
+ * take that for a crease or a stain. Print has lines, too, but none along the edge of a shadow, so it is gone in the middle
+ * of all places along it. logs: of the photo with its light back.
+ */
+export function leavesTrace(logs: Logs, shade: Shade): boolean {
+  const { columns, rows, values, zone } = logs;
+  const [nx, ny] = [Math.cos(shade.turn), Math.sin(shade.turn)];
+  const far = REACH - THIN - 6;
+  const wide = far + THIN;
+  /** The cells of the card straight across the edge, for each place along it. -1: there is none. */
+  const across: Int32Array[] = [];
+  const long = Math.ceil(Math.hypot(columns, rows) / 2);
+  for (let at = -long; at <= long; at += 2) {
+    const away = bent(shade, at) + bendAt(shade, at);
+    const cells = new Int32Array(2 * wide + 1).fill(-1);
+    let onCard = 0;
+    for (let k = -wide; k <= wide; k += 1) {
+      const x = Math.floor(columns / 2 + (away + k) * nx - at * ny);
+      const y = Math.floor(rows / 2 + (away + k) * ny + at * nx);
+      if (x < 0 || y < 0 || x >= columns || y >= rows || zone[y * columns + x] !== 1) continue;
+      cells[k + wide] = y * columns + x;
+      if (Math.abs(k) < 12) onCard += 1;
+    }
+    if (onCard > 12) across.push(cells);
+  }
+  const near = Math.round(Math.min(40, 0.5 * shade.soft + 4)) + THIN;
+  /** How much a line stands out at the edge, and further away, where only print can make one. */
+  const linesIn = (value: Float32Array, from = 0, to = across.length) => {
+    const all: number[] = [];
+    for (let k = THIN; k <= 2 * far + THIN; k += 1) {
+      const here: number[] = [];
+      for (const cells of across.slice(from, to)) {
+        const [a, b, c] = [cells[k - THIN]!, cells[k]!, cells[k + THIN]!];
+        if (a >= 0 && b >= 0 && c >= 0) here.push(value[b]! - (value[a]! + value[c]!) / 2);
+      }
+      all.push(here.length < 12 ? 0 : middleOf(here));
+    }
+    let [atEdge, beside] = [0, 0];
+    for (let k = 1; k < all.length - 1; k += 1) {
+      const line = Math.abs(all[k - 1]! + all[k]! + all[k + 1]!) / 3;
+      if (Math.abs(k - far) <= near) atEdge = Math.max(atEdge, line);
+      else beside = Math.max(beside, line);
+    }
+    return { atEdge, beside };
+  };
+  const hasLine = values.some(
+    (value, colour) => linesIn(value).atEdge > (colour === 0 ? LINE : COLOURED_LINE),
+  );
+  if (hasLine) return true;
+  for (let from = 0; from + 30 <= across.length; from += 10) {
+    const { atEdge, beside } = linesIn(values[0], from, from + 30);
+    if (atEdge > SHORT_LINE && atEdge > 2 * beside) return true;
+  }
+  // Two places that are as light, one on each side, are nearly always the same print.
+  const others: [number[], number[], number[]] = [[], [], []];
+  const [all, ...colours] = values;
+  const beyond = Math.round(0.6 * shade.soft + 4);
+  for (const cells of across) {
+    for (const more of [0, 4, 8, 14]) {
+      const [a, b] = [cells[wide - beyond - more] ?? -1, cells[wide + beyond + more] ?? -1];
+      if (a < 0 || b < 0) continue;
+      const light = all[a]! - all[b]!;
+      if (Math.abs(light) > 0.15) continue;
+      for (const [c, colour] of colours.entries()) {
+        others[c]!.push(colour[a]! - colour[b]! - light);
+      }
+    }
+  }
+  return others[0].length > 30 && others.some((other) => Math.abs(middleOf(other)) > OTHER_COLOUR);
+}
+function middleOf(values: number[]): number {
+  values.sort((a, b) => a - b);
+  return values[values.length >> 1]!;
+}

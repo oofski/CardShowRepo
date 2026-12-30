@@ -1,12 +1,9 @@
-import type { Exposure } from './exposure.ts';
 import { LONG_SIDE, MOST_BYTES, QUALITIES } from './settings.ts';
 
 export interface Shrunk {
   file: Blob;
   width: number;
   height: number;
-  /** From the file before it was made smaller. It stays on the phone, and only says how dark it was. */
-  exposure?: Exposure;
 }
 
 /** This phone cannot read the file as a picture. otherText('photo', problem) has the words for it. */

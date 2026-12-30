@@ -292,6 +292,12 @@ main:has(> .scan-page) {
   flex: 1;
   min-height: var(--tap-main);
 }
+/* In a low window, or with large letters on a small phone, it would cover what it asks about. So it comes at the end. */
+@media (max-height: 24em) {
+  .fit-bar {
+    position: static;
+  }
+}
 .straight {
   position: relative;
   flex: none;

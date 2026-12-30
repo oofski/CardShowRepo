@@ -17,6 +17,7 @@ import {
   fitShade,
   hasSeam,
   isShadow,
+  leavesTrace,
   refineShade,
   type Shade,
   shapeAt,
@@ -108,24 +109,28 @@ function isEven(before: Around, after: Around): boolean {
   return is.most > 0.3 || is.all < 0.7;
 }
 
-/** Whether a place would be lighter than white now, so that it was never in a shadow. */
+/**
+ * Whether a place would be lighter now than anything on the card that has kept its light, so that it was never in a
+ * shadow. An arm has a second edge, and it can cross only a corner of the card.
+ */
 function isTooLight({ cells, across, down, margin }: Around, map: ShadeMap): boolean {
   const columns = across + 2 * margin;
-  let count = 0;
+  const lit: number[] = [];
+  const given: number[] = [];
   for (let y = 4; y < down - 4; y += 1) {
     const row = Math.floor(((y + 0.5) * map.rows) / down) * map.columns;
     for (let x = 4; x < across - 4; x += 1) {
       const at = ((y + margin) * columns + x + margin) * 3;
       const from = (row + Math.floor(((x + 0.5) * map.columns) / across)) * 3;
-      const most = Math.max(
-        cells[at]! * map.values[from]!,
-        cells[at + 1]! * map.values[from + 1]!,
-        cells[at + 2]! * map.values[from + 2]!,
-      );
-      if (most > 1.12) count += 1;
+      const [r, g, b] = [map.values[from]!, map.values[from + 1]!, map.values[from + 2]!];
+      const most = Math.max(cells[at]! * r, cells[at + 1]! * g, cells[at + 2]! * b);
+      (Math.max(r, g, b) < 1.1 ? lit : given).push(most);
     }
   }
-  return count > 0.01 * across * down;
+  lit.sort((a, b) => a - b);
+  const lightest = Math.min(1.12, 1.2 * (lit[Math.floor(lit.length * 0.99)] ?? 0));
+  // So many cells are 2 mm wide and high.
+  return given.filter((light) => light > lightest).length > 60;
 }
 
 export type Shadow =
@@ -135,6 +140,8 @@ export type Shadow =
   /** Taken back with this map. */
   | { state: 'lightened'; map: ShadeMap };
 
+/** With fewer places than that on the card an edge is a short one: 2.5 cm. */
+const SHORT = 50;
 /** An arm has two edges, and there can be more than one lamp. */
 const MOST_EDGES = 3;
 
@@ -152,14 +159,21 @@ export function readShadow(around: Around): Shadow {
   let now = around;
   for (;;) {
     const least = shades.length === 0 ? LEAST : LEAST_LEFT;
-    const found = findEdges(now, least);
-    if (found.length === 0) break;
-    const logs = logsOf(sumsOf(now), 1, 0, FINE_FLOOR);
+    const sums = sumsOf(now);
+    let logs: Logs | undefined;
     const edges: Edge[] = [];
-    for (const edge of found) {
-      if (edges.length < 3 && isShadow(logs, edge, least)) edges.push(edge);
+    for (const found of findEdges(sums, least)) {
+      // A short one crosses only a corner. It is seen too little to be taken back, and next to a longer one it is a
+      // second edge of the same shadow.
+      if (shades.length > 0 && found.some(({ onCard }) => onCard < SHORT)) return { state: 'left' };
+      for (const edge of found) {
+        logs ??= logsOf(sums, 1, 0, FINE_FLOOR);
+        if (edges.length === 3) break;
+        if (edge.onCard >= SHORT && isShadow(logs, edge, least)) edges.push(edge);
+      }
+      if (edges.length > 0) break;
     }
-    if (edges.length === 0) break;
+    if (logs === undefined || edges.length === 0) break;
     if (shades.length === MOST_EDGES) return { state: 'left' };
     // The surest one can lie across the real one. Then the next one can be right.
     let shade: Shade | undefined;
@@ -170,6 +184,8 @@ export function readShadow(around: Around): Shadow {
     now = takeBack(now, shade);
   }
   if (shades.length === 0) return { state: 'none' };
+  const after = logsOf(sumsOf(now), 1, 0, FINE_FLOOR);
+  if (shades.some((shade) => leavesTrace(after, shade))) return { state: 'left' };
   const map = mapOf(shades, around);
   return !isEven(around, now) || isTooLight(around, map)
     ? { state: 'left' }
