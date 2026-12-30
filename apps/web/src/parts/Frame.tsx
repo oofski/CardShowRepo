@@ -1,5 +1,6 @@
 'use client';
 import {
+  type ComponentProps,
   createContext,
   type ReactNode,
   type SubmitEvent,
@@ -43,6 +44,11 @@ interface FrameProps {
   icons?: ReactNode;
   /** Whether a computer has the search for cards above it. Not where a camera fills the page, or the page is that search. */
   hasSearch?: boolean;
+  /** What that search finds here in place of every card, what stands in it, and what happens with the key Enter. */
+  find?: ComponentProps<typeof FindCards>['about'] & {
+    text: string;
+    onEnter: (text: string) => void;
+  };
   /** In place of the title, such as a search field. Below the search for cards it stands beside the title. */
   top?: ReactNode;
   /** A second line at the top, such as filters. */
@@ -52,13 +58,9 @@ interface FrameProps {
   children: ReactNode;
 }
 
-const readSearch = () => document.querySelector<HTMLInputElement>('#find-cards');
+export const readSearch = () => document.querySelector<HTMLInputElement>('#find-cards');
 
-function findCards(event: SubmitEvent<HTMLFormElement>): void {
-  event.preventDefault();
-  const q = readSearch()?.value.trim() ?? '';
-  go(`/cards${q && `?${new URLSearchParams({ q })}`}`);
-}
+const findCards = (q: string) => go(`/cards${q && `?${new URLSearchParams({ q })}`}`);
 
 /** The page that had a frame last. */
 let lastPath: string | undefined;
@@ -95,6 +97,7 @@ export function Frame({
   isFlow = false,
   icons,
   hasSearch = !isFlow,
+  find,
   top,
   under,
   bar,
@@ -120,7 +123,15 @@ export function Frame({
       >
         {!isLocked && <Tabs />}
         {isBelowSearch && (
-          <FindCards onSubmit={findCards} begun={begunOn(path)} lookUp={<LookUp />}>
+          <FindCards
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              (find?.onEnter ?? findCards)(readSearch()?.value.trim() ?? '');
+            }}
+            about={find}
+            begun={begunOn(path) ?? { defaultValue: find?.text }}
+            lookUp={<LookUp />}
+          >
             <PersonIcons />
           </FindCards>
         )}
@@ -190,7 +201,7 @@ export const LookUp = () => (
   </Link>
 );
 
-/** Only for whoever buys or looks around, and only on a computer. A page does without it at first. */
+/** Only for whoever buys or looks around. A page does without it at first. */
 const useShowFoot = later(() => import('../screens/home/ShowNow.tsx'));
 
 function Tabs() {
@@ -207,7 +218,8 @@ function Tabs() {
   const { app } = useServices();
   const isStranger = useWho().state === 'nobody';
   const isAsDrawn = use(IsAsDrawn);
-  const hasShow = isWide && !isAsDrawn && (side === 'buyer' || isStranger);
+  // The page of a show has asked for it itself, so there a phone can say it from the beginning.
+  const hasShow = side === 'buyer' || (isStranger && (!isAsDrawn || (!isWide && tab === 'booths')));
   const foot = useShowFoot(hasShow);
   return (
     <nav className="tabs" aria-label="Main">
@@ -224,6 +236,7 @@ function Tabs() {
             <Link href={href} aria-current={one === current ? 'page' : undefined}>
               <Icon name={icon} />
               {label}
+              {one === 'booths' && hasShow && !isWide && foot && <foot.ShowDot />}
               {one === (side === 'buyer' ? 'home' : 'deals') && waiting > 0 && (
                 <>
                   <span className="count" aria-hidden="true">
@@ -236,7 +249,7 @@ function Tabs() {
           </li>
         ))}
       </ul>
-      {hasShow && foot && <foot.ShowInMenu />}
+      {hasShow && isWide && foot && <foot.ShowInMenu />}
       <a className="version-app" href="/whats-new">
         Version {VERSION}
       </a>

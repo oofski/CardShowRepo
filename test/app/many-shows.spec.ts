@@ -37,7 +37,7 @@ async function goDownTo(page: Page, name: string): Promise<Locator> {
 test('a buyer finds a show that comes after many others', async ({ people }) => {
   const { name, showId } = await comesLater(people);
   const page = await openWithLongList(await people.addPerson(), '/shows');
-  await expect(page.getByRole('heading', { name: 'Sellers who use this app' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All booths' })).toBeVisible();
   const row = await goDownTo(page, name);
   await check(page);
   await row.getByRole('link').click();

@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 
 import { check, expect, type People, takePicture, test } from './person.ts';
 
-// The booths of a show: a list on a phone, and beside each other on a computer, without a box around them. The number is
-// large, because somebody looks for it among hundreds (D71).
+// All booths of a show: a list on a phone, and on a computer three columns, each of them read from the top to the bottom. The
+// number is large, because somebody looks for it among hundreds (D71, D79).
 
 interface Booth {
   id: string;
@@ -47,7 +47,7 @@ async function openShow(people: People, page: Page, booths: readonly Booth[]): P
   await page.goto(`/shows/${showId}`);
   await expect(boxes(page)).toHaveCount(booths.length);
 }
-const boxes = (page: Page) => page.locator('.booths > .rows > li');
+const boxes = (page: Page) => page.locator('.show-booths > li');
 const placesOf = (page: Page) =>
   boxes(page).evaluateAll((all) =>
     all.map((one) => {
@@ -55,14 +55,17 @@ const placesOf = (page: Page) =>
       const link = one.querySelector('a')?.getBoundingClientRect();
       const sizeOf = (part: string) =>
         Number.parseFloat(getComputedStyle(one.querySelector(part) ?? one).fontSize);
+      const isLong = one.querySelector('.show-number')?.matches('.long') === true;
       return {
         left: Math.round(left),
         top: Math.round(top),
         height: Math.round(height),
         // Apart from its line all of its place opens the booth.
         isAllLink: link !== undefined && link.width > width - 14 && link.height > height - 3,
-        isNumberLarge: sizeOf('b') > 1.4 * sizeOf('span span'),
-        isWhole: [...one.querySelectorAll<HTMLElement>('*')].every(
+        // "214-216" and "Lobby" have the room of three digits, so they are smaller.
+        isNumberLarge: isLong || sizeOf('.show-number') > 1.9 * sizeOf('.show-shop'),
+        // Not the word "Booth" before the number: that is only for a screen reader.
+        isWhole: [...one.querySelectorAll<HTMLElement>('*:not(.sr)')].every(
           (part) => part.scrollWidth <= part.clientWidth + 1 || part.clientWidth === 0,
         ),
       };
@@ -86,17 +89,22 @@ for (const count of [1, 4, 300]) {
       [320, 1, 100],
       [320, 1, 200],
       [390, 1, 100],
-      [899, 1, 100],
-      [900, 2, 100],
+      [640, 1, 100],
+      [899, 2, 100],
+      [900, 1, 100],
       [900, 1, 200],
-      [1_200, 3, 100],
+      [1_200, 2, 100],
+      [1_280, 3, 100],
       [1_440, 3, 100],
       [1_920, 3, 100],
     ] as const) {
       const at = `${width} px, ${percent}%`;
       await resize(page, width, percent);
       const places = await placesOf(page);
-      expect(new Set(places.map(({ left }) => left)).size, at).toBe(Math.min(columns, count));
+      // Four of them are two in the first column and two in the second.
+      const isByColumn = columns === 3;
+      const used = isByColumn ? Math.ceil(count / Math.ceil(count / 3)) : Math.min(columns, count);
+      expect(new Set(places.map(({ left }) => left)).size, at).toBe(used);
       for (const { isAllLink, isNumberLarge, isWhole } of places) {
         expect({ isAllLink, isNumberLarge, isWhole }, at).toEqual({
           isAllLink: true,
@@ -108,13 +116,16 @@ for (const count of [1, 4, 300]) {
         const before = places[index - 1];
         if (before === undefined) continue;
         // In the order in which a keyboard and a screen reader go through them.
-        const isNext = place.top === before.top ? place.left > before.left : place.top > before.top;
-        expect(isNext, `${at}, box ${index}`).toBe(true);
-        if (place.top === before.top) expect(place.height, at).toBe(before.height);
+        const isRight = place.left > before.left;
+        const isBelow = place.top > before.top;
+        const isNext = isByColumn
+          ? isRight || (place.left === before.left && isBelow)
+          : isBelow || (place.top === before.top && isRight);
+        expect(isNext, `${at}, booth ${index}`).toBe(true);
       }
       if (percent === 100) await takePicture(page, `booths-${count}`);
       // A look at all rules takes long with hundreds of boxes, and they are all the same.
-      if (count < 300 || width === 320 || width === 1_200) await check(page);
+      if (count < 300 || width === 320 || width === 1_280) await check(page);
     }
   });
 }
@@ -134,20 +145,19 @@ test('the field finds a booth among hundreds, with the word of the app or of the
 }) => {
   await openShow(people, page, boothsOf(300));
   await resize(page, 1_200);
-  const field = page.getByRole('searchbox', { name: 'Find a booth or seller' });
+  const field = page.getByRole('searchbox', { name: 'Find a booth, shop or card' });
   for (const typed of ['215', 'Booth 214', 'table 214', 'booth #216']) {
     await field.fill(typed);
-    await expect(boxes(page)).toHaveCount(1);
-    await expect(boxes(page).getByRole('link')).toHaveAccessibleName(/^Booths 214-216 /);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Booths 214-216, /);
+    await expect(boxes(page)).toHaveCount(0);
   }
-  // It is as wide as every other one, and not as wide as the page.
-  expect((await boxes(page).first().boundingBox())?.width).toBeLessThan(400);
   await field.fill('nobody');
-  await expect(page.getByText('No booth fits.')).toBeVisible();
+  await expect(page.getByText('No shop with “nobody” here.')).toBeVisible();
 
-  // From the field the keyboard goes along the first row, and Enter opens the booth.
+  // With the keys one goes down the first column, and Enter opens the booth.
   await field.fill('');
-  await field.focus();
+  await resize(page, 1_440);
+  await page.getByRole('link', { name: 'See all cards' }).focus();
   for (const name of [/^Booth 3 Lot 3/, /^Booth 7 /, /^Booth 14 /]) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name })).toBeFocused();

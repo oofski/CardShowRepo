@@ -3,20 +3,16 @@ import './home.css';
 
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { mayPass } from '../../api/repeat.ts';
 import type { Listing } from '../../api/schema.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { later } from '../../later.ts';
-import { Brand } from '../../look/Brand.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { findFocus, Frame, LookUp, PersonIcons, useIsWide } from '../../parts/Frame.tsx';
-import { Loading, Old } from '../../parts/Loaded.tsx';
-import { Refused } from '../../parts/Refused.tsx';
+import { Loading } from '../../parts/Loaded.tsx';
+import { PhoneTop } from '../../parts/PhoneTop.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
-import { SideChip } from '../../parts/Side.tsx';
 import { useMe, useWho } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
-import { useServices } from '../../services.tsx';
 import { useAccountFirst, useWish } from '../browse/account-first.ts';
 import { addressWith } from '../browse/filters.ts';
 import { useWatched, WATCH_MS } from '../deals/watched.ts';
@@ -24,21 +20,13 @@ import { NewTerms } from '../people/Legal.tsx';
 import { Favorites } from './Favorites.tsx';
 import { copiesHref, isSameCopy, type Move, moveOf, type Watched } from './moves.ts';
 import { One } from './One.tsx';
+import { Problems } from './Problems.tsx';
 import { Fresh, Shelf, type Shown } from './Shelf.tsx';
 import { ShowLine } from './ShowNow.tsx';
 import { Waits } from './Waits.tsx';
 import { isRunning } from './waits.ts';
 
 const useWantSheet = later(() => import('../browse/WantSheet.tsx'));
-
-/**
- * No other page of a phone shows the logo, and only the style knows its address. So a phone without our service worker would
- * ask for it when this page opens for the first time, perhaps without a connection. This file is there before. A test reads
- * it without a browser.
- */
-if (typeof Image === 'function') {
-  new Image().src = new URL('../../../logo/logo-cobalt.svg', import.meta.url).href;
-}
 
 /** For how long the page can show what it knows from before. */
 const GOOD_FOR_MS = 15_000;
@@ -61,18 +49,12 @@ const isSettled = ({ data, error }: Asked<unknown>) => data !== undefined || err
 export default function Home() {
   const who = useWho();
   const isWide = useIsWide();
-  const { app } = useServices();
   return (
     <Frame
       title="Home"
       hasOwnTitle
       {...(!isWide && {
-        top: (
-          <div className="home-top">
-            <Brand appName={app.appName} />
-            <SideChip />
-          </div>
-        ),
+        top: <PhoneTop />,
         icons: <PersonIcons hasSide={false} />,
       })}
     >
@@ -260,47 +242,7 @@ function useCards(began: Began | undefined, isTime: boolean) {
   };
 }
 
-/** One line for all that did not come, with one way to try again. What is there stays. */
-function Problems({ all }: { all: readonly Asked<unknown>[] }) {
-  useComeBack(all);
-  const missing = all.filter(({ data, error }) => error !== null && data === undefined);
-  const [first] = missing;
-  if (first !== undefined) {
-    const again = () => {
-      for (const { reload } of missing) reload();
-    };
-    return <Refused by={first} {...(first.error && mayPass(first.error) && { onAgain: again })} />;
-  }
-  const old = all.find(({ isOld }) => isOld);
-  return old ? <Old by={old} /> : null;
-}
-
-const isLost = ({ error }: Asked<unknown>) => error?.code === 'offline';
-
-/**
- * As soon as any part has a new answer, there is a connection, and what was lost is asked for once more. Only what waits looks
- * again by itself, and the page would say "No connection" above it. In a hall the phone often does not notice that itself.
- * Once: what fails again although others come has another reason, and the page must not flicker.
- */
-function useComeBack(all: readonly Asked<unknown>[]): void {
-  const lastAnswer = useRef(0);
-  const tried = useRef(new Set<string>());
-  useEffect(() => {
-    const answeredAt = Math.max(...all.map(({ loadedAt }) => loadedAt));
-    const isNew = answeredAt > lastAnswer.current;
-    lastAnswer.current = answeredAt;
-    for (const one of all) {
-      if (!isLost(one)) {
-        if (one.data !== undefined) tried.current.delete(one.route);
-      } else if (isNew && !tried.current.has(one.route)) {
-        tried.current.add(one.route);
-        one.reload();
-      }
-    }
-  });
-}
-
-const AFTER: Partial<Record<Move['kind'], string>> = { taken: ' for somebody else' };
+const AFTER: Partial<Record<Move['kind'], string>> = { taken: ' for somebody else', held: '' };
 
 /** One card alone is large, and says what somebody can do. Several stand beside each other, with the market of each. */
 function Watching({ isOne, ...all }: ComponentProps<typeof Favorites> & { isOne: boolean }) {

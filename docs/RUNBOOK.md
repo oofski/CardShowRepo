@@ -713,7 +713,7 @@ An empty value counts as missing. After a change start the API and then the work
 docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- --filter name=^web- | xargs -r docker rm
 ```
 
-**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. All but `APP_URL`, `FORMER_APP_URLS`, `WEBSITE` and `SEARCH_ENGINES`, which only the web server uses. A setting that is wrong stops the web app at its start, and it names it.
+**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. All but `APP_URL`, `WEBSITE` and `SEARCH_ENGINES`, which only the web server uses. A setting that is wrong stops the web app at its start, and it names it.
 
 ## A new address
 

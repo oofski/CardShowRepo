@@ -143,7 +143,7 @@ test('on a computer the menu is on the left, and the page beside it', async ({ p
   await page.setViewportSize({ width: 1_440, height: 900 });
   for (const path of ['/cards', '/shows', '/deals', '/account', '/whats-new']) {
     await page.goto(path);
-    await expect(menu.getByRole('link', { name: 'Booths' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Show' })).toBeVisible();
     // The app takes over from what the web server has drawn, and for a moment there is neither.
     await expect(async () => {
       const [side, main] = [await menu.boundingBox(), await heading.boundingBox()];

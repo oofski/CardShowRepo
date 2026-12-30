@@ -466,7 +466,7 @@ test('every screen opens without a server, once the app is there', async ({
     if (request.url().startsWith(APP)) asked.push(request.url());
   });
   const titles: Record<string, string> = { Cards: 'All cards', Collection: 'My collection' };
-  for (const name of ['Home', 'Booths', 'Watching', 'Collection', 'Cards']) {
+  for (const name of ['Home', 'Show', 'Watching', 'Collection', 'Cards']) {
     const title = titles[name] ?? name;
     const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
     await link.click();
@@ -1344,19 +1344,19 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   await context.setOffline(true);
   await page.clock.resume();
   const tab = (name: string) => page.getByRole('navigation').getByRole('link', { name });
-  await tab('Booths').click();
+  await tab('Show').click();
   await expect(heading).toHaveText('This page did not load.');
   await tab('Cards').click();
   await expect(heading).toHaveText('All cards');
   await context.setOffline(false);
-  await tab('Booths').click();
-  await expect(heading).toHaveText('Booths');
+  await tab('Show').click();
+  await expect(heading).toHaveText('Show');
 
   // All others come by themselves as soon as there is a connection. The clock stands still, so nothing else loads them.
   await page.clock.pauseAt(Date.now() + 300_000);
   const loaded = watchFiles(page);
   await page.reload();
-  await expect(heading).toHaveText('Booths');
+  await expect(heading).toHaveText('Show');
   await context.setOffline(true);
   await context.setOffline(false);
   const files = new Set(LOADED.map(({ load }) => String(load))).size;

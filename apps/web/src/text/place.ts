@@ -9,6 +9,13 @@ export function tableText(tableNumber: string): string {
   return `${/\d(?:-?[A-Z])?\s*[-,]\s*\w*\d/.test(tableNumber) ? 'Booths' : 'Booth'} ${tableNumber}`;
 }
 
+/** The same in two parts, for a page where the number stands alone and large: "Booth" and "14". Lobby has no word before it. */
+export function tableParts(tableNumber: string): { word: string; number: string } {
+  const text = tableText(tableNumber);
+  const [, word = '', number = text] = /^(Booths?) (.+)$/.exec(text) ?? [];
+  return { word, number };
+}
+
 /** Sat, Jan 3 without the weekday, on the clock of the show. */
 const startDay = ({ startsAt, timeZone }: Listing['booths'][number]['show']) =>
   showDay(dateIn(timeZone, startsAt)).replace(/^\w+, /, '');

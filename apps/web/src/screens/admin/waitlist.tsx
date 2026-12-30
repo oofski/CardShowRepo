@@ -9,6 +9,7 @@ import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Field } from '../../parts/Field.tsx';
+import { mustShare } from '../../must-share.ts';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
@@ -121,10 +122,6 @@ function download(file: File): void {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // a phone can ask first where to put it
 }
-
-/** An iPhone downloads nothing for an app on its home screen: https://bugs.webkit.org/show_bug.cgi?id=275288 */
-const mustShare = (file: File): boolean =>
-  Reflect.get(navigator, 'standalone') === true && navigator.canShare?.({ files: [file] });
 
 function TakeFile({ people }: { people: number }) {
   const take = useSend('POST /v1/admin/waitlist/file');

@@ -45,7 +45,7 @@ const MENUS = {
 const ENTRIES: Record<Tab, { label: string; icon: IconName; href: string }> = {
   home: { label: 'Home', icon: 'home', href: '/home' },
   cards: { label: 'Cards', icon: 'grid', href: '/cards' },
-  booths: { label: 'Booths', icon: 'booth', href: '/shows' },
+  booths: { label: 'Show', icon: 'booth', href: '/shows' },
   sell: { label: 'Sell', icon: 'scan', href: '/sell' },
   inventory: { label: 'Inventory', icon: 'box', href: '/inventory' },
   tables: { label: 'Booths', icon: 'booth', href: '/seller/tables' },
