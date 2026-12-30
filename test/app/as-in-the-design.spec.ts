@@ -68,8 +68,10 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
           await expect(cardSearch(page)).toHaveCount(0);
           return;
         }
-        // The same field finds booths and shops too on the page of a show that is on (D79).
-        const isShow = ['/shows', '/shows/{id}'].includes(path);
+        // The same field finds booths and shops too on the page of a show that is on (D79). When another test has one at the
+        // same time, the page asks at which one somebody is, and has the search for cards.
+        const isAsking = (await page.locator('.show-which').count()) > 0;
+        const isShow = ['/shows', '/shows/{id}'].includes(path) && !isAsking;
         expect(await places(isShow ? showSearch(page) : cardSearch(page)), path).toEqual(wanted);
         // Whoever cannot see them needs a name of its own for each.
         const names = await page
@@ -79,8 +81,9 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
           );
         expect(new Set(names).size, path).toBe(names.length);
         await resize(page, 899);
-        // A phone has it only where somebody looks for cards: on All cards and on Home.
-        await expect(cardSearch(page)).toHaveCount(['/cards', '/home'].includes(path) ? 1 : 0);
+        // A phone has it only where somebody looks for cards: on All cards, on Home, and before they are at a show.
+        const hasSearch = ['/cards', '/home'].includes(path) || isAsking;
+        await expect(cardSearch(page)).toHaveCount(hasSearch ? 1 : 0);
       });
     }
   });
