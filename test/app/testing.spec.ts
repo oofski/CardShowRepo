@@ -125,6 +125,7 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   await openShop(page);
   await page.getByRole('link', { name: /James Harden/ }).click();
   await expect(page.getByText('$240').first()).toBeVisible();
+  const harden = new URL(page.url()).pathname;
   // They watch it, and want to hear when it costs less.
   await button(page, /^Follow James Harden/).click();
   await button(page, 'Add price alert').click();
@@ -136,6 +137,7 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   await button(page, 'Send').click();
   await expect(page).toHaveURL(/\/deals\/messages\//);
   await expect(page.locator('.message')).toHaveText(/Can you hold it until two\?/);
+  const talk = new URL(page.url()).pathname;
   // And they offer something for another one, at the booth.
   await openShop(page);
   await page.getByRole('link', { name: /Bryce Young/ }).click();
@@ -211,12 +213,14 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   // The price alert, the card that they follow, and what the seller has written.
   await expect(async () => {
     await page.goto('/news');
-    for (const text of [
-      'We found a card on your want list',
-      'A card that you follow has a new price',
-      'You have a new message',
-    ]) {
-      await expect(page.getByRole('main')).toContainText(text, { timeout: 3_000 });
+    // By the address too, because the neighbors have made news of the same kind (D80).
+    for (const [text, address] of [
+      ['We found a card on your want list', harden],
+      ['A card that you follow has a new price', harden],
+      ['You have a new message', talk],
+    ] as const) {
+      const row = page.getByRole('main').locator(`a[href="${address}"]`).filter({ hasText: text });
+      await expect(row).toBeVisible({ timeout: 3_000 });
     }
   }).toPass(SOON);
 
@@ -256,6 +260,50 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   await expect(page.getByText('Theo Marsh', { exact: true })).toHaveCount(0);
   expect((await admin.ask('GET /v1/me')).id).toBe(admin.id);
   expect((await real.ask('GET /v1/notifications/count')).unread).toBe(0);
+});
+
+test('nobody has to do anything first: neighbors, offers, hearts and a want list are there (D80)', async ({
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await begin(page, 'buyer');
+  const main = page.getByRole('main');
+  /** The rest can come after the first page, and a page that is open does not ask again by itself. */
+  const finds = (path: string, look: () => Promise<void>) =>
+    expect(async () => {
+      await page.goto(path);
+      await look();
+    }).toPass(SOON);
+  const now = { timeout: 5_000 };
+
+  await finds('/watching', async () => {
+    await expect(main.getByRole('link', { name: /Booth (?:7|14|31|38)$/ })).toHaveCount(5, now);
+  });
+  await finds('/watching?tab=wants', async () => {
+    await expect(main.getByRole('link', { name: /Tamarack.*Foil/ }).first()).toBeVisible(now);
+  });
+  await finds('/deals', async () => {
+    await expect(main.getByText('The seller asks $240.')).toBeVisible(now);
+    await expect(main.getByText('Offer sent: $75.')).toBeVisible(now);
+  });
+  await finds('/deals?tab=messages', async () => {
+    await expect(main.getByText(/^I can do that price/)).toBeVisible(now);
+  });
+  await finds('/shows', async () => {
+    for (const name of ['Paper Heron Cards', 'Tin Lantern Cards', 'Night Ferry Cards']) {
+      await expect(main.getByText(name)).toBeVisible(now);
+    }
+  });
+
+  // The page of a card says something to the seller: an offer, and others who have it.
+  await be(page, 'seller');
+  await finds('/deals', async () => {
+    await expect(main.getByText(/offers \$405\./)).toBeVisible(now);
+    await expect(main.getByText(/offers \$190\./)).toBeVisible(now);
+  });
+  await main.getByRole('link', { name: /James Harden/ }).click();
+  await expect(button(page, 'Accept $190')).toBeVisible();
 });
 
 /** What this phone keeps under names of its own, to the last letter. The sign-in and the clock may change by themselves. */
@@ -355,6 +403,11 @@ test('nothing of the one is on the phone of the other, and the own things are as
   await expect(bar(other)).toContainText('Testing as a seller');
   // What a card has cost is on the phone of a seller. It is that of the example shop.
   await expect.poll(() => strayed(['"costCents":3800'])).not.toEqual([]);
+  // And the card that only the shop knows. A neighbor sells the same one (D80), so its name says nothing.
+  const own = await page.getByRole('link', { name: /Tamarack/ }).getAttribute('href');
+  const secret = own?.split('/').at(-1) ?? '';
+  expect(secret).toMatch(/^[\da-f-]{36}$/);
+  await expect.poll(() => strayed([secret])).not.toEqual([]);
   const theirs = ['I come at a quarter to nine', 'test_buyer_'];
   for (const path of ['/inventory', '/deals', '/account', '/seller/money', '/waiting', '/news']) {
     await page.goto(path);
@@ -364,7 +417,7 @@ test('nothing of the one is on the phone of the other, and the own things are as
     expect(await strayed([...mine, ...(isOfDeal ? [] : theirs)]), path).toEqual([]);
   }
   await be(page, 'buyer');
-  expect(await strayed(['"costCents"', 'Tamarack', 'test_seller_', ...mine])).toEqual([]);
+  expect(await strayed(['"costCents"', secret, 'test_seller_', ...mine])).toEqual([]);
   expect(await ownThings(page)).toEqual(before);
 
   await stop(page);

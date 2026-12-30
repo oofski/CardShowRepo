@@ -205,7 +205,7 @@ export async function buildApp(deps: AppDependencies) {
 async function testRoutes(
   app: FastifyInstance,
   deps: AppDependencies,
-  { pool, storage, jobs, payments }: TestWorld,
+  { pool, storage, jobs, payments, filler }: TestWorld,
 ): Promise<void> {
   // Shared by the door and the routes, so that testing uses up nothing of what somebody may do as themselves.
   const limiter = createLimiter();
@@ -218,6 +218,7 @@ async function testRoutes(
     limits: deps.limits,
     networkFor: createNetworkReader(deps),
     isBusy: () => isBusy(deps.pool),
+    onEnter: (pair) => filler.keepFresh(pair),
   });
   await app.register(v1Routes, {
     logger: deps.logger,

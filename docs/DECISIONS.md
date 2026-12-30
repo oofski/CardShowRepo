@@ -1181,7 +1181,7 @@ The founder wants to try every feature as a buyer or as a seller, without a cust
 - **Nothing gets out:** no payments, no grader, no messages to phones, no alarms for a person. Photos are in a folder of their own, which is in no backup.
 - **Each connection of the test world asks in which database it is** and gives up anywhere else, in case a pooler does not look at the name.
 - **The real app does not need it.** When the test database is missing, too old or away, only testing says that it is not possible now, and a deploy goes on.
-- **The team shares one test world,** with one show. Each admin has a buyer and a shop with nine example cards of their own. Nobody runs that show, so each start from the dashboard says yes to the booth of the shop again, also after "Change booth" or "Leave".
+- **The team shares one test world,** with one show. Each admin has a buyer and a shop with nine example cards of their own, and around them are neighbors and a crowd for the whole team (D80). Nobody runs that show, so each start from the dashboard says yes to the booth of the shop again, also after "Change booth" or "Leave".
 
 **In the app** (`apps/web/src/world.ts`):
 
@@ -1281,3 +1281,27 @@ The founder wants all the data for a seller on the page of a card. So `/cards/{i
 - What a seller asks the API for: the prices, all copies in one request for all grades, "What people want", and only with a card of their own the offers and bids for it. The offers are asked for again every 30 seconds while the page is open, because the bell does not count a second one for the same card. The own cards come from the inventory on the phone. A new phone does not have it yet, and then only the button waits for it.
 
 **Known limits:** a bid does not say at which booth the bidder is, and "Buy from" has no stars, because the API gives neither. With several own copies the API is asked about the bids for one of them, the dearest that is sent. For the others the page goes by the rules of the API, which has the last word. Until photos are cut out (new look, update 4) they stand as they are, with small corners.
+
+### D80. A lively test world (founder, 2026-12-30)
+
+The founder tries every new page in Testing mode (D73). With one shop and one copy of each card, the page of a card for a seller, Home and Show mode were empty there. They should show what they show on a good day, without any work before.
+
+- **Five neighbors stand at the show that is always on,** in the booths 7, 14, 22, 31 and 38, with 26 cards and boxes: those of the example shop in the same grade at other prices, some in other grades, and two that it does not have. Twenty people without a last name look for cards. All of them are made up and belong to the whole team. Nobody can be one of them, because the door lets an admin in only as one of their own two.
+- **A test buyer finds** five hearts (one card got cheaper and one dearer since), three cards on the want list that somebody there has, a counteroffer, an own offer that waits, a card on hold and an unread message. **A test seller finds** two offers, an unread question and others with the same cards.
+- **It is made by the functions that a real request goes through,** so an offer, a hold, a price and a heart have the same rules, history and news. Only what is not from a request is written directly: the photos, which are finished files, and the yes of the show to a booth, which nobody runs. For the change of a price a neighbor has the price of before for the moment in which the buyer taps the heart, in one transaction. So nobody else sees it, and a colleague who begins later gets a true change too.
+- **Offers and holds end after half an hour, and new ones come when none waits any more,** each time for the cards whose turn is longest ago. That happens with each start from the dashboard. The bar ("Be the seller") does not ask the real world, so the door looks after half an hour with the next page.
+- **Everything else comes once.** What a tester has changed, sold, answered or taken away stays so. A heart and a want leave no trace when they go, so the history of the test world has a line for each of the two lists. No migration, and nothing in the API changed.
+- **Whoever starts waits half a second at most,** and not at all while a colleague gets theirs. The rest comes after the answer, one step after the other. Each step looks what is missing under a lock, so it does not matter where the server stops, and two starts at the same moment make nothing twice. A step that fails is reported, and the next start tries it again. A world from before gets all of it with its next start.
+- **"Wanted by" and "people are watching" come only from the job** `people.count`, with as many people as the steps of D76 need. Nothing counts that was there on the day of `wanted.since`, so the crowd comes with the first start after it. What people want then shows within a minute. How many watch a card shows after the next midnight in UTC, as in the real app.
+
+Numbers on one busy machine, with a stand-in for the photos (the middle of 7 or 9 starts, before and after this update):
+
+| Start | Before | After, until the answer | After, until all is there |
+| --- | --- | --- | --- |
+| The first one in an empty test world | 412 ms, 408 questions to the database | 869 ms | 1,592 ms, 2,111 questions |
+| Again, and nothing is missing | 14 ms, 11 questions | 37 ms, 30 questions | the same |
+| Again, after the offers have ended | 20 ms, 11 questions | 246 ms, 236 questions | the same |
+
+On a hosted project each question and each of the 48 uploads for the neighbors takes longer. The half second is the limit there too, and the rest takes some seconds the first time.
+
+**Known limits:** nobody answers for a neighbor or for the crowd, so an offer to them waits until it ends. A card can be on hold for one person only, and six are there for that, so a seventh tester in the same half hour finds none. The photo of a slab shows its grade, so two slabs in another grade have no photo. "Wanted by" stands only on the pages of baseball cards, because the page of a card asks for the list of its sport, and there are five wanted cards of one sport only. Whoever has blocked a neighbor gets no offers from them.

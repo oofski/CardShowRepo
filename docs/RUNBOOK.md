@@ -1007,7 +1007,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    Behind the pooler the users are `postgres.<project>` and `app_service.<project>`. Both have to answer `testing`. **Any other answer: leave the setting empty.** The app would refuse to go on there by itself, because each connection of the test world asks the same before anything else.
 2. **Set `TESTING_DATABASE=testing`** in `production.env`, and run the migration (step 4 of [Deploy](#deploy)). It makes the database when it is missing, and all of its tables.
 3. **Start the API and then the worker anew,** as in [Host](#host). In the log of the worker there must be no line `The test world has no worker`.
-4. **Look:** [Connections](#connections) while nobody tests. Then open the dashboard: "Testing mode" stands between "Business" and "People", and has two buttons. Tap "Be a seller". There are nine cards, each with a photo, and a violet bar at the top. "Stop testing" leads back.
+4. **Look:** [Connections](#connections) while nobody tests. Then open the dashboard: "Testing mode" stands between "Business" and "People", and has two buttons. Tap "Be a seller". There are nine cards, each with a photo, and a violet bar at the top. Under "Deals" two offers wait. As a buyer "All cards" also has those of five neighbors (D80), the very first time with their photos after some seconds. "Stop testing" leads back.
 
 **Switch it off:** empty the setting, and start both anew. Whoever tests at that moment is themselves again. The database and the photos stay until somebody throws them away.
 
@@ -1020,6 +1020,7 @@ Everything else goes on: the real app never needs the test world, and `/ready` a
 - **`The test world has no worker`** in the log, and `TestWorldAway` at Sentry: its database is missing, closed, too old, away or another one. The API answers "try again" then, only for testing. Run the migration again and read what it says, then start the worker anew: it tries only when it starts.
 - **`WrongDatabaseError`** in one of these lines: the pooler does not look at the name, and has led us to another database. Empty the setting. Nothing was asked or written there.
 - **Lines of the log with `"world":"testing"`** are of its worker, and a route that begins with `/v1/testing/` is one of the test world. An error there is a fault in the app like any other. Its job is in the table `pgboss.job` of the test database.
+- **`an example of the test world is missing`** in the log of the API: a neighbor, an offer or a photo could not be made. The cause stands in the same line. Everything else is there, and the next start from the dashboard tries it again.
 - **After an upgrade or a pause of the project** nobody knows what happens to a second database. Ask step 1 again, and run the migration.
 
 ### Throw it away and begin anew
