@@ -10,6 +10,10 @@ const title = (page: Page) => page.getByRole('heading', { level: 1 });
 /** With the key Enter on its link. What the page asks for only comes when it is there with its title and nothing else. */
 async function openWithKeys(page: Page, href: string, says: string): Promise<void> {
   const link = page.locator(`a[href="${href}"]`).first();
+  // Two parts of a page can have the same link, as the dashboard has for the next show. So the first one is only known when
+  // all of them are there.
+  await expect(link).toBeVisible();
+  await expect(page.locator('.shapes')).toHaveCount(0);
   await link.focus();
   await expect(link).toBeFocused();
   const { promise: isThere, resolve: letGo } = Promise.withResolvers<void>();
