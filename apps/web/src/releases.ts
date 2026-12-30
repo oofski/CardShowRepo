@@ -13,6 +13,13 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.36',
+    date: '2026-12-30',
+    points: [
+      'New button for sellers: “See the market”, on your own cards, on every card page, and after looking up a slab.',
+    ],
+  },
+  {
     version: '1.0.35',
     date: '2026-12-30',
     points: [
@@ -101,16 +108,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       '"Add price alert" and "Message seller" are buttons on the page of a card.',
       '"Ask me" is as large as a price, the order of the cards stands in a box, and a switch that is on is black.',
       'The filter for slabs is called "Graded only", and the number of a slab is called "Certificate number".',
-    ],
-  },
-  {
-    version: '1.0.24',
-    date: '2026-12-29',
-    points: [
-      'Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.',
-      'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
-      'Under Sell, the two scans are large areas that are easy to hit.',
-      'Team says what the owner and the staff may do.',
     ],
   },
 ];

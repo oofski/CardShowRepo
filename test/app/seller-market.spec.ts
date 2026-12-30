@@ -264,6 +264,42 @@ test('a seller sees the prices of all grades, the own one and who else has it', 
   await checkSizes(page, 'seller-market');
 });
 
+test('a seller gets here from an own card and from the card of somebody else, in its grade', async ({
+  people,
+}) => {
+  const { me, north, card } = await addBooths(people);
+  const own = await add(people, me, card, { grade: '9', cents: 4_400 });
+  const other = await add(people, north, card, { cents: 8_500 });
+  const page = await openWithStock(me);
+  const way = main(page).getByRole('link', { name: 'See the market', exact: true });
+  for (const [path, grade] of [
+    [`/inventory/${own.id}`, '9'],
+    [`/items/${own.id}`, '9'],
+    [`/items/${other.id}`, '10'],
+  ] as const) {
+    await page.goto(path);
+    await expect(way, path).toHaveCount(1);
+    await expect(way, `${path} without scrolling`).toBeInViewport();
+    await check(page);
+    await takePicture(page, `way-to-market-${path.split('/')[1]}-${grade}`);
+    await way.click();
+    await expect(page, path).toHaveURL(
+      new RegExp(`/cards/${own.cardId}\\?grader=PSA&grade=${grade}$`),
+    );
+    await isThere(page);
+    await expect(button(page, new RegExp(`^PSA\\s${grade}\\s`))).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+
+  // Whoever buys has the copies there, as before.
+  const buyer = await people.addPerson();
+  const theirs = await buyer.open(`/items/${other.id}`);
+  await expect(theirs.getByRole('link', { name: 'Others like this one' })).toBeVisible();
+  await expect(theirs.getByRole('link', { name: 'See the market' })).toHaveCount(0);
+});
+
 test('an offer that waits leads, asks before it holds the card, and then says for whom it is held', async ({
   people,
 }) => {
