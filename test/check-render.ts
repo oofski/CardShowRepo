@@ -148,10 +148,10 @@ try {
   strictEqual(await statusOf(`${web}/cards`), 200);
   const home = await (await fetch(web)).text();
   match(home, /<a [^>]*href="\/waitlist"[^>]*>Join the waitlist<\/a>/);
-  // Only the door for our own team is there. Whoever buys or sells has no sign-in on the website yet.
-  const door = '<a href="/portal">Team sign in</a>';
-  strictEqual(home.split(door).length, 2);
-  doesNotMatch(home.replace(door, ''), /Sign in|\/sign-up/i);
+  // Only the door for our own team is there. Whoever buys or sells has no sign-in on the website yet. The words are in the
+  // page twice, because Next.js also sends them as data.
+  match(home, /<a href="\/portal">Team sign in<\/a>/);
+  doesNotMatch(home.replaceAll('Team sign in', ''), /Sign in|\/sign-up/i);
   strictEqual(await statusOf(`${web}/portal`), 200);
   match(await (await fetch(`${web}/robots.txt`)).text(), /User-agent/i);
   const states = await run('docker', [
