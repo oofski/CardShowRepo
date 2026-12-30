@@ -17,7 +17,7 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     date: '2026-12-30',
     points: [
       'Home is the new first page for buyers: what waits for you, how the prices of your favorites have moved, and new cards.',
-      'At a booth, tap “Show the seller”: the card, the booth and the price you agreed on, for as long as the hold lasts.',
+      'At a booth, tap “Show the seller”: the card, the booth and your price, for as long as the hold lasts.',
     ],
   },
   {
