@@ -557,9 +557,9 @@ const MOST_LESS = 1.77;
 /** A line as thin as a crease is no wider than so many cells, 0.8 mm. */
 const THIN = 3;
 /** How much lighter or darker it is than what lies on both sides of it: along all of the edge, and along 1.5 cm of it. */
-const LINE = 0.02;
-const COLOURED_LINE = 0.025;
-const SHORT_LINE = 0.045;
+const LINE = 0.014;
+const COLOURED_LINE = 0.021;
+const SHORT_LINE = 0.03;
 /** How much the same print may differ in one colour on the two sides of the edge. */
 const OTHER_COLOUR = 0.06;
 
@@ -632,7 +632,60 @@ export function leavesTrace(logs: Logs, shade: Shade): boolean {
       }
     }
   }
-  return others[0].length > 30 && others.some((other) => Math.abs(middleOf(other)) > OTHER_COLOUR);
+  if (others[0].length > 30 && others.some((other) => Math.abs(middleOf(other)) > OTHER_COLOUR)) {
+    return true;
+  }
+  return hasTwoWhites(logs, shade, beyond);
+}
+
+/** So far beyond the soft edge white is looked for on both sides. */
+const BESIDE_EDGE = 60;
+/** With so many cells white is seen: 3 mm wide and high. */
+const SOME_WHITE = 120;
+/** How much warmer or colder it may be on one of them: 5%. More can be seen next to each other. */
+const OTHER_WHITE = 0.05;
+
+/**
+ * Whether the white of the card has another colour on the two sides of the edge. Everybody sees that on a white border,
+ * and a large field of a colour next to it hides it from the look along the whole edge.
+ */
+function hasTwoWhites(
+  { columns, rows, values, zone }: Logs,
+  shade: Shade,
+  beyond: number,
+): boolean {
+  const [nx, ny] = [Math.cos(shade.turn), Math.sin(shade.turn)];
+  const [all, red, , blue] = values;
+  const near: { at: number; isLit: boolean }[] = [];
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const at = y * columns + x;
+      // White and light grey, also in the light of a lamp and on old paper.
+      if (zone[at] !== 1 || Math.abs(red[at]! - blue[at]!) > 0.6) continue;
+      const [u, v] = [x + 0.5 - columns / 2, y + 0.5 - rows / 2];
+      const along = v * nx - u * ny;
+      const away = u * nx + v * ny - bent(shade, along) - bendAt(shade, along);
+      if (Math.abs(away) < beyond || Math.abs(away) > beyond + BESIDE_EDGE) continue;
+      near.push({ at, isLit: away > 0 });
+    }
+  }
+  const lightest = near.map(({ at }) => all[at]!).sort((a, b) => a - b)[
+    Math.floor(near.length * 0.98)
+  ];
+  if (lightest === undefined) return false;
+  const [lit, dark] = [true, false].map((isLit) =>
+    near.filter((one) => one.isLit === isLit && all[one.at]! > lightest - 0.35),
+  );
+  if (lit!.length < SOME_WHITE || dark!.length < SOME_WHITE) return false;
+  const off = (of: (at: number) => number) => {
+    const middle = (side: typeof near) => middleOf(side.map(({ at }) => of(at)));
+    return Math.abs(middle(lit!) - middle(dark!));
+  };
+  return (
+    off((at) => red[at]! - blue[at]!) > OTHER_WHITE ||
+    off((at) => red[at]! - all[at]!) > OTHER_COLOUR ||
+    off((at) => blue[at]! - all[at]!) > OTHER_COLOUR
+  );
 }
 function middleOf(values: number[]): number {
   values.sort((a, b) => a - b);

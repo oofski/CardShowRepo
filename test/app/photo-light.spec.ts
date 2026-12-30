@@ -30,6 +30,8 @@ const LIGHTENED = 'We lightened a shadow. Is the picture right?';
 
 /** `left`: the share of the light that is left there. `slope` and `lower`: where its edge goes. */
 type Light = { left: number; isEverywhere?: boolean; slope?: number; lower?: number };
+const linear = (v: number) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const display = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 /** Less light in a dim room, or in the shadow of a hand that lies across the photo. */
 async function shade(
   photo: Buffer,
@@ -42,10 +44,10 @@ async function shade(
       // Its edge goes from the lower left to the upper right, or the other way round, and is a little soft.
       const into = (x / width - 0.5) * slope + y / height - 0.5 - lower;
       const depth = isEverywhere ? 1 : Math.max(0, Math.min(1, into / 0.012 + 0.5));
-      const share = (1 - depth * (1 - left)) ** (1 / 2.2);
+      const share = 1 - depth * (1 - left);
       for (let c = 0; c < 3; c += 1) {
         const at = (y * width + x) * 3 + c;
-        data[at] = Math.round((data[at] ?? 0) * share);
+        data[at] = Math.round(display(linear(data[at] ?? 0) * share));
       }
     }
   }
@@ -53,7 +55,7 @@ async function shade(
 }
 /** One that stays, one that can be taken back, one that is only just so, and a dark room. */
 const DEEP = { left: 0.1 };
-const WEAK = { left: 0.45, slope: -0.5, lower: 0.1 };
+const WEAK = { left: 0.6, slope: 0.4 };
 const ALMOST = { left: 0.45, lower: 0.1 };
 const DIM = { left: 0.01, isEverywhere: true };
 

@@ -135,7 +135,7 @@ describe('a shadow on a card', () => {
     for (const light of [
       across,
       shadow(380, 500, 80, { less: 0.5, soft: 30 }),
-      shadow(380, 500, 80, { less: 0.7, soft: 16 }),
+      shadow(360, 450, 60, { less: 0.5, soft: 24 }),
     ]) {
       const photo = photograph(usual, light);
       expect(looked(photo)).toBe('lightened');
@@ -223,6 +223,22 @@ describe('a shadow on a card', () => {
     ]) {
       expect(looked(photograph(yellow, light, 0xe4e2dc, 0.02))).toBe('left');
     }
+  });
+
+  it('stays when a white border would get two colours, however large the blue field in it is', () => {
+    const blue = [on(0, 0, CARD.width, CARD.height, 0xf4f2ea), on(23, 23, 434, 626, 0x284a9c)];
+    const photo = photograph(blue, undefined, 0x4a5a6a);
+    // A camera makes dark colours a little darker or lighter than light alone would. Here the red in the blue.
+    const light = shadow(370, 480, 117, { less: 0.45, soft: 20 });
+    for (let y = 0; y < photo.height; y += 1) {
+      for (let x = 0; x < photo.width; x += 1) {
+        const [share = 1] = [light(x, y)].flat();
+        for (let at = (y * photo.width + x) * 3, c = 0; c < 3; c += 1) {
+          photo.data[at + c] = (photo.data[at + c] ?? 0) * share ** (1 / 2.2);
+        }
+      }
+    }
+    expect(looked(photo)).toBe('left');
   });
 
   it('is looked for once: a small picture gets what was found on the whole photo', async () => {
