@@ -109,7 +109,8 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
                   .describe(
                     'Of an item: what it cost when you followed it, or the first price that it got after that. It ' +
                       'never changes, so "Up from" and "Down from" compare listing.price.cents with it. null = it has ' +
-                      'had no price yet, or you follow it since before version 1.16.0 and it was lost: then say nothing',
+                      'had no price yet, or the listing is another card or another grade than the one that you followed ' +
+                      '(itemTitle), or you follow it since before version 1.16.0 and it was lost: then say nothing',
                   ),
                 listing: listingSchema
                   .nullable()
@@ -164,9 +165,10 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
         description:
           'Name one of the three. You learn when a teaser is for sale, once for each follow, when the item costs ' +
           'less than ever since you know it, once an hour how many new cards the seller has, and when the show has ' +
-          'a new day or is cancelled. Nobody learns that it is you who follows them. Everybody can see how many ' +
-          `people watch an item, from ${businessConfig.watchers.from} on: "watchers" of a listing. own_item: it is yours, or of a ` +
-          `seller that you work for. too_many_follows: there can be ${businessConfig.follows.perPerson}, so take one away first.`,
+          'a new day or is cancelled. We tell nobody that it is you who follows them. Everybody can see how many people ' +
+          `watch an item, from ${businessConfig.watchers.from} on: "watchers" of a listing. It is exact and changes once a day, so a ` +
+          'seller who had few visitors on a day can guess. own_item: it is yours, or of a seller that you work for. ' +
+          `too_many_follows: there can be ${businessConfig.follows.perPerson}, so take one away first.`,
         tags,
         body: z
           .strictObject({

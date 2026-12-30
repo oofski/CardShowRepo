@@ -38,6 +38,7 @@ describe('business config', () => {
     ['steps that go down', withChange((c) => (c.wanted.steps = [20, 10]))],
     ['no step', withChange((c) => (c.wanted.steps = []))],
     ['a day that is none', withChange((c) => (c.wanted.since = 'today'))],
+    ['a day for the hearts that is none', withChange((c) => (c.watchers.since = '2027-02-30'))],
     ['answers of PSA, which the table refuses', { ...businessConfig, graderAnswersKept: ['PSA'] }],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {

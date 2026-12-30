@@ -160,7 +160,7 @@ const COLUMNS: Record<string, string> = {
   bids: 'card_id sealed_product_id grader grade | id created_at updated_at buyer_id title amount_cents currency is_anonymous payment_method_ref status ended_because expires_at ended_at told_at',
   card_joins: 'into_card_id | id created_at updated_at identity_key made_by',
   follows:
-    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents first_price_cents known_as_teaser currency',
+    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents first_price_cents known_as_other known_as_teaser currency',
   notices:
     'item_id | id created_at updated_at user_id kind reason note rating_id about made_by status answer answered_at decided_by decision_note decided_at',
   notifications:
@@ -169,7 +169,7 @@ const COLUMNS: Record<string, string> = {
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
-  item_watchers: 'item_id people',
+  item_watchers: 'item_id people | counted_on',
   // Without what they want, only that they do.
   wanted_cards: 'grader grade people sold change_bps player | product_key',
   waitlist: '| id created_at updated_at email phone sells buys runs_shows place',
@@ -497,7 +497,8 @@ describe('what a listing never tells', () => {
     await api.db
       .insert(changeRequests)
       .values({ ...wish, state: 'live', version: '9.8.7', answer: 'hidden answer' });
-    await api.db.insert(itemWatchers).values({ itemId: live, people: 3 });
+    Object.assign(businessConfig.watchers, { since: '1985-02-03' }); // or the number would be in no answer
+    await api.db.insert(itemWatchers).values({ itemId: live, people: 3, countedOn: '1986-02-03' });
     await api.db
       .insert(wantedCards)
       .values({ productKey: 'hidden|wanted', player: 'Shohei Ohtani', people: 10 });
@@ -562,6 +563,7 @@ describe('what a listing never tells', () => {
       }
     }
     const lists = answers.join('\n');
+    expect(lists).toContain('"watchers":3');
     expect(lists).not.toContain(SLAB.certNumber);
     for (const itemId of notPublic) answers.push((await get(`/v1/listings/${itemId}`)).body);
     const page = await get(`/v1/listings/${live}`);

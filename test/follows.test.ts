@@ -248,6 +248,23 @@ describe('an item', () => {
     expect((await list(reader, 'items')).follows).toMatchObject([{ firstPriceCents: null }]);
   });
 
+  it('never gets the first price of another card that the item has become', async () => {
+    const { owner, reader, itemId } = await createScene({ visibility: 'teaser' });
+    await follow(reader, { itemId });
+    const identity = { sport: 'golf', brand: 'Upper Deck', year: '2001', setName: 'Tour' } as const;
+    const card = { ...identity, cardNumber: '1', player: 'Tiger Woods' };
+    const patch = { version: 1, card, visibility: 'live', priceCents: 90_000, ships: false };
+    const changed = await api.call(owner, 'PATCH', `/v1/items/${itemId}`, patch);
+    expect(changed.statusCode).toBe(200);
+    await tell(itemId);
+    expect(await heard(reader)).toBe('item_for_sale 1');
+    const [now] = (await list(reader, 'items')).follows;
+    expect(now).toMatchObject({ firstPriceCents: null, listing: { price: { cents: 90_000 } } });
+    await change(itemId, { visibility: 'private' });
+    const [gone] = (await list(reader, 'items')).follows;
+    expect(gone).toMatchObject({ firstPriceCents: null, listing: null }); // they have never known one
+  });
+
   it('is looked at once more by a job that had to wait, because it can have changed since', async () => {
     const { reader, itemId } = await createScene({ visibility: 'teaser' });
     await follow(reader, { itemId });
@@ -361,7 +378,8 @@ describe('an item', () => {
 });
 
 describe('how many people watch an item', () => {
-  it('is counted by the job of the full hour, which writes everything anew each time', async () => {
+  it('is counted by the first job of the day, which writes everything anew', async () => {
+    Object.assign(businessConfig.watchers, { since: '2020-01-01' });
     const { itemId } = await createScene();
     const crowd = await Promise.all([1, 2, 3, 4].map(() => api.addPerson()));
     for (const who of crowd) await follow(who, { itemId });
@@ -369,13 +387,22 @@ describe('how many people watch an item', () => {
       const page = await api.call(undefined, 'GET', `/v1/listings/${itemId}`);
       return page.json<{ watchers?: number }>().watchers;
     };
+    const passDay = async () => {
+      await api.db.execute(sql`update app.item_watchers set counted_on = counted_on - 1`);
+      await api.db.execute(sql`update app.follows set created_at = created_at - interval '1 day'`);
+    };
+    await worker.run('people.count', {});
     expect(await read()).toBeUndefined();
+    await passDay();
     await worker.run('people.count', {});
     await worker.run('people.count', {});
     expect(await read()).toBe(4);
     const [first, second] = crowd;
     await suspend(first ?? (await api.addPerson()));
     await suspend(second ?? (await api.addPerson()));
+    await worker.run('people.count', {});
+    expect(await read()).toBe(4);
+    await passDay();
     await worker.run('people.count', {});
     expect(await read()).toBeUndefined();
   });

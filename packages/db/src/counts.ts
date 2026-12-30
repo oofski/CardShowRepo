@@ -1,12 +1,10 @@
-import { type BusinessConfig, businessConfig } from '@app/config';
+import { businessConfig } from '@app/config';
 import { isSamePlayer } from '@app/domain';
-import { type SQL, sql } from 'drizzle-orm';
+import { eq, type SQL, sql } from 'drizzle-orm';
 
 import { saleStateNow } from './deals.ts';
 import type { Transaction } from './pool.ts';
 import { cards, items, itemWatchers, publicSales, wantedCards } from './schema/index.ts';
-
-type Rules = Pick<BusinessConfig, 'wanted' | 'watchers'>;
 
 /**
  * Whom we count: people whose email address and phone are confirmed, so that nobody is a crowd alone. Nobody who is locked
@@ -15,47 +13,72 @@ type Rules = Pick<BusinessConfig, 'wanted' | 'watchers'>;
 const isCounted = (person: SQL) => sql`(${person}.status = 'active' and not ${person}.is_admin
   and ${person}.email_confirmed_at is not null and ${person}.phone_confirmed_at is not null)`;
 
-/**
- * Counts how many people watch each item, and how many want each card (D76). A job does it once each full hour, and what
- * shows is what it has written. So all changes show at one moment, and nobody can put a person next to a number that
- * has just changed. Both processes of the API read the same.
- */
-export async function countPeople(tx: Transaction, rules: Rules = businessConfig): Promise<void> {
-  await countWatchers(tx, rules.watchers);
-  await countWanted(tx, rules.wanted);
-}
-
-/**
- * Without the shop itself and those who work there. Whoever has blocked the shop still counts: otherwise the shop could see
- * from its number that somebody has just done that (D26).
- */
-async function countWatchers(tx: Transaction, { from }: Rules['watchers']): Promise<void> {
-  await tx.delete(itemWatchers);
-  await tx.execute(sql`
-    insert into ${itemWatchers} (item_id, people)
-    select f.item_id, count(distinct f.user_id)
-    from app.follows f
-    join app.listings l on l.item_id = f.item_id
-    join app.users u on u.id = f.user_id and ${isCounted(sql`u`)}
-    where not exists (select from app.seller_members m where m.seller_id = l.seller_id and m.user_id = u.id)
-    group by f.item_id having count(distinct f.user_id) >= ${from}`);
-}
-
 /** Midnight in UTC at the beginning of so many days, of which today is the last one. */
 const firstOf = (days: number) =>
   sql`(date_trunc('day', now() at time zone 'UTC') - make_interval(days => ${days - 1})) at time zone 'UTC'`;
 
 /**
+ * What somebody has added since the app has said that we count. Not on that day itself: they can have done it an hour before
+ * the new words.
+ */
+const isAfter = (createdAt: SQL, since: string) =>
+  sql`${createdAt} >= (${since}::date + 1)::timestamp at time zone 'UTC'`;
+
+/**
+ * Counts how many people want each card and how many watch each item (D76). A job does it at each full hour, and what shows
+ * is what it has written. So all changes show at one moment, and nobody can put a person next to a number that has just
+ * changed. Both processes of the API read the same.
+ */
+export async function countPeople(tx: Transaction): Promise<void> {
+  await countWanted(tx, businessConfig.wanted);
+  await countWatchers(tx, businessConfig.watchers); // last, because it holds up whoever changes what an item is
+}
+
+/**
+ * Once a day, as it was at midnight in UTC. This number is exact, so with a new one each hour a shop would see one more, or one
+ * less, right after somebody stood at its booth or got a message. A day has more people in it.
+ *
+ * Without the shop itself and those who work there. Whoever has blocked the shop still counts: otherwise the shop could see
+ * from its number that somebody has just done that (D26).
+ */
+async function countWatchers(
+  tx: Transaction,
+  { since, from }: (typeof businessConfig)['watchers'],
+): Promise<void> {
+  const today = sql`(now() at time zone 'UTC')::date`;
+  // Whoever makes an item something else at this moment waits, or was first: closeMistaken() takes its row away.
+  await tx.execute(sql`lock table ${itemWatchers} in share row exclusive mode`);
+  if (since === null) {
+    await tx.delete(itemWatchers);
+    return;
+  }
+  // The first run of the day has done it. When that one has failed, or nobody was there to run it, the next one does.
+  if ((await tx.$count(itemWatchers, eq(itemWatchers.countedOn, today))) > 0) return;
+  await tx.delete(itemWatchers);
+  await tx.execute(sql`
+    insert into ${itemWatchers} (item_id, people, counted_on)
+    select f.item_id, count(distinct f.user_id), ${today}
+    from app.follows f
+    join app.listings l on l.item_id = f.item_id
+    join app.users u on u.id = f.user_id and ${isCounted(sql`u`)}
+    where not f.known_as_other and ${isAfter(sql`f.created_at`, since)} and f.created_at < ${firstOf(1)}
+      and not exists (select from app.seller_members m where m.seller_id = l.seller_id and m.user_id = u.id)
+    group by f.item_id having count(distinct f.user_id) >= ${from}`);
+}
+
+/**
  * One row for each card that enough people look for and that somebody can buy now, in the grade that most of them look for.
  * Somebody who looks for any copy counts for each grade. What they would pay plays no part and is in nothing here.
  */
-async function countWanted(tx: Transaction, rules: Rules['wanted']): Promise<void> {
+async function countWanted(
+  tx: Transaction,
+  rules: (typeof businessConfig)['wanted'],
+): Promise<void> {
   await tx.delete(wantedCards);
   if (rules.since === null) return;
   const { steps, days, fromSales, changeFromSellers } = rules;
   const [fewest = Infinity] = steps;
-  // Not on the day itself: they can have added it an hour before the app said anything.
-  const isNew = sql`want.created_at >= (${rules.since}::date + 1)::timestamp at time zone 'UTC'`;
+  const isNew = isAfter(sql`want.created_at`, rules.since);
   const names = await findNames(tx, isNew, fewest);
   if (names.length === 0) return;
   const teams = await findTeams(tx);

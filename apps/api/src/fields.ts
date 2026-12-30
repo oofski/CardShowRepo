@@ -217,6 +217,8 @@ export const watchersSchema = z
   .optional()
   .describe(
     `How many people watch it: "12 people are watching". Only from ${businessConfig.watchers.from} on, and missing below ` +
-      'that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address ' +
-      'and phone. It is counted at each full hour, so it does not change when somebody follows the item now',
+      'that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those ' +
+      'who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in ' +
+      'UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another ' +
+      'grade, begins anew',
   );

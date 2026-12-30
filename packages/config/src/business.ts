@@ -202,11 +202,15 @@ export const businessConfigSchema = z.strictObject({
     /** So many different sellers in these days and in as many before, or the price has no change. */
     changeFromSellers: z.int().positive(),
   }),
-  /**
-   * How many people watch an item (D76). With fewer nothing shows. Not below 3: whoever is one of 2 would know that the
-   * number is about one other person.
-   */
-  watchers: z.strictObject({ from: z.int().min(3) }),
+  /** How many people watch an item (D76). Never who. */
+  watchers: z.strictObject({
+    /** As `wanted.since`, for a heart. null = no item says how many watch it. */
+    since: z.iso.date().nullable(),
+    /**
+     * With fewer nothing shows. Not below 3: whoever is one of 2 would know that the number is about one other person.
+     */
+    from: z.int().min(3),
+  }),
   /** The first page of the app, what waits for somebody. The numbers next to it are always about all of them. */
   home: z.strictObject({
     offers: z.int().positive(),
@@ -488,7 +492,10 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     fromSales: 10,
     changeFromSellers: 5,
   },
-  watchers: { from: 3 },
+  watchers: {
+    since: null, // the same
+    from: 3,
+  },
   home: { offers: 20, sales: 20, threads: 20, theirs: 5 },
   notifications: {
     devicesPerPerson: 10,
