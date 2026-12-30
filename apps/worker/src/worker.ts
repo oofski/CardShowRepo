@@ -4,6 +4,7 @@ import {
   createPool,
   createSchemaCheck,
   type JobSender,
+  type QueueOptions,
   type QueueWorker,
   settleBids,
   settleDue,
@@ -39,6 +40,11 @@ export interface WorkerDependencies {
   payments: PaymentProvider;
   /** What reaches people while the app is closed. Without any the news stays in the app. */
   notifiers: readonly Notifier[];
+  /**
+   * Only for the test world (D73), see test-world.ts. What a job reports by itself is for a person, and there nobody has
+   * to look at anything. So it goes nowhere then. A job that fails is reported all the same.
+   */
+  testWorld?: QueueOptions & { applicationName: string; idleTimeoutMs: number };
 }
 
 /** For the jobs about bids, wants, follows, news and reports. */
@@ -58,7 +64,7 @@ const MOST_CONNECTIONS = 5;
 
 /** Connects to the queues and registers every job. */
 export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueWorker, 'stop'>> {
-  const { logger, graders, storage } = deps;
+  const { logger, graders, storage, testWorld } = deps;
   const { graderAnswersKept, certLookupsPerDay } = businessConfig;
   const refusal = findRefusal(graders, graderAnswersKept);
   if (refusal !== undefined) {
@@ -70,9 +76,11 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
     { ...deps.database, poolMax },
     {
       applicationName: 'worker',
+      ...testWorld,
       onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
     },
   );
+  // Its connection also asks where it is (DatabaseConfig.mustBe), before the queues have some of their own.
   if (!(await createSchemaCheck(pool)())) {
     await pool.end();
     const problem = 'The database is older than this version. Run the migration first';
@@ -82,14 +90,18 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
 
   // Only here. What a job reports itself, such as money, is reported once and never again, so none may be lost.
   const reportFailure = calm(deps.reportError);
-  const worker = await startQueueWorker(deps.database, {
-    onQueueError: (code) => logger.error({ code }, 'queue error'),
-    onQueueWarning: (type) => logger.warn({ type }, 'queue warning'),
-    onJobError: (error, context) => {
-      logger.error({ err: error, ...context }, 'job failed');
-      reportFailure(error, context);
+  const worker = await startQueueWorker(
+    deps.database,
+    {
+      onQueueError: (code) => logger.error({ code }, 'queue error'),
+      onQueueWarning: (type) => logger.warn({ type }, 'queue warning'),
+      onJobError: (error, context) => {
+        logger.error({ err: error, ...context }, 'job failed');
+        reportFailure(error, context);
+      },
     },
-  });
+    testWorld,
+  );
 
   // GET /status looks when the last one was done, and says so when the worker is gone.
   await worker.handle('system.heartbeat', async () => {
@@ -105,7 +117,11 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.handle('deals.expire', (_payload, signal) => expireDeals(pool, signal));
   await worker.schedule('deals.expire', '* * * * *');
 
-  const jobs = createJobSender(deps.database, (code) => logger.error({ code }, 'queue error'));
+  const jobs = createJobSender(
+    deps.database,
+    (code) => logger.error({ code }, 'queue error'),
+    testWorld,
+  );
   // The front and the back of a slab together. run.ts opens no more than two photos at once, whatever the job is.
   await worker.handle(
     'photos.process',
@@ -119,7 +135,8 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));
   await worker.schedule('photos.clean', '*/5 * * * *');
 
-  const { payments, reportError } = deps;
+  const { payments } = deps;
+  const reportError = testWorld === undefined ? deps.reportError : () => {};
   const money = { pool, jobs, storage, payments, reportError, logger };
   await registerPaymentJobs(worker, money);
   await registerSaleClock(worker, money);

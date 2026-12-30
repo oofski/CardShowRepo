@@ -46,6 +46,19 @@ export interface StripePaymentsOptions extends Omit<StripeClientOptions, 'secret
   plans: PlanPrices;
 }
 
+/** Asks nobody and begins nothing, whatever the settings say. For the test world (D73). */
+export const createPaymentsOff = (
+  options: Pick<StripePaymentsOptions, 'appUrl' | 'plans'>,
+): PaymentProvider =>
+  createStripePayments({
+    ...options,
+    secretKey: undefined,
+    webhookSecret: undefined,
+    isOn: false,
+    timeoutMs: 1_000,
+    retries: 0,
+  });
+
 /** Stripe in test mode. The money of buyers stays in our balance there until a sale is over. */
 export function createStripePayments(options: StripePaymentsOptions): PaymentProvider {
   const { secretKey, webhookSecret, appUrl, plans } = options;

@@ -64,7 +64,7 @@ export function refusalText(route: Route, error: ApiError, values: Values = {}):
 }
 
 /** The code, or what it means for something that is sent only once, or only read. */
-function meaningOf(route: Route, error: ApiError): string {
+export function meaningOf(route: Route, error: ApiError): string {
   const { code, details = [] } = error;
   if (ONCE.has(route) && isUnclear(error)) return 'not_sure';
   if (code !== 'invalid_request' || !route.startsWith('GET ')) return code;

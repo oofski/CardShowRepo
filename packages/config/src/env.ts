@@ -28,6 +28,17 @@ const envSchema = z.object({
     .optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   /**
+   * The name of a second database at the same place, such as testing. With it an admin can use the app as a test buyer
+   * or a test seller, and nobody real sees any of that (D73). Without it there is no testing mode. Only a name, so that
+   * there is no second password, and no other host that somebody can mistype.
+   */
+  TESTING_DATABASE: z
+    .string()
+    // Postgres cuts what is longer, and then it would be another one.
+    .regex(/^[a-z0-9_]{1,63}$/, 'must be a name of small letters, digits and _, such as testing')
+    .refine((name) => !/^(postgres|template[01])$/.test(name), 'must not be one of Postgres itself')
+    .optional(),
+  /**
    * Supabase Auth, exactly as in the "iss" claim of its tokens: https://<project>.supabase.co/auth/v1
    * On a developer's machine it defaults to the server in compose.yaml.
    */
@@ -180,6 +191,11 @@ export interface DatabaseConfig {
   /** false only for a database on this machine. */
   tls: false | { ca?: string };
   poolMax: number;
+  /**
+   * The name of the only database that this may be. Each new connection asks where it is, and gives up anywhere else: a
+   * pooler that does not look at the name would bring the test world into the real one (D73).
+   */
+  mustBe?: string;
 }
 
 export interface AppConfig {
@@ -192,6 +208,8 @@ export interface AppConfig {
   database: DatabaseConfig;
   /** With the owner of the tables. Only for the migration. */
   migrateDatabase: DatabaseConfig | undefined;
+  /** The database of the test world (D73), as the services and as the migration open it. undefined: no testing mode. */
+  testWorld: { database: DatabaseConfig; migrateDatabase: DatabaseConfig } | undefined;
   auth: { url: string; publishableKey: string };
   storage: { url: string; secretKey: string };
   /** false: nobody can pay online. */
@@ -218,6 +236,14 @@ export class ConfigError extends Error {
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** The test world must not take the connections of real people (docs/RUNBOOK.md, "Connections"). */
+const TEST_WORLD_CONNECTIONS = 2;
+
+/** As Postgres reads an address: without a name it takes that of the user. */
+function databaseIn({ pathname, username }: URL): string {
+  return decodeURIComponent(pathname.slice(1)) || decodeURIComponent(username);
+}
 
 /** The port of "auth" in compose.yaml. */
 const LOCAL_AUTH_URL = 'http://127.0.0.1:54330';
@@ -263,6 +289,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     if (!isLocal && url.port === '6543') {
       // It gives each transaction another connection, and our locks belong to a connection.
       problems.push(`${name}: port 6543 breaks migrations and jobs, use 5432`);
+    }
+    if (values.TESTING_DATABASE !== undefined && databaseIn(url) === values.TESTING_DATABASE) {
+      problems.push('TESTING_DATABASE: is the real database, so make another one');
     }
   }
   const authUrl = values.AUTH_URL ?? (isLocal ? LOCAL_AUTH_URL : undefined);
@@ -336,6 +365,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     tls: LOOPBACK.has(new URL(url).hostname) ? false : ca === undefined ? {} : { ca },
     poolMax: values.DATABASE_POOL_MAX,
   });
+  const { TESTING_DATABASE: testing, DATABASE_URL, MIGRATE_DATABASE_URL = DATABASE_URL } = values;
+  const inTestWorld = (address: string, mustBe: string): DatabaseConfig => {
+    const url = new URL(address);
+    url.pathname = `/${mustBe}`;
+    return { ...databaseAt(url.href), poolMax: TEST_WORLD_CONNECTIONS, mustBe };
+  };
   return {
     appEnv: values.APP_ENV,
     isLocal,
@@ -347,6 +382,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       values.MIGRATE_DATABASE_URL === undefined
         ? undefined
         : databaseAt(values.MIGRATE_DATABASE_URL),
+    testWorld:
+      testing === undefined
+        ? undefined
+        : {
+            database: inTestWorld(DATABASE_URL, testing),
+            migrateDatabase: inTestWorld(MIGRATE_DATABASE_URL, testing),
+          },
     auth: { url: authUrl, publishableKey: values.AUTH_PUBLISHABLE_KEY ?? '' },
     storage: { url: storageUrl, secretKey },
     payments: { isOn: paymentsOn },

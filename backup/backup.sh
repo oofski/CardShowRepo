@@ -66,8 +66,8 @@ rclone copyto "$work/db.dump" "safe:db/$now.dump"
 
 # After the database, so that every photo it names is there. A photo that somebody deletes moves to "deleted", and stays
 # as long as the databases that name it. In "incoming" are uploads that nobody has looked at yet, and in "white" copies
-# that are gone after some hours.
-rclone sync photos:photos safe:photos --exclude '/incoming/**' --exclude '/white/**' --backup-dir "safe:deleted/${now%%T*}" "${photo_options[@]}"
+# that are gone after some hours. In "testing" is the test world, whose database is not in here either.
+rclone sync photos:photos safe:photos --exclude '/incoming/**' --exclude '/white/**' --exclude '/testing/**' --backup-dir "safe:deleted/${now%%T*}" "${photo_options[@]}"
 
 rclone delete safe:db --min-age "${days}d"
 # One day more, because the databases of a day go one by one, each at its hour, and a folder goes at once.

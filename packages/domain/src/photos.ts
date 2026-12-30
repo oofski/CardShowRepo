@@ -61,6 +61,9 @@ export function knownCorners({
     : null;
 }
 
+/** The folder of the test world, in which it has all of these again (D73). The backup leaves it out (backup/backup.sh). */
+export const TEST_FOLDER = 'testing';
+
 /** Where a new upload goes. Nobody but our worker ever reads it: nothing in it has been checked. */
 export const uploadKey = (photoId: string) => `incoming/${photoId}`;
 

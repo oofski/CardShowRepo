@@ -229,8 +229,8 @@ main:has(> .scan-page) {
   }
   .scan-page > .finder {
     position: sticky;
-    top: 70px;
-    height: 60svh;
+    top: calc(70px + var(--safe-top));
+    height: calc(60svh - var(--safe-top));
     max-height: none;
   }
   .scan-below {

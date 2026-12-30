@@ -169,6 +169,7 @@ const COLUMNS: Record<string, string> = {
   want_matches: 'item_id | id created_at updated_at want_id',
   waitlist: '| id created_at updated_at email phone sells buys runs_shows place',
   change_requests: '| id created_at updated_at made_by text place state version answer',
+  test_pairs: '| admin_user_id buyer_id seller_id created_at updated_at',
 };
 
 describe('what a listing never tells', () => {

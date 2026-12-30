@@ -27,6 +27,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { go } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useUnsavedChoice } from '../../unsaved.ts';
+import { inRoom } from '../../world.ts';
 import { InSoldPrices, SoldLinks } from '../browse/SoldPrices.tsx';
 import './capture.css';
 import { Looking } from './Looking.tsx';
@@ -42,16 +43,16 @@ type Slab = Extract<Scanned, { what: 'slab' }>;
  * The last slab, in this tab only: an iPhone can throw the app out of its memory while somebody reads the page of the
  * grader. Anything may stand there, so it counts only when it is the number of a slab.
  */
-const LAST = 'look-up';
+const last = () => inRoom('look-up');
 function readLast(): Slab | undefined {
-  const [name, text = ''] = (sessionStorage.getItem(LAST) ?? '').split(' ');
+  const [name, text = ''] = (sessionStorage.getItem(last()) ?? '').split(' ');
   const grader = GRADERS.find((one) => one === name);
   const certNumber = grader && cleanCertNumber(grader, text);
   return grader && certNumber ? { what: 'slab', grader, certNumber } : undefined;
 }
 function keepLast(text: string): void {
   try {
-    sessionStorage.setItem(LAST, text);
+    sessionStorage.setItem(last(), text);
   } catch {
     // The phone is full. The result is still on the page.
   }
@@ -70,7 +71,7 @@ export default function LookUp() {
   // The result is for the way to the grader and back. Whoever has gone on in the app comes back for another slab.
   useEffect(
     () => () => {
-      if (location.pathname !== '/look-up') sessionStorage.removeItem(LAST);
+      if (location.pathname !== '/look-up') sessionStorage.removeItem(last());
     },
     [],
   );
@@ -84,7 +85,7 @@ export default function LookUp() {
   }
   function lookAgain(slab: Slab): void {
     acceptor.note(slab); // it can still lie in front of the camera
-    sessionStorage.removeItem(LAST);
+    sessionStorage.removeItem(last());
     setFound(undefined);
   }
   if (found) return <Found slab={found} onSlab={show} onAnother={() => lookAgain(found)} />;

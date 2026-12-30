@@ -533,6 +533,12 @@
     "is_locked": {
       "text": "This account is locked. Open it again first, on the page of this person."
     },
+    "testing_over": {
+      "text": "Testing has ended."
+    },
+    "testing_off": {
+      "text": "Testing mode is not switched on yet."
+    },
     "change_not_new": {
       "text": "We have begun with this already, so it stays as it is. Is something different now? Then add a new one."
     },

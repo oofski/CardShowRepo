@@ -10,6 +10,7 @@ import { useMe, useShop } from '../person.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import { formOf, writeUnsaved } from '../unsaved.ts';
+import { inRoom } from '../world.ts';
 import { keepOpen, readAll, write } from './database.ts';
 import { noticing } from './noticing.ts';
 
@@ -113,7 +114,7 @@ function set(next: Partial<State>): void {
 
 export function subscribe(listener: () => void): () => void {
   if (channel === undefined) {
-    channel = new BroadcastChannel('copy');
+    channel = new BroadcastChannel(inRoom('copy'));
     channel.addEventListener('message', ({ data }: MessageEvent<Message>) => {
       if (data !== 'all') {
         if (source?.sellerId === data.sellerId) apply(data.changes);

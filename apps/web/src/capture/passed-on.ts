@@ -1,6 +1,7 @@
 import { cleanCertNumber, type Grader, GRADERS } from '@app/domain';
 
 import { signedInId } from '../auth/session.ts';
+import { inRoom } from '../world.ts';
 
 interface PassedOn {
   grader: Grader;
@@ -12,13 +13,13 @@ interface PassedOn {
  * A slab that somebody has looked up and wants in their shop, on its way to the scanner. Only one, only in this tab, and
  * for as long as somebody needs to sign in and to open a shop. It is no item yet, and nobody else hears of it.
  */
-const KEY = 'passed-on';
+const key = () => inRoom('passed-on');
 const KEPT_MS = 60 * 60_000;
 
 export function passOn({ grader, certNumber }: PassedOn, at: number = Date.now()): void {
   const parts = [grader, certNumber, at, signedInId()];
   try {
-    sessionStorage.setItem(KEY, parts.join(' ').trim());
+    sessionStorage.setItem(key(), parts.join(' ').trim());
   } catch {
     // The phone is full. The scanner opens without it.
   }
@@ -29,7 +30,7 @@ export function passOn({ grader, certNumber }: PassedOn, at: number = Date.now()
  * visitor belongs to the first person who is signed in when this looks, and to nobody after them.
  */
 export function peek(): PassedOn | undefined {
-  const [name, text = '', at, by] = (sessionStorage.getItem(KEY) ?? '').split(' ');
+  const [name, text = '', at, by] = (sessionStorage.getItem(key()) ?? '').split(' ');
   const grader = GRADERS.find((one) => one === name);
   const certNumber = grader && cleanCertNumber(grader, text);
   // Also when somebody has set the clock of the phone back.
@@ -45,6 +46,6 @@ export function peek(): PassedOn | undefined {
 /** Gives it once. */
 export function take(): PassedOn | undefined {
   const slab = peek();
-  sessionStorage.removeItem(KEY);
+  sessionStorage.removeItem(key());
   return slab;
 }
