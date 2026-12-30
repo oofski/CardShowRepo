@@ -109,6 +109,9 @@ main:has(> .scan-page) {
     margin-left: 0; /* below the title */
   }
 }
+.scan-page > .panel + .panel {
+  margin-top: var(--s5);
+}
 .scan-page > .finder {
   flex: 1 1 180px;
   height: auto;

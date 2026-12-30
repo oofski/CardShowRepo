@@ -971,8 +971,11 @@ main .chips.wrap.plain {
 .row-main > .icon:last-child {
   margin-right: -8px;
 }
-.row > .icon-button:last-child {
+:is(.row, .line) > .icon-button:last-child {
   margin-right: -10px;
+}
+:is(.row, .line) > .button.quiet:last-child {
+  justify-content: flex-end;
 }
 .row-main {
   flex: 1 1 13rem; /* with a large text the button goes below it */
