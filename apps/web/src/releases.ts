@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.40',
+    date: '2026-12-30',
+    points: [
+      'For buyers, “Booths” is now “Show”: your list as a walk from booth to booth, and what runs out for you comes first.',
+      'At a show, type the number of a booth or scan its sign to see its cards, and mark the booths you have seen.',
+    ],
+  },
+  {
     version: '1.0.39',
     date: '2026-12-30',
     points: ['As a buyer you now start on Home when you open the app or sign in.'],
@@ -92,15 +100,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'Our team has its own door: open /portal and sign in with Microsoft and your work email.',
       'The dashboard shows who is on your team, and you can take somebody off.',
-    ],
-  },
-  {
-    version: '1.0.28',
-    date: '2026-12-29',
-    points: [
-      'The app says "Booth" everywhere, also on each card. Sellers find "Booths" in their menu.',
-      'On a computer the booths of a show stand next to each other as boxes.',
-      'The number of a booth is large, so you find it at a glance.',
     ],
   },
 ];
