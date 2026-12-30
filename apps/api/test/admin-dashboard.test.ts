@@ -269,7 +269,9 @@ describe('the business', () => {
       'sales',
       'salesCents',
     ]);
-    expect(JSON.stringify(answer)).not.toMatch(/cost|profit|fee|777/i);
+    // The handles of a test are made at random, and one can have any of these in it.
+    const words = JSON.stringify(answer, (key, value: unknown) => (key === 'handle' ? '' : value));
+    expect(words).not.toMatch(/cost|profit|fee|777/i);
   });
 
   it('shows the show that is on, or else the next one that takes place', async () => {
