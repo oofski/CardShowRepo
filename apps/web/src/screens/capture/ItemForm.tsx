@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
+import { SeeMarket } from '../browse/SeeMarket.tsx';
 import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import type { Answer, ApiError } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
@@ -577,6 +578,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             </Button>
           )}
         </WhichCard>
+        {/* While nobody else can see a card that was typed in, there is no page about it. */}
+        {!isCollector && item.visibility !== 'private' && <SeeMarket item={item} />}
         <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
           {!isLocked && <WhichFields state={naming} error={change.error} isTried={tries > 0} />}
           {isLocked ? (
