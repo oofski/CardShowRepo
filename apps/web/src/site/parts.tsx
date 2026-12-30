@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Picture, type PictureName } from './Picture.tsx';
 
-/** The black button. Each page has one thing that it wants people to do. */
+/** The solid button. Each page has one thing that it wants people to do. */
 export function MainLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a className="button main" href={href}>
@@ -44,7 +44,7 @@ export function Pair({ isTurned = false, children }: { isTurned?: boolean; child
   );
 }
 
-/** Words, and below them a picture as wide as the window. */
+/** Words, and below them a picture as wide as the page. */
 export function Full({ picture, children }: { picture: ReactNode; children: ReactNode }) {
   return (
     <section className="part full">

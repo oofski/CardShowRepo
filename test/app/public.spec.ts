@@ -302,11 +302,11 @@ for (const width of [390, 1_200])
   test(`nothing moves when the typeface comes late: ${width}`, async ({ people, page }) => {
     const { cardId, showId } = await fillHall(people);
     await page.setViewportSize({ width, height: 844 });
-    // Letters of a very different width, whatever this computer has: one with Inter or Arial would hide a jump.
+    // Letters of a very different width, whatever this computer has: one with Hanken or Arial would hide a jump.
     await page.route('**/*.css', async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replaceAll(
-        /system-ui|sans-serif|'?Inter Stand-in'?/g,
+        /system-ui|sans-serif|["']?Hanken Stand-in["']?/g,
         'serif',
       );
       await route.fulfill({ response, body });

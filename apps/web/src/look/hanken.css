@@ -1,5 +1,6 @@
 /*
- * Hanken Grotesk, as in @fontsource-variable/hanken-grotesk/wght.css, with one difference: `optional` in place of `swap`.
+ * Hanken Grotesk, as in @fontsource-variable/hanken-grotesk/wght.css, with two differences: `optional` in place of `swap`,
+ * and only the last file has the space. When that one is late, the others would be loaded too, only for the space.
  * When the letters do not come in time (100 ms), the page keeps the stand-in of components.css, and nothing on it moves.
  * The next page has them. All of its digits are equally wide, so prices stand below each other without more.
  */
@@ -12,7 +13,7 @@
   font-weight: 100 900;
   src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-cyrillic-ext-wght-normal.woff2')
     format('woff2-variations');
-  unicode-range: U+20, U+A0, U+20B4;
+  unicode-range: U+20B4;
 }
 
 /* hanken-grotesk-vietnamese-wght-normal */
@@ -24,8 +25,8 @@
   src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-vietnamese-wght-normal.woff2')
     format('woff2-variations');
   unicode-range:
-    U+20, U+A0, U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301,
-    U+303-304, U+308-309, U+323, U+1EA0-1EF9, U+20AB;
+    U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304,
+    U+308-309, U+323, U+1EA0-1EF9, U+20AB;
 }
 
 /* hanken-grotesk-extra-wght-normal */
@@ -52,9 +53,9 @@
   src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-ext-wght-normal.woff2')
     format('woff2-variations');
   unicode-range:
-    U+20, U+A0, U+100-130, U+132-151, U+154-17E, U+18F, U+192, U+19D, U+1A0-1A1, U+1AF-1B0,
-    U+1CD-1D4, U+1E6-1E7, U+1EA-1EB, U+1FA-1FF, U+218-21B, U+232-233, U+237, U+259, U+272, U+2C7,
-    U+2DD, U+2F5-2F6, U+300-301, U+303-304, U+308-309, U+323, U+1E20-1E21, U+1E44-1E45, U+1E80-1E85,
+    U+100-130, U+132-151, U+154-17E, U+18F, U+192, U+19D, U+1A0-1A1, U+1AF-1B0, U+1CD-1D4,
+    U+1E6-1E7, U+1EA-1EB, U+1FA-1FF, U+218-21B, U+232-233, U+237, U+259, U+272, U+2C7, U+2DD,
+    U+2F5-2F6, U+300-301, U+303-304, U+308-309, U+323, U+1E20-1E21, U+1E44-1E45, U+1E80-1E85,
     U+1E9E, U+1EF2-1EF9, U+2020, U+20AB, U+20B1, U+20B3-20B4, U+20B8, U+20BD;
 }
 

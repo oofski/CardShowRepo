@@ -52,7 +52,7 @@ export function Sellers({ known }: { known: Known }) {
             {start}
           </div>
         </div>
-        <Picture name="table" isFirst wide="100vw" />
+        <Picture name="table" isFirst wide="min(92vw, 1240px)" />
       </section>
 
       <OpenAllTheTime title="Open before, during and after.">
@@ -80,7 +80,7 @@ export function Sellers({ known }: { known: Known }) {
         </div>
         <Screen name="app-who" isWhole />
       </Pair>
-      <Full picture={<Picture name="sign" wide="100vw" />}>
+      <Full picture={<Picture name="sign" wide="min(92vw, 1240px)" />}>
         <h2>One code for your whole booth.</h2>
         <p className="lead">
           Print your QR code and stand it next to your cards. Whoever scans it sees every card that
