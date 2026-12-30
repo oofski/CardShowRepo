@@ -21,6 +21,10 @@ import { useIsHere } from '../../here.ts';
 import type { Nameable } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 
+/** Only wants that were added after these words went online count (D76, `wanted.since` and the first of `wanted.steps`). */
+export const WHO_SEES =
+  'Nobody sees who looks for a card. We only show how many, from 10 people on.';
+
 type Body = Input<'POST /v1/wants'>['body'];
 type Known = NonNullable<Nameable['card']> & { id: string };
 
@@ -162,7 +166,7 @@ function WantForm({ card, onOther, like, onDone }: WantFormProps) {
   if (saved) return <Offered want={saved} />;
   return (
     <Form onSend={() => send()} error={want.error ?? tries}>
-      <p className="muted">Nobody sees your list.</p>
+      <p className="muted">{WHO_SEES}</p>
       {card ? (
         <ul className="rows">
           <CardRow item={{ card }} end={onOther && <Button onTap={onOther}>Another card</Button>} />

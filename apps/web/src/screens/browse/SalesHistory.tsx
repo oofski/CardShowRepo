@@ -11,9 +11,10 @@ import { useWho } from '../../person.tsx';
 import { go, useAddress } from '../../router.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
+import { soldDay } from '../../text/times.ts';
 import { addressWith } from './filters.ts';
 import { SalesChart } from './SalesChart.tsx';
-import { type OneGrade, soldDay } from './SoldPrices.tsx';
+import type { OneGrade } from './SoldPrices.tsx';
 import { WantSheet } from './WantSheet.tsx';
 
 type History = Answer<'GET /v1/cards/{cardId}/sales-history'>;

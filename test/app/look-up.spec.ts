@@ -738,6 +738,33 @@ test('what it sold for: a card of the list, always for one grade', async ({ page
   await expect(page.getByRole('term')).toHaveCount(0);
 });
 
+test('a seller goes on to the market of the card, in the grade of the slab, and a visitor has no such way', async ({
+  page,
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const way = (on: Page) => on.getByRole('link', { name: 'See the market', exact: true });
+  const find = async (on: Page) => {
+    await on.goto('/look-up');
+    await typeNumber(on, 'PSA', '41852963');
+    await search(on, player);
+    await on.getByRole('button', { name: player }).click();
+    await gradeOf(on).selectOption('10');
+    await expect(placesOf(on)).toHaveCount(2);
+  };
+  const own = await seller.open('/inventory');
+  await find(own);
+  await expect(way(own)).toHaveAttribute('href', /^\/cards\/[\da-f-]{36}\?grader=PSA&grade=10$/);
+  await check(own);
+  await way(own).click();
+  await expect(own.getByRole('heading', { level: 1 })).toHaveText(player);
+  await expect(own.getByRole('main').getByText('$420').first()).toBeVisible();
+
+  await find(page);
+  await expect(way(page)).toHaveCount(0);
+});
+
 test('what it sold for: a card that is not in the list, and nobody hears what was typed', async ({
   page,
 }) => {

@@ -1825,7 +1825,7 @@ id: string;
 since: string;
 /** What the item was when you followed it */
 itemTitle: string | null;
-/** Of an item: what it cost when you followed it, or the first price that it got after that. It never changes, so "Up from" and "Down from" compare listing.price.cents with it. null = it has had no price yet, or you follow it since before version 1.16.0 and it was lost: then say nothing */
+/** Of an item: what it cost when you followed it, or the first price that it got after that. It never changes, so "Up from" and "Down from" compare listing.price.cents with it. null = it has had no price yet, or the listing is another card or another grade than the one that you followed (itemTitle), or you follow it since before version 1.16.0 and it was lost: then say nothing */
 firstPriceCents: number | null;
 /** Of an item, as it is now. null = it is not for sale any more */
 listing: Listing | null;
@@ -3349,7 +3349,7 @@ at: string;
 /** Only the owner can, and once: POST /me/notices/{noticeId}/answer */
 canAnswer: boolean;
 } | null;
-/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now */
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
 watchers?: number;
 version: number;
 createdAt: string;
@@ -3453,7 +3453,7 @@ currency: 'USD';
 ships: boolean;
 /** Another buyer has it reserved */
 isOnHold: boolean;
-/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now */
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
 watchers?: number;
 seller: PublicSeller;
 /** Where it is or will be, the next show first. A next_show item only has several when these shows overlap, and then only the seller knows where it is */
@@ -3526,7 +3526,7 @@ currency: 'USD';
 ships: boolean;
 /** Another buyer has it reserved */
 isOnHold: boolean;
-/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted at each full hour, so it does not change when somebody follows the item now */
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
 watchers?: number;
 seller: {
 handle: string;

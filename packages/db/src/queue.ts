@@ -265,7 +265,10 @@ export async function startQueueWorker(
 }
 
 export interface JobSender {
-  /** The job exists once the transaction is committed, and not when it is rolled back. */
+  /**
+   * The job exists once the transaction is committed, and not when it is rolled back. A queue that has one job at a time
+   * (policy: exclusive) keeps the one that is there.
+   */
   send<N extends QueueName>(
     tx: Transaction,
     queue: N,
@@ -315,7 +318,9 @@ export function createJobSender(
         throw error;
       }
       const id = await boss.send(queue, payload, { ...options, db: fromDrizzle(tx, sql) });
-      if (id === null) throw new Error(`The queue ${queue} did not take the job`);
+      if (id === null && queues[queue].policy !== 'exclusive') {
+        throw new Error(`The queue ${queue} did not take the job`);
+      }
     },
     async stop() {
       const boss = await running?.catch(() => undefined);

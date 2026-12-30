@@ -10,10 +10,11 @@ import { CardBadges } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
 import { useFollow } from '../../parts/Heart.tsx';
+import { Icon } from '../../parts/icons.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
-import { usePayments } from '../../person.tsx';
+import { usePayments, useSide } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { cardName, gradeText, SPORT_NAMES } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
@@ -23,6 +24,7 @@ import { useBidding } from './bidding.ts';
 import { offerNote } from './card-state.ts';
 import { Place } from './Place.tsx';
 import { PlaceBid } from './PlaceBid.tsx';
+import { SeeMarket } from './SeeMarket.tsx';
 import { type OneGrade, SoldPrices } from './SoldPrices.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
@@ -56,6 +58,7 @@ export function AboutCard({
   onBroken,
 }: AboutCardProps) {
   const payments = usePayments();
+  const isSeller = useSide() === 'seller';
   const { line1, line2, line3, spoken } = cardName(listing);
   const { card, seller, slab, photos } = listing;
   const { isOn: isFollowed } = useFollow({ itemId: listing.id });
@@ -85,6 +88,12 @@ export function AboutCard({
                 </p>
               )}
             </div>
+            {listing.watchers !== undefined && (
+              <p className="watching">
+                <Icon name="heart" />
+                {listing.watchers} people are watching
+              </p>
+            )}
             {note && <p>{note}</p>}
             <div className="card-buttons">
               {main}
@@ -94,6 +103,7 @@ export function AboutCard({
                   Add price alert
                 </Button>
               )}
+              <SeeMarket item={listing} />
             </div>
           </section>
           <Place listing={listing} />
@@ -128,7 +138,7 @@ export function AboutCard({
         <Suspense fallback={null}>
           <BuyFrom listing={listing} placeOf={(other) => placeText(other, now(), payments)} />
         </Suspense>
-        <Button href={productHref(listing)}>Others like this one</Button>
+        {!isSeller && <Button href={productHref(listing)}>Others like this one</Button>}
       </div>
     </div>
   );

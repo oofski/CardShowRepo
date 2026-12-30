@@ -22,7 +22,8 @@ export async function loadWanted(
   sport: CardIdentity['sport'] | undefined,
 ) {
   const { db } = view;
-  const { cards: most, fromCards } = businessConfig.wanted;
+  const { cards: most, fromCards, since } = businessConfig.wanted;
+  if (since === null) return { cards: [] }; // and not the last list, as long as the job has not run
   const { people, sold, changeBps, grader, grade } = wantedCards;
   const rows = await db
     .select({ cardId: cards.id, grader, grade, people, sold, changeBps })

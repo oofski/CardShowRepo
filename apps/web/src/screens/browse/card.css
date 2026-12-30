@@ -14,6 +14,18 @@
 .price-line .price-page {
   display: block;
 }
+/* How many, and never who (D76). It is missing below 3. */
+.watching {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+}
+.watching > .icon {
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--blue);
+}
 .price-label {
   display: block;
   color: var(--ink-2);

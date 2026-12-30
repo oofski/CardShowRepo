@@ -44,6 +44,7 @@
   --price-line: 1.25rem; /* 20 */
   --price-tile: 1.375rem; /* 22 */
   --price-page: 2.75rem; /* 44, on a computer 64 */
+  --weight-price: 400; /* the large prices of a page that is about nothing else. They look thin, as in the drawing */
   --weight-large: 500; /* titles and the large prices: large needs no weight. Names, small prices and buttons have 600 */
   --weight-price: 400; /* a price from 28 px on, where it stands below a card, and the number of a card without a photo */
 

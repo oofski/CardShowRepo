@@ -13,6 +13,51 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.38',
+    date: '2026-12-30',
+    points: [
+      'Home is the new first page for buyers: what waits for you, how the prices of your favorites have moved, and new cards.',
+      'At a booth, tap “Show the seller”: the card, the booth and the price you agreed on, for as long as the hold lasts.',
+    ],
+  },
+  {
+    version: '1.0.37',
+    date: '2026-12-30',
+    points: [
+      'Testing mode comes alive: neighbors at the test show, offers that wait for you, and favorites whose price has moved.',
+    ],
+  },
+  {
+    version: '1.0.36',
+    date: '2026-12-30',
+    points: [
+      'New button for sellers: “See the market”, on your own cards, on every card page, and after looking up a slab.',
+    ],
+  },
+  {
+    version: '1.0.35',
+    date: '2026-12-30',
+    points: [
+      'Sellers have a new page for each card: the lowest price, your own price, and who else has it at which booth.',
+      'Offers that wait for you are there too. Accept one or change your price right on the page.',
+    ],
+  },
+  {
+    version: '1.0.34',
+    date: '2026-12-30',
+    points: [
+      'When a light covers a part of your card, the app now says so above the picture, with a button to fix it.',
+    ],
+  },
+  {
+    version: '1.0.33',
+    date: '2026-12-30',
+    points: [
+      'A card shows how many people are watching it, from 3 people on. Never who.',
+      'The want list says what others can see: how many people look for a card, from 10 people on. Never who.',
+    ],
+  },
+  {
     version: '1.0.32',
     date: '2026-12-30',
     points: [
@@ -61,54 +106,5 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'The amount of a deal comes first and in bold.',
       'The names of cards are easier to read, such as "2024 Court Series Marcus Vale RC #12, PSA 10".',
     ],
-  },
-  {
-    version: '1.0.26',
-    date: '2026-12-29',
-    points: [
-      'The dashboard shows who joined the waitlist and who has an account, with email, phone number and date. You can search both lists.',
-    ],
-  },
-  {
-    version: '1.0.25',
-    date: '2026-12-29',
-    points: [
-      'On a computer you can search all cards from almost every page.',
-      'The page of a card has a larger photo and uses the whole width on a computer, with "Make offer" right below the price.',
-      '"Add price alert" and "Message seller" are buttons on the page of a card.',
-      '"Ask me" is as large as a price, the order of the cards stands in a box, and a switch that is on is black.',
-      'The filter for slabs is called "Graded only", and the number of a slab is called "Certificate number".',
-    ],
-  },
-  {
-    version: '1.0.24',
-    date: '2026-12-29',
-    points: [
-      'Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.',
-      'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
-      'Under Sell, the two scans are large areas that are easy to hit.',
-      'Team says what the owner and the staff may do.',
-    ],
-  },
-  {
-    version: '1.0.23',
-    date: '2026-12-29',
-    points: [
-      'Joining the waitlist is quicker: your email, and a phone number if you like.',
-      'The form is in the middle of the page, with "18+ only" below the button.',
-    ],
-  },
-  {
-    version: '1.0.22',
-    date: '2026-12-29',
-    points: [
-      'The website has less small print.',
-      'A small repair: whoever works in a shop always reads whose collection a card leaves.',
-    ],
-  },
-  {
-    version: '1.0.21',
-    date: '2026-12-29',
-    points: ['The app asks our server for less while you search, so it uses less of your data.'],
   },
 ];

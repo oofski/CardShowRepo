@@ -2,6 +2,33 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.38 (2026-12-30)
+
+- Home is the new first page for buyers: what waits for you, how the prices of your favorites have moved, and new cards.
+- At a booth, tap “Show the seller”: the card, the booth and the price you agreed on, for as long as the hold lasts.
+
+## 1.0.37 (2026-12-30)
+
+- Testing mode comes alive: neighbors at the test show, offers that wait for you, and favorites whose price has moved.
+
+## 1.0.36 (2026-12-30)
+
+- New button for sellers: “See the market”, on your own cards, on every card page, and after looking up a slab.
+
+## 1.0.35 (2026-12-30)
+
+- Sellers have a new page for each card: the lowest price, your own price, and who else has it at which booth.
+- Offers that wait for you are there too. Accept one or change your price right on the page.
+
+## 1.0.34 (2026-12-30)
+
+- When a light covers a part of your card, the app now says so above the picture, with a button to fix it.
+
+## 1.0.33 (2026-12-30)
+
+- A card shows how many people are watching it, from 3 people on. Never who.
+- The want list says what others can see: how many people look for a card, from 10 people on. Never who.
+
 ## 1.0.32 (2026-12-30)
 
 - The app tells you before you save when it sees a shadow on your card or slab, or when a photo is too dark.

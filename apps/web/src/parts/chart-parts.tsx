@@ -20,7 +20,7 @@ export const sizeOf = ({ rem }: Pick<Room, 'rem'>): number => 0.875 * rem;
 export const widthOf = (text: string, size: number): number =>
   (0.65 * text.length + 0.28 * (text.split('M').length - 1)) * size;
 /** Letters are narrower than digits. */
-const widthOfWords = (text: string, size: number) => 0.6 * text.length * size;
+export const widthOfWords = (text: string, size: number) => 0.6 * text.length * size;
 
 /**
  * The upper end of the axis: the next round number that has a round half, so that both lines have a clean value. `unit` is
@@ -90,8 +90,8 @@ export function Axis({ chart, days, rem }: { chart: AxisLines; days: string[]; r
 /** As high as .dash-plot, in the size of the letters. So a change of that size is a change of the room too. */
 const HEIGHT_REM = 11;
 
-/** How much room there is in `box`, and undefined until the page has been laid out. */
-export function useRoom() {
+/** How much room there is in `box`, and undefined until the page has been laid out. `rems`: how high its style makes it. */
+export function useRoom(rems = HEIGHT_REM) {
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>();
   useEffect(() => {
@@ -99,11 +99,11 @@ export function useRoom() {
     const observer = new ResizeObserver(([entry]) => {
       if (entry === undefined) return;
       const { width, height } = entry.contentRect;
-      setRoom({ width, height, rem: height / HEIGHT_REM });
+      setRoom({ width, height, rem: height / rems });
     });
     observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [rems]);
   return { box, room };
 }
 
