@@ -1,4 +1,5 @@
 'use client';
+
 import { Picture } from '../../parts/Picture.tsx';
 
 interface StandProps {

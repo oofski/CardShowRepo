@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { createServer, get, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 import { test as hosted } from './front.ts';
 import { check, expect, talkNonsense, test } from './person.ts';
@@ -289,11 +289,14 @@ hosted('www also leads to an address with a port', async ({ host }) => {
   expect(answer.headers.location).toBe('http://cards.example.com:8080/pricing');
 });
 
+/** The one in the menu where the page is. The title of a show is its name. */
+const entry = (page: Page) => page.getByRole('navigation').locator('[aria-current="page"]');
+
 test('Back to an address that is no screen of the app any more loads what is there now', async ({
   page,
 }) => {
   await page.goto('/shows');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await expect(entry(page)).toHaveText(/^Show/);
   // The app of before began at "/", and the phone still has that step.
   await page.evaluate(() => history.replaceState(history.state, '', '/'));
   await page.getByRole('link', { name: 'Cards', exact: true }).first().click();
@@ -310,8 +313,8 @@ for (const isLoaded of [true, false])
     const title = page.getByRole('heading', { level: 1 });
     const open = (name: string) => page.getByRole('link', { name, exact: true }).first().click();
     await page.goto(isLoaded ? '/shows' : '/sold');
-    if (!isLoaded) await open('Booths');
-    await expect(title).toHaveText('Booths');
+    if (!isLoaded) await open('Show');
+    await expect(entry(page)).toHaveText(/^Show/);
     // An answer that no version of the API gives.
     await page.route('**/v1/listings?*', async (route) =>
       route.fulfill({ response: await route.fetch(), json: { listings: 'none' } }),
@@ -319,7 +322,8 @@ for (const isLoaded of [true, false])
     await open('Cards');
     await expect(title).toHaveText('This page did not open.');
     await page.goBack();
-    await expect(title).toHaveText('Booths');
+    await expect(entry(page)).toHaveText(/^Show/);
+    await expect(title).not.toHaveText('This page did not open.');
     await page.waitForLoadState('networkidle');
     expect(errors.splice(0).length).toBeGreaterThan(0);
   });

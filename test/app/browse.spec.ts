@@ -303,9 +303,9 @@ test('prices and titles are as large as in the design of the founder', async ({ 
     await page.setViewportSize({ width, height: 844 });
     await hasSize(page.getByText('$420'), price, `at ${width} px`);
   }
-  await page.goto('/shows');
+  await page.goto('/whats-new');
   const title = page.locator('h1.title');
-  await expect(title).toHaveText('Booths');
+  await expect(title).toHaveText("What's new");
   for (const [width, size] of [
     [390, 20],
     [1_200, 40],
@@ -477,30 +477,31 @@ test(
     // The web server keeps its list for 5 seconds, and another test can have asked for it just before this show was there.
     await expect.poll(async () => (await request.get('/shows')).text()).toContain(show);
     await page.goto('/shows');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await expect(page.locator('main .show')).toBeVisible();
     await page.goto(`/shows/${showId}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(show);
     await page.getByRole('button', { name: 'Back' }).click();
 
     // The tab remembers where somebody is.
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
-    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(show);
+    await expect(page).toHaveURL('/shows');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(show);
     await expect(page.getByText('Convention Center')).toBeVisible();
     await takePicture(page, 'booths');
     await check(page);
 
-    const words = page.getByRole('searchbox', { name: 'Find a booth or seller' });
+    const words = page.getByRole('textbox', { name: 'Booth number' });
     await words.fill('215');
     await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
-    await page.getByRole('link', { name: /Booths 214-216/ }).click();
+    await page.getByRole('link', { name: /^Booths 214-216/ }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths 214-216');
     // Whoever compares a few of them does not type it again. A new look at the show begins with all.
     await page.goBack();
     await expect(words).toHaveValue('215');
     await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
+    await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('link', { name: 'Cards', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards'); // or they never left
-    await page.getByRole('link', { name: 'Booths', exact: true }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Show' }).click();
     await expect(words).toHaveValue('');
     await page.getByRole('link', { name: /Booths 214-216/ }).click();
     await expect(page.getByText(`@${first.handle}`)).toBeVisible();
@@ -615,7 +616,7 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
 
   await world.query('update app.shows set cancelled_at = now() where id = $1', [showId]);
   await openChanged(page, `/shows/${showId}`, 'This show is cancelled.');
-  await expect(page.getByRole('link', { name: 'Open its cards' })).toBeHidden();
+  await expect(page.getByRole('link', { name: 'See all cards' })).toBeHidden();
 });
 
 test('the page of a show opens while the list of all shows hangs', async ({ people, page }) => {

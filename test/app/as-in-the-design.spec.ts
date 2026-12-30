@@ -7,6 +7,9 @@ import { addEverything, check, expect, type People, takePicture, test } from './
 
 const cardSearch = (page: Page) =>
   page.getByRole('searchbox', { name: 'Search cards', exact: true });
+/** The same field on the page of a show that is on. */
+const showSearch = (page: Page) =>
+  page.getByRole('searchbox', { name: 'Find a booth, shop or card', exact: true });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
@@ -38,12 +41,12 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
     const { addresses, people: known } = await addEverything(people);
     const page = phone === 'visitor' ? visitor : await known[phone].open('/health');
     const SIZES = [900, 1_200, 1_440, 1_920];
-    const places = async () => {
+    const places = async (search = cardSearch(page)) => {
       const all = [];
       for (const width of SIZES) {
         await resize(page, width);
-        await expect(cardSearch(page)).toBeVisible();
-        all.push(await cardSearch(page).boundingBox());
+        await expect(search).toBeVisible();
+        all.push(await search.boundingBox());
       }
       return all;
     };
@@ -65,7 +68,9 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
           await expect(cardSearch(page)).toHaveCount(0);
           return;
         }
-        expect(await places(), path).toEqual(wanted);
+        // The same field finds booths and shops too on the page of a show that is on (D79).
+        const isShow = ['/shows', '/shows/{id}'].includes(path);
+        expect(await places(isShow ? showSearch(page) : cardSearch(page)), path).toEqual(wanted);
         // Whoever cannot see them needs a name of its own for each.
         const names = await page
           .getByRole('searchbox')
@@ -197,10 +202,11 @@ test('the search works on a page of the web server before the app is there', asy
     viewport: { width: 1_200, height: 900 },
   });
   const page = await context.newPage();
+  // While a show is on it finds what is there (D79).
   await page.goto(`/shows/${showId}`);
-  await cardSearch(page).fill('Marcus Vale');
-  await cardSearch(page).press('Enter');
-  await expect(page).toHaveURL(/\/cards\?q=Marcus\+Vale$/);
+  await showSearch(page).fill('Marcus Vale');
+  await showSearch(page).press('Enter');
+  await expect(page).toHaveURL(`/cards?q=Marcus+Vale&showId=${showId}`);
   await context.close();
 });
 
@@ -282,15 +288,16 @@ test('what somebody types before the app is there stays in the search', async ({
   await resize(page, 1_200);
   const { open } = await hold(page, ({ pathname }) => /^\/_next\/.*\.js$/.test(pathname));
   await page.goto(`/shows/${showId}`, { waitUntil: 'commit' });
-  await cardSearch(page).click();
+  await showSearch(page).click();
   await page.keyboard.type('Marcus');
   open();
   await expect(page.locator('.new-version')).toHaveCount(0); // the web server has words there
-  await expect(cardSearch(page)).toBeFocused();
+  await expect(showSearch(page)).toBeFocused();
   await page.keyboard.type(' Vale');
-  await expect(cardSearch(page)).toHaveValue('Marcus Vale');
+  await expect(showSearch(page)).toHaveValue('Marcus Vale');
+  await expect(page.getByText('No shop with “Marcus Vale” here.')).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/cards?q=Marcus+Vale');
+  await expect(page).toHaveURL(`/cards?q=Marcus+Vale&showId=${showId}`);
 });
 
 test('the bell above a page that still loads asks for the news once', async ({ people }) => {

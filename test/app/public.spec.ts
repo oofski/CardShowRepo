@@ -317,7 +317,7 @@ for (const width of [390, 1_200])
       await route.continue().catch(() => {});
     });
     for (const path of [`/cards/${cardId}`, `/shows/${showId}`]) {
-      await openBare(page, path, path.startsWith('/cards') ? '4 copies' : 'Other shows');
+      await openBare(page, path, path.startsWith('/cards') ? '4 copies' : 'After that');
       // The first answer of the server asks for them already, before any style is read.
       const { link = '' } = (await page.request.get(path)).headers();
       expect(link).toMatch(/<[^>]*hanken-grotesk-latin-wght[^>]*\.woff2>; rel=preload; as="font"/);
@@ -367,9 +367,12 @@ test('they fit on a small phone and with large text before the app is there', as
       // It covers neither the button or the tabs below it, nor the end of the page for whoever has gone down there.
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       const [end, help, below] = await Promise.all([
-        page.getByRole('main').getByRole('link').last().boundingBox(),
+        // What stands at the thumb while a show is on is no end of the page: it stays in view, as the tabs do.
+        page.locator('main a:not(.show-dock *)').last().boundingBox(),
         page.locator('.late').boundingBox(),
-        page.locator('.has-bar > .bar, .frame:not(.has-bar) > .tabs').boundingBox(),
+        page
+          .locator('.has-bar > .bar, .show-dock, .frame:not(.has-bar, :has(.show-dock)) > .tabs')
+          .boundingBox(),
       ]);
       if (end === null || help === null || below === null) throw new Error('One is not there');
       expect(end.y + end.height).toBeLessThanOrEqual(help.y);
@@ -494,7 +497,7 @@ test.describe('on a phone far away, in another language', () => {
     const cardId = (await find(seller, id)).card?.id;
     await page.route('**/v1/shows/*/booths', () => {});
     for (const [path, text, ready] of [
-      [`/shows/${showId}`, '1 booth', 'button.heart-top'],
+      [`/shows/${showId}`, 'Who’s coming', 'button.heart-top'],
       [`/cards/${cardId}`, '1 copy', 'button.heart'],
     ] as const) {
       const letGo = await openBare(page, path, text);
@@ -551,7 +554,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   expect(box.words).toContain('1 copy');
   expect(box.words).not.toContain('Tell me when');
 
-  const show = await readWhole(request, `/shows/${showId}`, '1 booth');
+  const show = await readWhole(request, `/shows/${showId}`, 'All booths');
   expect(show).toMatchObject({
     status: 200,
     title: expect.stringMatching(
@@ -563,11 +566,11 @@ test('each says what it is to whoever runs no script, and nothing that is only t
     canonical: `${appUrl}/shows/${showId}`,
     preview: [expect.any(String), expect.any(String), icon],
   });
-  expect(show.words).toContain('Sellers who use this app 1 booth');
+  expect(show.words).toMatch(/ All booths .* When and where .* Convention Center /);
 
   // The web server can still have the list from before these shows.
   const shows = await readWhole(request, '/shows', later);
-  expect(shows.words).toMatch(/Booths .* Open its cards .* Other shows .*Later Show/);
+  expect(shows.words).toMatch(/ Open until .* All booths See all cards .* After that Later Show/);
   expect(shows).toMatchObject({
     status: 200,
     title: 'Card shows and their booths · Dealt Cards',
@@ -605,7 +608,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
     const closed = await readWhole(request, `/shows/${id}`, words);
     expect(closed).toMatchObject({ status: 200, description: words });
     expect(closed.words).toContain(words);
-    expect(closed.words).not.toMatch(/Open its cards|Sellers who/);
+    expect(closed.words).not.toMatch(/See all cards|All booths/);
   }
 });
 
@@ -634,8 +637,8 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   const secrets = [...words, ...numbers, '24,680'];
   for (const [path, text] of [
     [`/cards/${card?.id}`, '2 copies'],
-    [`/shows/${seller.showId}`, '1 booth'],
-    ['/shows', 'Open its cards'],
+    [`/shows/${seller.showId}`, 'All booths'],
+    ['/shows', 'See all cards'],
     [`/items/${item.id}`, item.player],
     [`/items/${teaser.id}`, 'Coming soon.'],
   ] as const) {
@@ -746,7 +749,7 @@ test('whoever is signed in sees their own answers, and never those of a stranger
 
   // To the shows and back, still as this person.
   await page.goto('/shows');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await expect(page.locator('main .show')).toBeVisible();
   await page.goBack();
   await expect(page.getByText(THEIRS)).toBeVisible();
 
@@ -1116,10 +1119,10 @@ hosted(
       shows = [...list];
       await host.deploy({}); // the one before still has the other list
       const { html } = await readWhole(request, '/shows', name);
-      expect(/<h2[^>]*>([^<]*)/.exec(html)?.[1]).toBe(name);
+      expect(/<h1[^>]*>([^<]*)/.exec(html)?.[1]).toBe(name);
       await page.goto('/shows');
       await expect(page.locator('button.heart-top')).toBeVisible();
-      await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(name);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     }
     api.stop();
   },

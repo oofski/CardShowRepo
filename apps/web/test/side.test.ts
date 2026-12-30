@@ -41,15 +41,11 @@ test('the choice belongs to one person, and goes when they sign out', () => {
 });
 
 test.each<[string, Parameters<typeof menuOf>, string]>([
-  ['a stranger', [], 'Home, Cards, Booths, Sell, Watching'],
-  ['a buyer', ['buyer'], 'Home, Cards, Booths, Watching, Collection'],
-  [
-    'a buyer with a shop',
-    ['buyer', { hasShop: true }],
-    'Home, Cards, Booths, Watching, Collection',
-  ],
+  ['a stranger', [], 'Home, Cards, Show, Sell, Watching'],
+  ['a buyer', ['buyer'], 'Home, Cards, Show, Watching, Collection'],
+  ['a buyer with a shop', ['buyer', { hasShop: true }], 'Home, Cards, Show, Watching, Collection'],
   ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Booths, Deals, Cards'],
-  ['a seller without a shop', ['seller'], 'Sell, Deals, Booths, Watching, Cards'],
+  ['a seller without a shop', ['seller'], 'Sell, Deals, Show, Watching, Cards'],
 ])('the menu of %s has five entries, and one more for an admin', (_who, [side, more], entries) => {
   const labels = (isAdmin: boolean, isPhone = false) =>
     menuOf(side, { ...more, isAdmin })

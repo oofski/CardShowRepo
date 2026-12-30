@@ -105,6 +105,15 @@ const DRAWINGS = {
       <path d="M7 14h10v6H7z" />
     </>
   ),
+  /** The sign of a booth. */
+  qr: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <path d="M14 14h2v2M20 14v2M14 20h2M20 20h-1" />
+    </>
+  ),
   scan: (
     <>
       <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />

@@ -82,16 +82,20 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   });
 }
 
+/** The page of the show itself. Its title is the name of one that is on, or a question when another test has one too. */
+const hasOpened = (page: Page) =>
+  expect(page.locator('main').locator('.show, .empty').first()).toBeVisible();
+
 test('a tap on a tab shows something while its page hangs, and after a while a word', async ({
   page,
 }) => {
   await openCards(page);
   const files = await holdFiles(page);
-  await page.getByRole('link', { name: 'Booths' }).click();
+  await page.getByRole('link', { name: 'Show' }).click();
   await expect.poll(files.isAsked).toBe(true);
   await page.clock.runFor(2_000);
-  await expect(heading(page)).toHaveText('Booths');
-  await expect(page.getByRole('link', { name: 'Booths' })).toHaveAttribute('aria-current', 'page');
+  await expect(heading(page)).toHaveText('Show');
+  await expect(page.getByRole('link', { name: 'Show' })).toHaveAttribute('aria-current', 'page');
   await page.clock.runFor(8_000);
   await expect(page.getByText(TOO_LONG)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
@@ -100,7 +104,7 @@ test('a tap on a tab shows something while its page hangs, and after a while a w
 
   files.free();
   await expect(page.getByText(TOO_LONG)).toHaveCount(0);
-  await expect(heading(page)).toHaveText('Booths');
+  await hasOpened(page);
   await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
 });
 
@@ -112,15 +116,15 @@ test('and a tap on "Try again" there asks once more', async ({ page }) => {
     if (asked.has(url)) await route.continue();
     else asked.add(url); // no answer
   });
-  await page.getByRole('link', { name: 'Booths' }).click();
+  await page.getByRole('link', { name: 'Show' }).click();
   await page.clock.runFor(2_000);
-  await expect(heading(page)).toHaveText('Booths');
+  await expect(heading(page)).toHaveText('Show');
   await page.clock.runFor(8_000);
   await page.clock.resume();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText(TOO_LONG)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
-  await expect(heading(page)).toHaveText('Booths');
+  await hasOpened(page);
 });
 
 test('without a connection it says at once that the page did not load, and that stays', async ({
@@ -128,7 +132,7 @@ test('without a connection it says at once that the page did not load, and that 
 }) => {
   await openCards(page);
   await cutConnection(page);
-  await page.getByRole('link', { name: 'Booths' }).click();
+  await page.getByRole('link', { name: 'Show' }).click();
   // The browser asks for a file more than once, with a short time in between.
   const title = async () => {
     await page.clock.runFor(50);
@@ -177,6 +181,6 @@ test('a file that got lost while the app was put on the phone comes with the nex
   await expect.poll(workers).toEqual([undefined, undefined, 'activated']);
   await cutConnection(page);
   await page.goto('/shows');
-  await expect(heading(page)).toHaveText('Booths');
+  await expect(heading(page)).toHaveText('Show'); // nobody has asked for the shows before
   errors.splice(0);
 });
