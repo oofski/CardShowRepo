@@ -1,23 +1,23 @@
 'use client';
 import './market.css';
 
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { now } from '../../api/clock.ts';
 import { type Asked, type AskedList, useList } from '../../api/use-answer.ts';
 import { loadLater } from '../../later.ts';
-import { useCopy } from '../../offline/copy.ts';
+import { type Item, useCopy } from '../../offline/copy.ts';
 import { choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Chips } from '../../parts/Chips.tsx';
 import { Frame, fromWidth } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
-import { Loaded, Loading } from '../../parts/Loaded.tsx';
+import { Loaded, Loading, Old } from '../../parts/Loaded.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useMe, usePayments, useShop } from '../../person.tsx';
 import { back, Link, place, replace, useAddress } from '../../router.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardLine, cardName, gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { soldDay } from '../../text/times.ts';
 import { useWish } from '../browse/account-first.ts';
@@ -39,20 +39,27 @@ import {
   figuresOf,
   firstGrade,
   type Group,
+  holderOf,
+  holdsBy,
+  type InGrade,
   isLong,
   isSameSlab,
   isToBuy,
   type Listing,
+  lowestOfOthers,
   type Market,
   type Mine,
   mineOf,
   moveText,
+  othersFor,
   type Slab,
   slabName,
   stockOf,
+  waitingOf,
+  withAsks,
 } from './rules.ts';
 import { type History, type Product, type Range, useSales } from './use-sales.ts';
-import { useWaiting } from './use-waiting.ts';
+import { type Offers, useOffers, useWaiting } from './use-waiting.ts';
 
 // Only where something was sold online.
 const SoldWay = lazy(() => loadLater(() => import('./SoldWay.tsx')));
@@ -63,6 +70,13 @@ const useIsWide = fromWidth(900);
 const COPIES = 100;
 /** So many of the last sales at first. */
 const TRADES = 8;
+/** So long the page waits to hear for which of several own grades an offer is. */
+const GRADE_MS = 1_500;
+/**
+ * The copies stand beside the prices of the market, so they are loaded again as often. And also while the page stays open:
+ * nothing else says that a colleague has sold one at the booth.
+ */
+const LIVE = { isFresh: true, every: 120_000 };
 
 type Copies = AskedList<{ listings: Listing[]; next: string | null }>;
 interface SellerMarketProps {
@@ -74,18 +88,46 @@ interface SellerMarketProps {
 export default function SellerMarket({ by, product }: SellerMarketProps) {
   const isWide = useIsWide();
   const payments = usePayments();
+  const { query } = useAddress();
   const shop = useShop();
   const copy = useCopy();
-  const list: Copies = useList('GET /v1/listings', {
-    query: { ...product, sort: 'price_low', limit: COPIES },
-  });
+  const list: Copies = useList(
+    'GET /v1/listings',
+    { query: { ...product, sort: 'price_low', limit: COPIES } },
+    LIVE,
+  );
   const { data, error } = by;
-  // Nothing on the page may change below the finger because the own cards come after the rest.
-  const isStockKnown =
-    shop === undefined || copy.loadedAt > 0 || copy.items.length > 0 || copy.error !== null;
+  const { items } = copy;
+  const id = 'cardId' in product ? product.cardId : product.sealedProductId;
+  // Before the card has its name, the id says enough to ask for the offers at the same time.
+  const stock = useMemo(
+    () =>
+      data
+        ? stockOf(items, data)
+        : items.filter(({ card, sealedProduct }) => (card ?? sealedProduct)?.id === id),
+    [items, data, id],
+  );
+  const handle = shop?.seller.handle;
+  const own = useMemo<InGrade[]>(() => {
+    const listings = list.data?.flatMap((page) => page.listings) ?? [];
+    return [...listings.filter(({ seller }) => seller.handle === handle), ...stock];
+  }, [list.data, stock, handle]);
+  const offers = useOffers(own.length > 0 ? shop?.sellerId : undefined);
+
   const isListKnown = list.data !== undefined || list.error !== null;
   // What the web server has handed over has no bids, see hand-over.ts. They come at once.
   const hasBids = !payments || data === undefined || data.bidsShownAt !== '' || error !== null;
+  // With several own grades the page begins with the one that somebody has made an offer for. It must not change to it later.
+  const isLate = useIsLate(GRADE_MS);
+  const [isBegun, setBegun] = useState(false);
+  const isReady =
+    isBegun ||
+    isLate ||
+    offers.isKnown ||
+    lookedAt(query) !== undefined ||
+    new Set(own.map(({ slab }) => gradeText(slab))).size < 2;
+  const canBegin = isListKnown && hasBids && isReady;
+  if (canBegin && data !== undefined && !isBegun) setBegun(true);
   return (
     <Frame
       title={data ? cardName(data).line1 : 'Card'}
@@ -94,14 +136,20 @@ export default function SellerMarket({ by, product }: SellerMarketProps) {
     >
       <Loaded by={by} shapes="page">
         {(market) =>
-          isStockKnown && isListKnown && hasBids ? (
-            <OneCard
-              key={market.card?.id ?? market.sealedProduct?.id}
-              market={market}
-              product={product}
-              list={list}
-              isWide={isWide}
-            />
+          canBegin ? (
+            <>
+              {list.isOld && !by.isOld && <Old by={list} />}
+              <OneCard
+                key={market.card?.id ?? market.sealedProduct?.id}
+                market={market}
+                product={product}
+                list={list}
+                stock={stock}
+                own={own}
+                offers={offers}
+                isWide={isWide}
+              />
+            </>
           ) : (
             <Loading shapes="page" onAgain={list.reload} />
           )
@@ -109,6 +157,15 @@ export default function SellerMarket({ by, product }: SellerMarketProps) {
       </Loaded>
     </Frame>
   );
+}
+
+function useIsLate(ms: number): boolean {
+  const [isLate, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return isLate;
 }
 
 const LookUp = () => (
@@ -122,21 +179,26 @@ interface OneCardProps {
   market: Market;
   product: Product;
   list: Copies;
+  /** What the inventory on this phone has of it, see stockOf(). */
+  stock: readonly Item[];
+  /** The same with those that everybody sees, in all grades. */
+  own: readonly InGrade[];
+  offers: Offers;
   isWide: boolean;
 }
 
 /** What is open over the page. */
 type Open = { what: 'price' | 'message'; itemId: string } | { what: 'want' };
 
-function OneCard({ market, product, list: all, isWide }: OneCardProps) {
-  const { card, sealedProduct, grades } = market;
+function OneCard(props: OneCardProps) {
+  const { product, list: all, own, offers, isWide } = props;
+  const { card, sealedProduct } = props.market;
   const payments = usePayments();
   const about = { now: now(), payments };
   const { path, query } = useAddress();
   const shop = useShop();
-  const own = useMe()?.sellers.map(({ seller }) => seller.handle) ?? [];
-  const { items } = useCopy();
-  const stock = useMemo(() => stockOf(items, market), [items, market]);
+  const shops = useMe()?.sellers.map(({ seller }) => seller.handle) ?? [];
+  const copy = useCopy();
   const [open, setOpen] = useState<Open>();
   const close = () => setOpen(undefined);
   useWish(undefined, ({ what }) => {
@@ -144,7 +206,9 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
   });
 
   // Two grades never mix, so the page is always about one of them.
-  const [start] = useState(() => firstGrade(market, stock, payments));
+  const [start] = useState(() =>
+    firstGrade(props.market, own, payments, waitingOf(offers.all ?? [], own, about)[0]),
+  );
   const looked = lookedAt(query);
   const slab: Slab =
     looked === 'raw' || card === null
@@ -152,7 +216,7 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
       : looked?.grade
         ? { grader: looked.grader, grade: looked.grade }
         : start;
-  const group = groupOf(grades, slab);
+  const toGrade = (one: Slab) => replace(addressWith(path, one ?? { raw: 'true' }));
 
   // Only a card with more copies than that asks for those of one grade.
   const ofGrade: Copies = useList(
@@ -167,16 +231,43 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
           },
         }
       : 'skip',
+    LIVE,
   );
   const list = all.hasMore && card ? ofGrade : all;
-  const listings = (list.data ?? all.data ?? []).flatMap((page) => page.listings);
   const isWhole = list.data !== undefined && !list.hasMore;
   const handle = shop?.seller.handle;
+  const isHeld = holdsBy(offers.all, offers.at);
+  const listings = (list.data ?? all.data ?? [])
+    .flatMap((page) => page.listings)
+    .map((one) =>
+      one.seller.handle === handle
+        ? { ...one, isOnHold: isHeld(one.id, one.isOnHold, list.loadedAt) }
+        : one,
+    );
+  const stock = props.stock.map((item): Item => {
+    const isOnHold = isHeld(item.id, item.saleState === 'reserved', copy.loadedAt);
+    return { ...item, saleState: isOnHold ? 'reserved' : 'available' };
+  });
+  const market = withAsks(
+    props.market,
+    listings,
+    (one) => isWhole && (list === all || isSameSlab(one, slab)),
+  );
+  const { grades } = market;
+  const group = groupOf(grades, slab);
   const mine = mineOf({ listings, stock, slab, handle, isWhole }, about);
-  const asks = asksOf(listings, slab, { ...about, own, shop: handle });
+  const asks = asksOf(listings, slab, { ...about, own: shops, shop: handle });
   const isOnlyMine = asks.length > 0 && asks.every(({ isMine }) => isMine);
 
-  const waiting = useWaiting(mine, slab, sealedProduct !== null);
+  // A new phone needs a while for the inventory. Only that knows of one that nobody else sees, and what tells two apart.
+  const forSale = mine.filter(({ isForSale }) => isForSale);
+  const isMineKnown =
+    shop === undefined ||
+    copy.loadedAt > 0 ||
+    copy.error !== null ||
+    (!all.hasMore && forSale.length === 1) ||
+    (forSale.length > 0 && forSale.every(({ id }) => stock.some((item) => item.id === id)));
+  const waiting = useWaiting({ offers, own, mine, slab, isBox: sealedProduct !== null });
   const { sell, accept, tapped } = useSellToBid();
   const highest = waiting.bids?.[0] ?? group?.bids.highest[0];
   const sales = useSoldHere(product, slab, payments ? group : undefined);
@@ -197,7 +288,12 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
     ...watched(mine),
     ...(sales.isAny
       ? sales.facts
-      : factsOfAsks(listings, slab, { figures, gradeCount: grades.length, isMore: all.hasMore })),
+      : factsOfAsks(listings, slab, {
+          figures,
+          gradeCount: grades.length,
+          isMore: all.hasMore,
+          isOnlyMine,
+        })),
   ];
 
   const changePrice = async (ids: readonly string[] = mine.map(({ id }) => id)) => {
@@ -208,20 +304,23 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
             title: 'Which one?',
             options: free.map(({ id, name }) => ({ value: id, label: name })),
           })
-        : (free[0]?.id ?? ids[0]); // of another shop of the same person, or on hold, which the sheet says
+        : (free[0]?.id ?? ids[0]); // of another shop of the same person
     if (itemId !== undefined) setOpen({ what: 'price', itemId });
   };
-  const others = asks.find(({ isMine, price }) => !isMine && price.cents !== null);
-
-  const { line1, line2, line3 } = cardName(market);
+  const others = lowestOfOthers(asks);
   const words = [
-    line2,
-    line3,
+    cardLine(market),
     card && slabName(slab).replaceAll(' ', '\u00a0'), // half of a grade says nothing
     card?.isRookie && 'RC',
     card?.isAutograph && 'Auto',
   ];
-  const isBuyFrom = asks.length > 0 && !isOnlyMine;
+  // The large number says the price of the only one, and nobody needs a row for that.
+  const isBuyFrom = asks.length > (isOnlyMine ? 1 : 0);
+  /** To what holds an own card, or else to the card. */
+  const holdOf = (ids: readonly string[]) => {
+    const offer = holderOf(waiting.offers, ids);
+    return offer ? `/deals/offers/${offer.id}` : `/inventory/${ids[0]}`;
+  };
   return (
     <>
       <div className="market">
@@ -236,8 +335,8 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
         )}
         <Photo market={market} slab={slab} listings={alike} mine={mine} onBroken={list.reload} />
         <div className="market-name">
-          <h2 className="page-name">{line1}</h2>
-          <p className="muted">{words.filter(Boolean).join(' · ')}</p>
+          <h2 className="page-name">{cardName(market).line1}</h2>
+          <p className="muted">{words.filter(Boolean).join(', ')}</p>
         </div>
         {card && (grades.length > 1 || (grades.length === 1 && group === undefined)) && (
           <div className="market-grades">
@@ -249,7 +348,7 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
                 label: slabName(one),
                 detail: lowestCents === null ? undefined : money(lowestCents),
                 isOn: isSameSlab(one, slab),
-                onTap: () => replace(addressWith(path, one ?? { raw: 'true' })),
+                onTap: () => toGrade(one),
               }))}
             />
           </div>
@@ -268,13 +367,16 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
           market={market}
           slab={slab}
           mine={mine}
+          own={own}
           waiting={waiting}
+          onAgain={isMineKnown ? undefined : copy.reload}
           payments={payments}
           hasBids={highest !== undefined}
           isSelling={accept.isSending}
-          onSell={(bid) => sell(bid, copiesFor(mine, bid.amountCents))}
+          onSell={(bid) => sell(bid, othersFor(bid, mine))}
           onPrice={() => changePrice()}
           onAlert={() => setOpen({ what: 'want' })}
+          onGrade={toGrade}
         />
         {/* Of a tap on the button above, or on a row below. */}
         {tapped && accept.error && (
@@ -305,13 +407,15 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
             group={group}
             bids={waiting.bids}
             bidCount={waiting.bidCount}
-            onSell={(bid) => sell(bid, copiesFor(mine, bid.amountCents))}
+            onSell={(bid) => sell(bid, othersFor(bid, mine))}
           />
         )}
         {isBuyFrom && (
           <BuyFrom
             asks={asks}
+            isOnlyMine={isOnlyMine}
             isMore={!isWhole}
+            holdOf={holdOf}
             onMessage={(itemId) => setOpen({ what: 'message', itemId })}
             onPrice={changePrice}
           />
@@ -325,7 +429,9 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
       </div>
       <PriceSheet
         itemId={open?.what === 'price' ? open.itemId : undefined}
-        others={others && `The lowest price of the others is ${money(others.price.cents ?? 0)}.`}
+        others={
+          others === undefined ? undefined : `The lowest price of the others is ${money(others)}.`
+        }
         offers={waiting.offers}
         onClose={close}
       />
@@ -341,13 +447,6 @@ function OneCard({ market, product, list: all, isWide }: OneCardProps) {
     </>
   );
 }
-
-/** The own copies that could go to a bid of this height. The API has the last word, and says why not. */
-const copiesFor = (mine: readonly Mine[], amountCents: number) =>
-  mine
-    .filter(({ isForSale, isOnHold }) => isForSale && !isOnHold)
-    .filter(({ priceCents }) => priceCents === null || priceCents >= amountCents)
-    .map(({ id, name }) => ({ id, label: name }));
 
 /** So many people watch the own one. With several of them the numbers cannot be added: it can be the same people. */
 function watched(mine: readonly Mine[]): Fact[] {

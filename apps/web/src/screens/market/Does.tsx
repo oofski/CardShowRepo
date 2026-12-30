@@ -19,14 +19,28 @@ import { money } from '../../text/money.ts';
 import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { amountText, spanText } from '../../text/states.ts';
 import { beginCard } from '../capture/begin-card.ts';
-import { leadOf, type Market, type Mine, type Slab, waitingOf } from './rules.ts';
+import {
+  askedOf,
+  type InGrade,
+  leadOf,
+  type Market,
+  type Mine,
+  type Slab,
+  slabName,
+  waitingElsewhere,
+  waitingOf,
+} from './rules.ts';
 import type { Waiting } from './use-waiting.ts';
 
 interface DoesProps {
   market: Market;
   slab: Slab;
   mine: readonly Mine[];
+  /** In all grades. */
+  own: readonly InGrade[];
   waiting: Waiting;
+  /** Loads what says which cards are the own ones. Left out when the page knows them. */
+  onAgain: (() => void) | undefined;
   payments: boolean;
   /** Somebody would buy one, at whatever price. */
   hasBids: boolean;
@@ -35,6 +49,7 @@ interface DoesProps {
   onSell: (bid: BidForSeller) => unknown;
   onPrice: () => unknown;
   onAlert: () => void;
+  onGrade: (slab: Slab) => void;
 }
 
 /** One part of the page did not come. The rest of it is there. */
@@ -61,8 +76,8 @@ const WE_TELL = 'We tell people who want it at your price.';
 
 /** The one thing to do with this card now, what has to be known for it, and what else there is to do. */
 export function Does(props: DoesProps) {
-  const { market, slab, mine, waiting, payments, hasBids, isSelling } = props;
-  const { onSell, onPrice, onAlert } = props;
+  const { market, slab, mine, own, waiting, payments, hasBids, isSelling } = props;
+  const { onAgain, onSell, onPrice, onAlert, onGrade } = props;
   const { card, sealedProduct } = market;
   const shop = useShop();
   const times = useSettings()?.times;
@@ -240,18 +255,39 @@ export function Does(props: DoesProps) {
   }
 
   // Its room is there from the start. It must not say one thing, and another when somebody is about to tap.
-  if (!waiting.isKnown) {
+  if (!waiting.isKnown || onAgain) {
     return (
       <div className="market-does" aria-busy="true">
-        <Loading onAgain={waiting.reload} />
+        <Loading onAgain={onAgain ?? waiting.reload} />
       </div>
     );
   }
   const { main, text, more } = part();
+  const asked = askedOf(offers, mine, about);
+  const elsewhere = waitingElsewhere(offers, own, slab, about);
   return (
     <div className="market-does">
       {main}
       <p className="market-know">{text}</p>
+      {(asked.length > 0 || elsewhere.length > 0) && (
+        <div className="market-also">
+          {asked.map(({ id, other, amountCents, expiresAt }) => (
+            <p key={id}>
+              You asked{' '}
+              <Link className="market-quiet" href={`/deals/offers/${id}`}>
+                {other.displayName}
+              </Link>{' '}
+              for {money(amountCents)}, <TimeLeft until={expiresAt} onEnd={waiting.reload} />
+            </p>
+          ))}
+          {elsewhere.map(({ slab: one, best, count }) => (
+            <Button key={slabName(one)} onTap={() => onGrade(one)}>
+              {count === 1 ? `Offer ${money(best.amountCents)}` : `${count} offers`} waiting for{' '}
+              {slabName(one)}
+            </Button>
+          ))}
+        </div>
+      )}
       {more}
       {others > 0 && (
         <Button key="others" href="/deals">

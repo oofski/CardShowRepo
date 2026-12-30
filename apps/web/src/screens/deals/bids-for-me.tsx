@@ -12,6 +12,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { usePayments, useShop } from '../../person.tsx';
 import { Link } from '../../router.tsx';
+import { copyName } from '../../text/copy-name.ts';
 import { money } from '../../text/money.ts';
 import { copyProblem } from '../../text/states.ts';
 import { PaymentsOff } from './PaymentsOff.tsx';
@@ -24,22 +25,6 @@ export default function BidsForMe() {
 }
 
 type Copy = BidForSeller['items'][number];
-
-/** What tells one copy from the next one. */
-const copyName = ({ certNumber, serial, priceCents }: Copy): string =>
-  [
-    certNumber && `No. ${certNumber}`,
-    serial,
-    priceCents === null ? 'no price' : `you ask ${money(priceCents)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-/** Those that can go to the bid now. */
-const copiesFor = ({ items }: BidForSeller) =>
-  items
-    .filter(({ refusal }) => refusal === null)
-    .map((copy) => ({ id: copy.id, label: copyName(copy) }));
 
 function Bids({ sellerId }: { sellerId: string }) {
   const bids = useList('GET /v1/seller/bids', { query: { sellerId } });
@@ -78,7 +63,7 @@ function Bids({ sellerId }: { sellerId: string }) {
                         kind="second"
                         isBusy={accept.isSending && bid.id === tapped?.id}
                         isDisabled={accept.isSending && bid.id !== tapped?.id}
-                        onTap={() => sell(bid, copiesFor(bid))}
+                        onTap={() => sell(bid)}
                         needsConnection
                       >
                         Sell for {money(bid.amountCents)}

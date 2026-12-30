@@ -39,10 +39,11 @@
   margin-left: -6px; /* the arrow has air at its left */
 }
 
-/* The card. A photo that is not cut out has the width of a raw card and small corners. */
+/* The card. A photo that is not cut out has the width of a raw card and small corners. On a low phone it is smaller: the
+   main button and what belongs to it stand in the first view, or nobody sees an offer that runs out. */
 .market-card {
   display: block;
-  width: 212px;
+  width: clamp(112px, (100svh - 541px) * 0.7, 212px);
   max-width: 100%;
   margin: 0 auto;
 }
@@ -94,7 +95,7 @@
 @media (max-width: 639px) {
   .market-grades .chips.wrap.plain {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(max(4.75rem, 25%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(4.25rem, 25%), 1fr));
     margin: 0;
   }
   .market-grades .chips.plain .chip {
@@ -165,6 +166,15 @@
   margin: var(--s2) 0 var(--s1);
   color: var(--ink-2);
   text-wrap: balance;
+}
+/* What waits for another grade, and what a buyer has not answered yet. */
+.market-also {
+  flex: 1 0 100%;
+}
+.market-also .button {
+  margin: 0;
+  padding: 6px 0;
+  text-align: left;
 }
 .market-quiet {
   font-weight: 600;
@@ -462,6 +472,7 @@
   }
   /* The words stand below all of the buttons. */
   .market-know,
+  .market-also,
   .market-problems {
     order: 1;
   }

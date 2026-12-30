@@ -4,6 +4,7 @@ import type { Answer } from '../../api/call.ts';
 import type { BidForSeller, Offer } from '../../api/schema.ts';
 import type { Item } from '../../offline/copy.ts';
 import { gradeText } from '../../text/card-name.ts';
+import { copyName } from '../../text/copy-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import { placeText, tableText } from '../../text/place.ts';
 import { dateIn, showDay } from '../../text/times.ts';
@@ -57,6 +58,45 @@ export function stockOf(
   );
 }
 
+/** Any own copy, and its grade. */
+export interface InGrade {
+  id: string;
+  /** Its grade is missing while nobody has said it. */
+  slab: { grader: NonNullable<Slab>['grader']; grade: string | null } | null;
+}
+
+/**
+ * Whether an own copy is on hold. Every hold comes from an offer, also that of a bid that was taken and of a card that is
+ * not paid yet, and the page looks at the offers again and again. So they decide. Only what is newer than they are can know
+ * of one more. `offers`: for all that the shop has, and undefined while the page does not know them. `offersAt`: from when.
+ */
+export function holdsBy(offers: readonly Offer[] | undefined, offersAt: number) {
+  const held = new Set(offers?.filter(isHolding).map(({ itemId }) => itemId));
+  return (id: string, isOnHold: boolean, seenAt: number): boolean =>
+    held.has(id) || (isOnHold && (offers === undefined || seenAt > offersAt));
+}
+export const isHolding = ({ hold }: Offer): boolean => hold?.isActive === true;
+
+/**
+ * The market with the prices of the copies that the page has, for the grades of which it has all. The two come in two
+ * answers, and no number may contradict the next one. By the rule of the API: one on hold is not to be had, and one that is
+ * coming soon has no price.
+ */
+export function withAsks<T extends Pick<Market, 'grades'>>(
+  market: T,
+  listings: readonly Listing[],
+  isWhole: (slab: Slab) => boolean,
+): T {
+  const grades = market.grades.map((group) => {
+    if (!isWhole(group.slab)) return group;
+    const all = listings.filter(({ slab }) => isSameSlab(slab, group.slab));
+    const prices = all.filter(isToBuy).flatMap(({ price }) => price.cents ?? []);
+    const lowestCents = prices.length === 0 ? null : Math.min(...prices);
+    return { ...group, asks: { count: all.length, lowestCents } };
+  });
+  return { ...market, grades };
+}
+
 /** An own copy of this card in this grade. */
 export interface Mine {
   id: string;
@@ -66,6 +106,8 @@ export interface Mine {
   isForSale: boolean;
   isComingSoon: boolean;
   isOnHold: boolean;
+  /** Somebody can buy it online and get it by post. Only then it can go to a bid. */
+  isSent: boolean;
   /** Where buyers find it: "at Booth 214". Undefined while the page does not know it. */
   place: string | undefined;
   /** It is for sale, and no buyer can know where. */
@@ -96,13 +138,11 @@ function placeOfMine(listing: Listing, about: About): string | undefined {
 }
 
 const nameOf = (item: Item | undefined, priceCents: number | null): string =>
-  [
-    item?.slab?.certNumber && `No. ${item.slab.certNumber}`,
-    item?.serial,
-    priceCents === null ? 'no price' : `you ask ${money(priceCents)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  copyName({
+    certNumber: item?.slab?.certNumber ?? null,
+    serial: item?.serial ?? null,
+    priceCents,
+  });
 
 /**
  * The own copies, the cheapest first. What everybody sees comes from the list of the page, which is newer than the
@@ -142,6 +182,7 @@ export function mineOf(
       isForSale: !isComingSoon,
       isComingSoon,
       isOnHold: one.isOnHold,
+      isSent: isSent(one, about),
       place,
       isLost: !isComingSoon && place === undefined,
       watchers: one.watchers,
@@ -158,6 +199,7 @@ export function mineOf(
       isForSale: isShown && item.visibility !== 'teaser',
       isComingSoon: item.visibility === 'teaser',
       isOnHold: item.saleState === 'reserved',
+      isSent: item.visibility === 'live' && isSent(item, about),
       place: undefined,
       isLost: false, // only the list says where one is
       watchers: item.watchers,
@@ -167,13 +209,20 @@ export function mineOf(
   return mine.sort((a, b) => (a.priceCents ?? Infinity) - (b.priceCents ?? Infinity) || 0);
 }
 
-/** The grade with which the page begins: an own one, or that of the most sales, or that of the most copies. */
+/**
+ * The grade with which the page begins: the own one for which the best offer waits, or an own one, or that of the most
+ * sales, or that of the most copies. `best`: that offer.
+ */
 export function firstGrade(
   { grades }: Pick<Market, 'grades'>,
-  stock: readonly Item[],
+  stock: readonly InGrade[],
   payments: boolean,
+  best?: Offer,
 ): Slab {
-  const own = grades.find(({ slab }) => stock.some((item) => isSameSlab(item.slab, slab)));
+  const wanted = stock.find(({ id }) => id === best?.itemId);
+  const own =
+    (wanted && grades.find(({ slab }) => isSameSlab(wanted.slab, slab))) ??
+    grades.find(({ slab }) => stock.some((item) => isSameSlab(item.slab, slab)));
   const [most] = grades.toSorted(
     (a, b) => (payments ? b.sales.count - a.sales.count : 0) || b.asks.count - a.asks.count,
   );
@@ -194,17 +243,16 @@ export type Lead =
   | { what: 'price' }
   | { what: 'list' };
 
-/** The offers that this person can say yes to now, the best first, and of two the same the one that ends first. */
-export const waitingOf = (
+/** Those for these cards that somebody can still say yes to, the best first, and of two the same the one that ends first. */
+const openOf = (
   offers: readonly Offer[],
-  mine: readonly Mine[],
+  mine: readonly { id: string }[],
   { now, payments }: About,
 ): Offer[] =>
   offers
     .filter(
-      ({ itemId, status, isYourTurn, expiresAt, channel }) =>
+      ({ itemId, status, expiresAt, channel }) =>
         status === 'open' &&
-        isYourTurn &&
         Date.parse(expiresAt) > now &&
         // One that began online can only end while nobody can pay online.
         (channel === 'booth' || payments) &&
@@ -214,6 +262,58 @@ export const waitingOf = (
       (a, b) =>
         b.amountCents - a.amountCents || Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || 0,
     );
+
+/** The offers that this person can say yes to now, the best first. */
+export const waitingOf = (...about: Parameters<typeof openOf>): Offer[] =>
+  openOf(...about).filter(({ isYourTurn }) => isYourTurn);
+
+/** What this shop has asked a buyer for, who has not answered yet. */
+export const askedOf = (...about: Parameters<typeof openOf>): Offer[] =>
+  openOf(...about).filter(({ isYourTurn }) => !isYourTurn);
+
+/** The offers that wait in the other grades, for each grade the best one and how many there are. `own`: in all grades. */
+export function waitingElsewhere(
+  offers: readonly Offer[],
+  own: readonly InGrade[],
+  slab: Slab,
+  about: About,
+): { slab: Slab; best: Offer; count: number }[] {
+  const found: { slab: Slab; best: Offer; count: number }[] = [];
+  for (const offer of waitingOf(offers, own, about)) {
+    const one = own.find(({ id }) => id === offer.itemId)?.slab;
+    // No page is about a slab whose grade nobody has said.
+    if (one === undefined || one?.grade === null || isSameSlab(one, slab)) continue;
+    const before = found.find((group) => isSameSlab(one, group.slab));
+    if (before) before.count += 1;
+    else
+      found.push({ slab: one && { grader: one.grader, grade: one.grade }, best: offer, count: 1 });
+  }
+  return found;
+}
+
+/**
+ * The own copy that the page asks the API about, which gives the bids for one at a time. Only one that is sent can go to a
+ * bid, and none for less than the bid. So it is the dearest of those, and "Ask me" counts as the dearest. Of any other one
+ * the API says why not. `mine`: the cheapest first, see mineOf().
+ */
+export function toAskAbout(mine: readonly Mine[]): Mine | undefined {
+  const free = mine.filter(({ isForSale, isOnHold }) => isForSale && !isOnHold);
+  return free.findLast(({ isSent }) => isSent) ?? free.at(-1) ?? mine[0];
+}
+
+/** The other own copies that can go to this bid, by the rules of the API. It has not been asked about them. */
+export const othersFor = (
+  { amountCents, items }: Pick<BidForSeller, 'amountCents' | 'items'>,
+  mine: readonly Mine[],
+): Mine[] =>
+  mine.filter(
+    ({ id, isForSale, isOnHold, isSent, priceCents }) =>
+      isForSale &&
+      isSent &&
+      !isOnHold &&
+      (priceCents === null || priceCents >= amountCents) &&
+      items.every((item) => item.id !== id),
+  );
 
 /** The best offer that ends when an own card costs less than it: a buyer never pays more than the price. */
 export const endedBy = (
@@ -238,6 +338,10 @@ const bestBid = (bids: readonly BidForSeller[]): BidForSeller | undefined =>
     .filter(({ items }) => items.some(({ refusal }) => refusal === null))
     .toSorted((a, b) => b.amountCents - a.amountCents)[0];
 
+/** For whom one of these cards is on hold. */
+export const holderOf = (offers: readonly Offer[], ids: readonly string[]): Offer | undefined =>
+  offers.find((offer) => isHolding(offer) && ids.some((id) => id === offer.itemId));
+
 /** What leads. An offer goes before a bid that is not higher: it is as much money, and it ends. */
 export function leadOf(
   {
@@ -258,10 +362,13 @@ export function leadOf(
   }
   const held = mine.filter(({ isOnHold }) => isOnHold);
   if (held.length > 0) {
-    const holder = offers.find(
-      ({ itemId, hold }) => hold?.isActive === true && held.some(({ id }) => id === itemId),
-    );
-    return { what: 'held', offer: holder };
+    return {
+      what: 'held',
+      offer: holderOf(
+        offers,
+        held.map(({ id }) => id),
+      ),
+    };
   }
   const [hidden] = isFree;
   return hidden ? { what: 'publish', mine: hidden } : { what: 'list' };
@@ -280,6 +387,7 @@ export interface Ask {
   more: string;
   price: Listing['price'];
   isMine: boolean;
+  isOnHold: boolean;
   /** People can pay for it online. */
   isOnline: boolean;
   ids: string[];
@@ -330,6 +438,7 @@ export function asksOf(
         more: more.filter(Boolean).join(', '),
         price,
         isMine,
+        isOnHold: first.isOnHold,
         isOnline: isSent(first, about) && price.cents !== null && !first.isOnHold,
         ids: all.map(({ id }) => id),
       },
@@ -339,6 +448,11 @@ export function asksOf(
     (a, b) => (a.price.cents ?? Infinity) - (b.price.cents ?? Infinity) || 0,
   );
 }
+
+/** The least that somebody can buy one for now without coming to this person, for whoever thinks about a price. */
+export const lowestOfOthers = (asks: readonly Ask[]): number | undefined =>
+  asks.find(({ isMine, isOnHold, price }) => !isMine && !isOnHold && price.cents !== null)?.price
+    .cents ?? undefined;
 
 /** Two shops can have the same name, but never the same handle. Then it stands below the name. */
 const withHandles = (asks: readonly Ask[]): Ask[] =>
@@ -415,7 +529,14 @@ export function factsOfAsks(
     figures,
     gradeCount,
     isMore,
-  }: { figures: readonly Figure[]; gradeCount: number; isMore: boolean },
+    isOnlyMine = false,
+  }: {
+    figures: readonly Figure[];
+    gradeCount: number;
+    isMore: boolean;
+    /** Nobody else asks anything in this grade. */
+    isOnlyMine?: boolean;
+  },
 ): (readonly [name: string, value: string])[] {
   const toBuy = listings.filter(isToBuy);
   const prices = toBuy
@@ -423,7 +544,7 @@ export function factsOfAsks(
     .flatMap(({ price }) => price.cents ?? []);
   const highest = prices.length === 0 ? '' : money(Math.max(...prices));
   return [
-    ...(highest !== '' && !isMore && figures.every(({ value }) => value !== highest)
+    ...(highest !== '' && !isMore && !isOnlyMine && figures.every(({ value }) => value !== highest)
       ? [['Highest ask', highest] as const]
       : []),
     ...(gradeCount > 1 && toBuy.length > 0

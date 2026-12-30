@@ -129,28 +129,37 @@ export function SellTo({ group, bids, bidCount, onSell }: SellToProps) {
 
 interface BuyFromProps {
   asks: readonly Ask[];
+  /** Nobody else has one. */
+  isOnlyMine: boolean;
   /** There are more than the page has loaded. */
   isMore: boolean;
   onMessage: (itemId: string) => void;
   onPrice: (itemIds: readonly string[]) => unknown;
+  /** Where somebody sees what holds these own ones. Their price cannot be changed until it is over. */
+  holdOf: (itemIds: readonly string[]) => string;
 }
 
-/** Who else has one, the cheapest first, and the own one among them. */
-export function BuyFrom({ asks, isMore, onMessage, onPrice }: BuyFromProps) {
+/** Who has one, the cheapest first, and the own one among them. */
+export function BuyFrom(props: BuyFromProps) {
+  const { asks, isOnlyMine, isMore, onMessage, onPrice, holdOf } = props;
   const [isAll, setAll] = useState(false);
   const shown = isAll ? asks : shortList(asks, ROWS);
   return (
-    <Book title="Buy from">
+    <Book title={isOnlyMine ? 'Yours' : 'Buy from'}>
       <ul className="market-rows">
-        {shown.map(({ key, who, more, price, isMine, isOnline, ids }) => {
+        {shown.map(({ key, who, more, price, isMine, isOnHold, isOnline, ids }) => {
           const [id = ''] = ids;
           const text = priceText(price);
+          // Below "Yours" nobody has to read "You" in each row. The place is what tells one from the next.
+          const names = isOnlyMine && who === 'You' && more ? { who: more } : { who, more };
           const act = isMine
-            ? { word: 'Change', spoken: `Change my price, ${text}`, onTap: () => onPrice(ids) }
+            ? isOnHold
+              ? { word: 'Open', spoken: `Open what is on hold, ${text}`, href: holdOf(ids) }
+              : { word: 'Change', spoken: `Change my price, ${text}`, onTap: () => onPrice(ids) }
             : isOnline
               ? { word: 'Buy', spoken: `Buy from ${who} for ${text}`, href: `/items/${id}` }
               : { word: 'Message', spoken: `Message ${who}, ${text}`, onTap: () => onMessage(id) };
-          return <Row key={key} who={who} more={more} price={text} isMine={isMine} act={act} />;
+          return <Row key={key} {...names} price={text} isMine={isMine} act={act} />;
         })}
       </ul>
       {shown.length < asks.length && (

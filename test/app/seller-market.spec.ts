@@ -13,6 +13,7 @@ import {
   refuse,
   takePicture,
   test,
+  type World,
 } from './person.ts';
 
 // The page of one card for somebody who sells. What leads, and where each number comes from, is in
@@ -210,7 +211,9 @@ test('a seller sees the prices of all grades, the own one and who else has it', 
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(card.player);
   await expect(main(page).getByRole('heading', { name: card.player })).toBeVisible();
-  await expect(main(page).getByText(`2023 Donruss Optic #${card.cardNumber}`)).toBeVisible();
+  await expect(
+    main(page).getByText(`2023 Donruss Optic Pink #${card.cardNumber}, PSA\u00a010`),
+  ).toBeVisible();
   await expect(figure(page, 'Low ask')).toHaveText('$85');
   await expect(figure(page, 'Your price')).toHaveText('$88');
   await expect(figure(page, 'For sale')).toHaveText('6'); // the one that is coming soon is not
@@ -309,7 +312,7 @@ test('an offer that waits leads, asks before it holds the card, and then says fo
     'You',
     'Booth 214, On hold',
     '$88',
-    'Change',
+    'Open',
   ]);
   await sayNothingAboutPaying(page);
 });
@@ -571,6 +574,361 @@ test.describe('the own price', () => {
     // What a card has cost is only for the owner.
     await expect(page.getByText(/you get/i)).toHaveCount(0);
   });
+});
+
+/** With a clock that the test can move. What the page looks at by itself it then looks at again. */
+async function openWithClock(seller: Person, path: string): Promise<Page> {
+  const page = await seller.open('/health');
+  await page.clock.install();
+  await page.goto(path);
+  await isThere(page);
+  return page;
+}
+/** Somebody has looked at something else for a while, and is back in the app. */
+async function comeBack(page: Page): Promise<void> {
+  await page.clock.fastForward(16_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+}
+const sellAtBooth = (person: Person, itemId: string, showId: string) =>
+  person.ask('POST /v1/items/{itemId}/mark-sold', {
+    path: { itemId },
+    body: { clientId: crypto.randomUUID(), priceCents: 8_000, showId },
+  });
+
+test.describe('what others do while the page is open', () => {
+  test('a colleague accepts the offer, and then the hold is over', async ({ people, world }) => {
+    const { me, north, card } = await addBooths(people);
+    const { id, cardId } = await add(people, me, card, { cents: 8_800 });
+    await add(people, north, card, { cents: 9_000 });
+    const staff = await people.addStaff(me);
+    const sam = await people.addPerson({ displayName: 'Sam Field' });
+    const { id: offerId } = await offer(sam, id, 8_000);
+    const page = await openWithClock(me, `/cards/${cardId}`);
+    await expect(solid(page)).toHaveText('Accept $80');
+    await expect(figure(page, 'Low ask')).toHaveText('$88');
+    await staff.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
+    await page.clock.fastForward(36_000);
+    await expect(solid(page)).toHaveText('Open the offer');
+    await expect(solid(page)).toHaveAttribute('href', `/deals/offers/${offerId}`);
+    await expect(main(page).getByText(/^On hold for Sam Field at \$80, /)).toBeVisible();
+    await expect(figure(page, 'Low ask')).toHaveText('$90');
+    // The own row leads to the offer too: its price cannot be changed now.
+    expect((await rowsOf(part(page, 'Buy from')))[0]).toEqual([
+      'You',
+      'Booth 214, On hold',
+      '$88',
+      'Open',
+    ]);
+    await expect(part(page, 'Buy from').getByRole('link')).toHaveAttribute(
+      'href',
+      `/deals/offers/${offerId}`,
+    );
+
+    await world.query(
+      `update app.reservations set expires_at = now() + interval '7 seconds' where item_id = $1`,
+      [id],
+    );
+    await page.goto(`/cards/${cardId}?again`);
+    await expect(main(page).getByText(/^On hold for Sam Field at \$80, 0:0\d left$/)).toBeVisible();
+    await expect(solid(page)).toHaveText('Change my price', { timeout: 20_000 });
+    await expect(main(page).getByText('Buyers find yours at Booth 214.')).toBeVisible();
+    await expect(figure(page, 'Low ask')).toHaveText('$88');
+    expect((await rowsOf(part(page, 'Buy from')))[0]).toEqual([
+      'You',
+      'Booth 214',
+      '$88',
+      'Change',
+    ]);
+  });
+
+  test('a colleague sells the card at the booth', async ({ people }) => {
+    const { me, north, card } = await addBooths(people);
+    const first = await add(people, me, card, { cents: 8_800 });
+    const second = await add(people, me, card, { cents: 8_900 });
+    const third = await add(people, me, card, { cents: 9_000 });
+    await add(people, north, card);
+    const staff = await people.addStaff(me);
+    await offer(await people.addPerson({ displayName: 'Sam Field' }), first.id, 8_000);
+    const page = await openWithClock(me, `/cards/${first.cardId}`);
+    await expect(solid(page)).toHaveText('Accept $80');
+    // The offer for it ends, and that says that something has happened to the card.
+    await sellAtBooth(staff, first.id, me.showId);
+    await page.clock.fastForward(36_000);
+    await expect(figure(page, 'Your price')).toHaveText('$89');
+    await expect(solid(page)).toHaveText('Change my price');
+    // Nothing says it of the other one, but whoever comes back to the page sees it.
+    await sellAtBooth(staff, second.id, me.showId);
+    await comeBack(page);
+    await expect(figure(page, 'Your price')).toHaveText('$90');
+    // And it does not stay like that on a phone that lies on the table.
+    await sellAtBooth(staff, third.id, me.showId);
+    await page.clock.fastForward(130_000);
+    await expect(solid(page)).toHaveText('List yours');
+    await expect(figure(page, 'Your price')).toHaveCount(0);
+    expect(await rowsOf(part(page, 'Buy from'))).toEqual([
+      ['Northside Cards', 'Booth 22', '$85', 'Message'],
+    ]);
+  });
+
+  test('somebody else lists one for less: all numbers are of the same moment', async ({
+    people,
+  }) => {
+    const { me, north, hill, card } = await addBooths(people);
+    const { cardId } = await add(people, me, card, { cents: 8_800 });
+    await add(people, north, card);
+    const page = await openWithClock(me, `/cards/${cardId}`);
+    await expect(figure(page, 'For sale')).toHaveText('2');
+    const sheet = dialog(page, 'Change my price');
+    const isLowest = async (price: string, count: string) => {
+      await expect(figure(page, 'Low ask')).toHaveText(price);
+      await expect(button(page, `PSA 10 ${price}`)).toHaveAttribute('aria-pressed', 'true');
+      await expect(figure(page, 'For sale')).toHaveText(count);
+      expect((await rowsOf(part(page, 'Buy from')))[0]).toEqual([
+        'Hillcrest Cards',
+        price,
+        'Message',
+      ]);
+      await solid(page).click();
+      await expect(sheet.getByText(/^The lowest price of the others/)).toHaveText(
+        `The lowest price of the others is ${price}.`,
+      );
+      await page.keyboard.press('Escape');
+    };
+    await add(people, north, card, { grade: '9', cents: 4_100 }); // so that the grades stand there
+    await add(people, hill, card, { cents: 7_000 });
+    await comeBack(page);
+    await isLowest('$70', '3');
+
+    // The same after going to another page and back.
+    await page.getByRole('navigation').getByRole('link', { name: 'Inventory' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+    await add(people, hill, card, { cents: 6_500 });
+    await page.clock.fastForward(16_000);
+    await page.goBack();
+    await isLowest('$65', '4');
+  });
+});
+
+test('the lowest price of the others is one that somebody can pay', async ({ people }) => {
+  const { me, north, hill, card } = await addBooths(people);
+  const { cardId } = await add(people, me, card, { cents: 8_800 });
+  await add(people, hill, card);
+  const { id } = await add(people, north, card, { cents: 7_000 });
+  const { id: offerId } = await offer(await people.addPerson(), id, 6_500);
+  await north.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
+  const page = await me.open(`/cards/${cardId}`);
+  await isThere(page);
+  await expect(figure(page, 'Low ask')).toHaveText('$85');
+  expect((await rowsOf(part(page, 'Buy from')))[0]).toEqual([
+    'Northside Cards',
+    'Booth 22, On hold',
+    '$70',
+    'Message',
+  ]);
+  await solid(page).click();
+  await expect(
+    dialog(page, 'Change my price').getByText('The lowest price of the others is $85.'),
+  ).toBeVisible();
+});
+
+test('an offer for another grade shows, and so does what a buyer has to answer', async ({
+  people,
+}) => {
+  const { me, north, card } = await addBooths(people);
+  const ten = await add(people, me, card, { cents: 8_800 });
+  const nine = await add(people, me, card, { grade: '9', cents: 4_500 });
+  await add(people, north, card, { cents: 9_000 });
+  const sam = await people.addPerson({ displayName: 'Sam Field' });
+  const maya = await people.addPerson({ displayName: 'Maya Patel' });
+  await offer(sam, nine.id, 4_000);
+  const { id: offerId } = await offer(maya, ten.id, 7_500);
+  const counter = await me.ask('POST /v1/offers/{offerId}/counter', {
+    path: { offerId },
+    body: { amountCents: 8_200 },
+  });
+  const page = await openWithStock(me);
+  // It begins where somebody waits.
+  await page.goto(`/cards/${ten.cardId}`);
+  await expect(solid(page)).toHaveText('Accept $40');
+  await expect(button(page, /^PSA 9 /)).toHaveAttribute('aria-pressed', 'true');
+  await expect(main(page).getByText('You asked')).toHaveCount(0);
+
+  await button(page, /^PSA 10 /).click();
+  await expect(solid(page)).toHaveText('Change my price');
+  const asked = main(page).getByText(/^You asked Maya Patel for \$82, \d+ min left$/);
+  await expect(asked).toBeVisible();
+  await expect(asked.getByRole('link')).toHaveAttribute('href', `/deals/offers/${counter.id}`);
+  await checkSizes(page, 'seller-market-other-grade');
+  await button(page, 'Offer $40 waiting for PSA 9').click();
+  await expect(page).toHaveURL(`/cards/${ten.cardId}?grader=PSA&grade=9`);
+  await expect(solid(page)).toHaveText('Accept $40');
+  await expect(main(page).getByText(/waiting for/)).toHaveCount(0);
+
+  // A lower price ends the own one too, and it is not called an offer of the buyer.
+  await button(page, /^PSA 10 /).click();
+  await solid(page).click();
+  const sheet = dialog(page, 'Change my price');
+  await sheet.getByLabel('My price').fill('81');
+  await expect(
+    sheet.getByText('Your offer to Maya Patel for $82 ends with this price.'),
+  ).toBeVisible();
+});
+
+test('on a new phone the page does not wait for the inventory', async ({ people }) => {
+  const { me, north, card } = await addBooths(people);
+  const { id, cardId } = await add(people, me, card, { cents: 8_800 });
+  await add(people, north, card);
+  const hidden = newCard();
+  const mine = await add(people, me, hidden, { visibility: 'private' });
+  const { cardId: hiddenId } = await add(people, north, hidden);
+  await offer(await people.addPerson({ displayName: 'Sam Field' }), id, 8_000);
+  const page = await me.open('/health');
+  const waiting: (() => void)[] = [];
+  let isSlow = true;
+  await page.route(
+    (url) => url.pathname === '/v1/items',
+    async (route) => {
+      if (isSlow) await new Promise<void>((go) => waiting.push(go));
+      await route.continue();
+    },
+  );
+  await page.goto(`/cards/${cardId}`);
+  await expect(figure(page, 'Low ask')).toHaveText('$85');
+  await expect(part(page, 'Buy from').getByRole('listitem')).toHaveCount(2);
+  // The own one is in the list of the page, so its price and what to do are known.
+  await expect(figure(page, 'Your price')).toHaveText('$88');
+  await expect(solid(page)).toHaveText('Accept $80');
+
+  // Only the inventory knows of one that nobody else sees. Until then the page says nothing about it, and keeps the room.
+  await page.goto(`/cards/${hiddenId}`);
+  await expect(figure(page, 'Low ask')).toHaveText('$85');
+  await expect(part(page, 'Buy from')).toBeVisible();
+  const does = page.locator('.market-does');
+  await expect(does).toHaveAttribute('aria-busy', 'true');
+  await expect(solid(page)).toHaveCount(0);
+  const top = async () => (await part(page, 'Buy from').boundingBox())?.y ?? 0;
+  const before = await top();
+  await check(page);
+  isSlow = false;
+  for (const go of waiting) go();
+  await expect(solid(page)).toHaveText('Put mine up for sale');
+  await expect(solid(page)).toHaveAttribute('href', `/inventory/${mine.id}`);
+  expect(Math.abs((await top()) - before)).toBeLessThan(24);
+});
+
+test('the main button and what belongs to it are in the first view, also on a low phone', async ({
+  people,
+}) => {
+  const { me, north, card } = await addBooths(people);
+  const { id, cardId } = await add(people, me, card, { cents: 8_800, hasPhoto: true });
+  for (const [grade, cents] of [
+    ['10', 8_500],
+    ['9', 4_100],
+    ['8', 2_400],
+    [null, 1_200],
+  ] as const) {
+    await add(people, north, card, { grade, cents });
+  }
+  await offer(await people.addPerson({ displayName: 'Sam Field' }), id, 8_000);
+  const page = await me.open(`/cards/${cardId}`);
+  await isThere(page);
+  await expect(solid(page)).toHaveText('Accept $80');
+  const tops = () =>
+    page
+      .getByRole('group', { name: 'Grade' })
+      .getByRole('button')
+      .evaluateAll((chips) => new Set(chips.map((chip) => chip.getBoundingClientRect().top)).size);
+  for (const [width, height] of [
+    [390, 844],
+    [390, 740],
+    [390, 664],
+    [375, 667],
+    [360, 640],
+    [320, 700],
+  ] as const) {
+    await test.step(`${width} x ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      const know = await page.locator('.market-know').boundingBox();
+      const bar = await page.locator('.tabs').boundingBox();
+      expect((know?.y ?? 0) + (know?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+      expect(await tops()).toBe(1);
+      await check(page);
+    });
+  }
+});
+
+test('for a card of the second shop the sheet knows the offers of that shop', async ({
+  people,
+  world,
+}) => {
+  const { me, north, card } = await addBooths(people);
+  const { showId } = me;
+  const second = await people.addSeller({ displayName: 'Second Shop', table: '9', showId });
+  await world.query(
+    `insert into app.seller_members (id, seller_id, user_id, role)
+       values (gen_random_uuid(), $1, $2, 'staff')`,
+    [second.sellerId, me.id],
+  );
+  const { cardId } = await add(people, me, card, { cents: 8_800 });
+  await add(people, north, card);
+  const theirs = await add(people, second, card, { cents: 8_600 });
+  await offer(await people.addPerson({ displayName: 'Sam Field' }), theirs.id, 8_400);
+  const page = await me.open('/health');
+  await page.goto(`/cards/${cardId}`);
+  await isThere(page);
+  const first = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.endsWith(':me')) ?? '';
+    return key.replace(/me$/, 'shop');
+  });
+  await page.evaluate(([key, id]) => localStorage.setItem(key ?? '', JSON.stringify(id)), [
+    first,
+    me.sellerId,
+  ] as const);
+  await page.reload();
+  await isThere(page);
+  expect(await rowsOf(part(page, 'Buy from'))).toEqual([
+    ['Northside Cards', 'Booth 22', '$85', 'Message'],
+    ['Second Shop', 'Booth 9', '$86', 'Change'],
+    ['You', 'Booth 214', '$88', 'Change'],
+  ]);
+  await tapRow(page, 'Buy from', 'Second Shop');
+  const sheet = dialog(page, 'Change my price');
+  await expect(sheet.getByLabel('My price')).toHaveValue('86');
+  await sheet.getByLabel('My price').fill('82');
+  await expect(
+    sheet.getByText('The offer of Sam Field for $84 ends with this price.'),
+  ).toBeVisible();
+
+  // Without them the price can be changed all the same, and the sheet says what it does not know.
+  await page.goto('/health');
+  await refuse(page, 'GET /v1/deals', { status: 400, code: 'invalid_request', times: 40 });
+  await page.goto(`/cards/${cardId}`);
+  await tapRow(page, 'Buy from', 'Second Shop');
+  await expect(sheet.getByRole('alert')).toContainText('The offers for it did not load.');
+  await expect(sheet.getByLabel('My price')).toHaveValue('86');
+  await check(page);
+});
+
+test('the only seller with two prices sees both, and none of them as that of somebody else', async ({
+  people,
+}) => {
+  const { me, card } = await addBooths(people);
+  const { cardId } = await add(people, me, card, { cents: 8_800 });
+  await add(people, me, card, { cents: 9_000 });
+  const page = await me.open(`/cards/${cardId}`);
+  await isThere(page);
+  await expect(figure(page, 'Your price')).toHaveText('$88');
+  await expect(part(page, 'Buy from')).toHaveCount(0);
+  expect(await rowsOf(part(page, 'Yours'))).toEqual([
+    ['Booth 214', '$88', 'Change'],
+    ['Booth 214', '$90', 'Change'],
+  ]);
+  await expect(main(page).getByText('Highest ask')).toHaveCount(0);
+  await check(page);
+  await tapRow(page, 'Yours', '$90');
+  await expect(dialog(page, 'Change my price').getByLabel('My price')).toHaveValue('90');
 });
 
 test('a tap anywhere in a row writes to its seller', async ({ people }) => {
@@ -1088,5 +1446,116 @@ test.describe('while people can pay online', () => {
     await tapRow(page, 'Buy from', 'Northside Cards');
     await expect(page).toHaveURL(/\/items\//);
     await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
+  });
+
+  /** Somebody who pays online, and what they would pay. Others only see it from the next full hour on. */
+  async function bidFor(people: People, world: World, cardId: string, amountCents: number) {
+    const buyer = await people.addBuyer();
+    const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+    await buyer.ask('POST /v1/bids', {
+      body: {
+        cardId,
+        slab: { grader: 'PSA', grade: '10' },
+        amountCents,
+        isAnonymous: false,
+        paymentMethodId: paymentMethods[0]?.id ?? '',
+      },
+    });
+    await world.query(
+      `update app.bids set created_at = created_at - interval '2 hours' where buyer_id = $1`,
+      [buyer.id],
+    );
+  }
+
+  test('"Sell" always does something, also when the page has an old price of the card', async ({
+    people,
+    world,
+  }) => {
+    const { me, north, card } = await addBooths(people);
+    await people.allowPayouts(me);
+    const { id, cardId } = await add(people, me, card, {
+      cents: 9_000,
+      ships: true,
+      hasPhoto: true,
+    });
+    await add(people, north, card);
+    const staff = await people.addStaff(me);
+    await bidFor(people, world, cardId, 7_800);
+    const setPrice = async (who: Person, priceCents: number) => {
+      const { version } = await who.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+      await who.ask('PATCH /v1/items/{itemId}', {
+        path: { itemId: id },
+        body: { version, priceCents },
+      });
+    };
+    await setPrice(me, 7_000);
+    const page = await me.open('/health');
+    await page.clock.install();
+    let old: string | undefined;
+    // What the page knows of the copies stays as it was at first, as when a request gets lost on the way.
+    await page.route('**/v1/listings?*', async (route) => {
+      const response = await route.fetch();
+      old ??= await response.text();
+      await route.fulfill({ response, body: old });
+    });
+    await page.goto(`/cards/${cardId}`);
+    await isThere(page);
+    await expect(solid(page)).toHaveText('Change my price');
+    await setPrice(staff, 8_800);
+    await comeBack(page);
+    await expect(solid(page)).toHaveText('Sell for $78');
+    await solid(page).click();
+    const question = dialog(page, 'Sell for $78?');
+    await expect(question).toBeVisible();
+    await question.getByRole('button', { name: 'Not now' }).click();
+    await tapRow(page, 'Sell to', 'Jordan Lee');
+    await question.getByRole('button', { name: 'Sell for $78' }).click();
+    await expect(page).toHaveURL(/\/deals\/sales\//);
+  });
+
+  test('of several own ones only those that are sent can go to a bid', async ({
+    people,
+    world,
+  }) => {
+    const { me, north, card } = await addBooths(people);
+    await people.allowPayouts(me);
+    const cheap = await add(people, me, card, { cents: 8_000, ships: true, hasPhoto: true });
+    const dear = await add(people, me, card, { cents: 8_800, hasPhoto: true });
+    await add(people, north, card, { cents: 9_500 });
+    await bidFor(people, world, cheap.cardId, 7_800);
+    const send = async (itemId: string, ships: boolean) => {
+      const { version } = await me.ask('GET /v1/items/{itemId}', { path: { itemId } });
+      await me.ask('PATCH /v1/items/{itemId}', { path: { itemId }, body: { version, ships } });
+    };
+    const page = await me.open(`/cards/${cheap.cardId}`);
+    await isThere(page);
+    // The dearer one is only at the booth.
+    const question = dialog(page, 'Sell for $78?');
+    const which = dialog(page, 'Which one do you sell?');
+    for (const [first, second] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      await send(cheap.id, first);
+      await send(dear.id, second);
+      await page.reload();
+      await isThere(page);
+      await expect(solid(page)).toHaveText('Sell for $78');
+      await solid(page).click();
+      await expect(question).toBeVisible();
+      await expect(which).toHaveCount(0);
+      await question.getByRole('button', { name: 'Not now' }).click();
+    }
+    await send(cheap.id, true);
+    await page.reload();
+    await isThere(page);
+    await solid(page).click();
+    await expect(which.getByRole('button', { name: /^No\. / })).toHaveText([
+      `No. ${dear.certNumber} · you ask $88`,
+      `No. ${cheap.certNumber} · you ask $80`,
+    ]);
+    await which.getByRole('button', { name: `No. ${cheap.certNumber} · you ask $80` }).click();
+    await question.getByRole('button', { name: 'Sell for $78' }).click();
+    await expect(page).toHaveURL(/\/deals\/sales\//);
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BidForSeller, Offer } from '../src/api/schema.ts';
 import type { Copy } from '../src/offline/copy.ts';
 import {
+  askedOf,
   asksOf,
   countSince,
   endedBy,
@@ -10,16 +11,22 @@ import {
   figuresOf,
   firstGrade,
   type Group,
+  holdsBy,
   isLong,
   leadOf,
   type Listing,
+  lowestOfOthers,
   type Mine,
   mineOf,
   moveText,
+  othersFor,
   shortList,
   type Slab,
   stockOf,
+  toAskAbout,
+  waitingElsewhere,
   waitingOf,
+  withAsks,
 } from '../src/screens/market/rules.ts';
 
 const NOW = Date.parse('2026-12-29T18:00:00Z');
@@ -82,6 +89,7 @@ const mine = (id: string, values: Partial<Mine> = {}): Mine => ({
   isForSale: true,
   isComingSoon: false,
   isOnHold: false,
+  isSent: false,
   place: 'at Booth 214',
   isLost: false,
   watchers: undefined,
@@ -203,6 +211,136 @@ describe('what leads', () => {
   });
 });
 
+describe('a hold', () => {
+  const hold = (isActive: boolean) => ({
+    id: 'hold',
+    isActive,
+    expiresAt: null,
+    endedBecause: null,
+  });
+  const accepted = (itemId: string, isActive = true) =>
+    offer(itemId, { itemId, status: 'accepted', isYourTurn: false, hold: hold(isActive) });
+
+  it('is what the offers say, which are asked for again and again', () => {
+    const isHeld = holdsBy([accepted('held'), accepted('over', false), offer('open')], 100);
+    // A colleague has said yes since the list was loaded, or the time is over since then.
+    expect(isHeld('held', false, 50)).toBe(true);
+    expect(isHeld('over', true, 50)).toBe(false);
+    expect(isHeld('mine', true, 50)).toBe(false);
+    // The list is newer: somebody has just said yes.
+    expect(isHeld('mine', true, 150)).toBe(true);
+    expect(isHeld('mine', false, 150)).toBe(false);
+    expect(isHeld('held', false, 150)).toBe(true);
+  });
+
+  it('is what the list says while nobody knows the offers', () => {
+    expect(holdsBy(undefined, 0)('mine', true, 50)).toBe(true);
+    expect(holdsBy(undefined, 0)('mine', false, 50)).toBe(false);
+  });
+});
+
+describe('the prices of the market', () => {
+  const group = (slab: Slab, count: number, lowestCents: number | null) =>
+    ({ slab, asks: { count, lowestCents }, bids: { count: 3 } }) as Group;
+  const market = { grades: [group(TEN, 9, 8_500), group(NINE, 1, 4_100), group(null, 2, 1_200)] };
+  const listings = [
+    listing('a', 'north', { price: amount(7_000), isOnHold: true }),
+    listing('b', 'hill', { price: amount(7_500) }),
+    listing('c', 'lot', { price: { state: 'ask', cents: null } }),
+    listing('soon', 'lot', { visibility: 'teaser', price: { state: 'coming_soon', cents: null } }),
+    listing('raw', 'lot', { slab: null, price: amount(1_000), isOnHold: true }),
+  ];
+  const asksOfAll = (isWhole: (slab: Slab) => boolean) =>
+    withAsks(market, listings, isWhole).grades.map(({ asks }) => [asks.count, asks.lowestCents]);
+
+  it('are those of the copies on the page, so that no two numbers contradict each other', () => {
+    expect(asksOfAll(() => true)).toEqual([
+      [4, 7_500],
+      [0, null],
+      [1, null],
+    ]);
+    expect(withAsks(market, listings, () => true).grades[0]?.bids.count).toBe(3);
+  });
+
+  it('stay as they are for a grade of which the page does not have all', () => {
+    expect(asksOfAll((slab) => slab === TEN)).toEqual([
+      [4, 7_500],
+      [1, 4_100],
+      [2, 1_200],
+    ]);
+  });
+});
+
+describe('what waits besides', () => {
+  const own = [
+    { id: 'mine', slab: TEN },
+    { id: 'nine', slab: { ...NINE, certNumber: '1' } },
+    { id: 'raw', slab: null },
+    { id: 'no grade', slab: { grader: 'PSA' as const, grade: null } },
+  ];
+  const offers = [
+    offer('here'),
+    offer('low', { itemId: 'nine', amountCents: 3_000 }),
+    offer('best', { itemId: 'nine', amountCents: 4_000 }),
+    offer('of raw', { itemId: 'raw', amountCents: 900 }),
+    offer('asked', { itemId: 'mine', isYourTurn: false, amountCents: 8_200 }),
+    offer('asked there', { itemId: 'nine', isYourTurn: false, amountCents: 4_200 }),
+    offer('over', { itemId: 'nine', amountCents: 4_300, expiresAt: inMinutes(-1) }),
+    offer('no page', { itemId: 'no grade' }),
+    offer('of others', { itemId: 'another card' }),
+  ];
+
+  it('is told of each other grade, with the best offer first', () => {
+    expect(
+      waitingElsewhere(offers, own, TEN, OFF).map(({ slab, best, count }) => [
+        slab,
+        best.id,
+        count,
+      ]),
+    ).toEqual([
+      [NINE, 'best', 2],
+      [null, 'of raw', 1],
+    ]);
+    expect(waitingElsewhere(offers, own, NINE, OFF).map(({ best }) => best.id)).toEqual([
+      'here',
+      'of raw',
+    ]);
+    expect(waitingElsewhere([], own, TEN, OFF)).toEqual([]);
+  });
+
+  it('is also what the buyer has to answer, and only for the grade of the page', () => {
+    expect(askedOf(offers, [mine('mine')], OFF).map(({ id }) => id)).toEqual(['asked']);
+    expect(waitingOf(offers, [mine('mine')], OFF).map(({ id }) => id)).toEqual(['here']);
+  });
+});
+
+describe('the own copy for a bid', () => {
+  const sent = (id: string, values: Partial<Mine> = {}) => mine(id, { isSent: true, ...values });
+  const asked = (...copies: Mine[]) => toAskAbout(copies)?.id;
+
+  it('is the dearest that is sent, and another one only when none is', () => {
+    expect(asked(sent('a'), sent('b', { priceCents: 9_000 }), mine('c'))).toBe('b');
+    expect(asked(sent('a'), sent('ask', { priceCents: null }))).toBe('ask');
+    expect(asked(sent('a'), sent('held', { isOnHold: true }))).toBe('a');
+    expect(asked(mine('a'), mine('b', { priceCents: 9_000 }))).toBe('b');
+    expect(asked(mine('hidden', { isForSale: false }))).toBe('hidden');
+    expect(asked()).toBeUndefined();
+  });
+
+  it('can be another one, but none that the API would refuse', () => {
+    const copies = [
+      sent('mine'), // the API was asked about this one
+      sent('same', { priceCents: 7_800 }),
+      sent('ask', { priceCents: null }),
+      sent('cheap', { priceCents: 7_799 }),
+      sent('held', { isOnHold: true }),
+      sent('soon', { isForSale: false }),
+      mine('booth only'),
+    ];
+    expect(othersFor(bid(7_800), copies).map(({ id }) => id)).toEqual(['same', 'ask']);
+  });
+});
+
 describe('a lower price', () => {
   it('ends the offers that are higher, and the best one is the one to know of', () => {
     const offers = [
@@ -306,6 +444,21 @@ describe('the own copies', () => {
     expect(placeOf({ booths: [], ships: true }, true)).toBe('online');
   });
 
+  it('are only sent while people can pay online', () => {
+    const isSent = (payments: boolean, values: Partial<Listing>, stock: Stocked[] = []) =>
+      mineOf(
+        { ...about, listings: [listing('a', 'me', values)], stock, isWhole: false },
+        { now: NOW, payments },
+      ).map((one) => one.isSent);
+    expect(isSent(true, { ships: true })).toEqual([true]);
+    expect(isSent(false, { ships: true })).toEqual([false]);
+    expect(isSent(true, {})).toEqual([false]);
+    // Behind the end of the list only the inventory knows it.
+    const live = item('far', { visibility: 'live', ships: true });
+    const next = item('next', { visibility: 'next_show', ships: true });
+    expect(isSent(true, {}, [live, next])).toEqual([false, true, false]);
+  });
+
   it('do not have the price of one that is coming soon in public', () => {
     const [soon] = mineOf(
       {
@@ -351,6 +504,17 @@ describe('"Buy from"', () => {
   it('says that one is on hold, and never adds it to one that is free', () => {
     const found = rows([listing('a', 'north'), listing('b', 'north', { isOnHold: true })]);
     expect(found.map(({ more }) => more)).toEqual(['Booth 22', 'Booth 22, On hold']);
+    expect(found.map(({ isOnHold }) => isOnHold)).toEqual([false, true]);
+  });
+
+  it('says the lowest price of the others that somebody can pay now', () => {
+    const of = (...listings: Listing[]) => lowestOfOthers(rows(listings));
+    const held = listing('a', 'north', { price: amount(7_000), isOnHold: true });
+    const own = listing('b', 'second', { price: amount(7_500) });
+    const ask = listing('c', 'lot', { price: { state: 'ask', cents: null } });
+    expect(of(held, own, ask, listing('d', 'hill'))).toBe(8_500);
+    expect(of(held, own, ask)).toBeUndefined();
+    expect(of(listing('free', 'hill', { price: amount(0) }))).toBe(0);
   });
 
   it('tells two shops of the same name apart', () => {
@@ -439,6 +603,18 @@ describe('the grade that the page begins with', () => {
     expect(firstGrade({ grades }, [], false)).toBe(null);
     expect(firstGrade({ grades: [] }, [], true)).toBe(null);
   });
+
+  it('is the own one for which the best offer waits', () => {
+    const own = [
+      { id: 'mine', slab: TEN },
+      { id: 'nine', slab: NINE },
+    ];
+    expect(firstGrade({ grades }, own, false)).toBe(TEN);
+    expect(firstGrade({ grades }, own, false, offer('a', { itemId: 'nine' }))).toBe(NINE);
+    // Nobody else sees that one, so the market has no such grade.
+    const hidden = [...own, { id: 'eight', slab: { ...NINE, grade: '8' } }];
+    expect(firstGrade({ grades }, hidden, false, offer('a', { itemId: 'eight' }))).toBe(TEN);
+  });
 });
 
 describe('the numbers beside the chart', () => {
@@ -468,6 +644,10 @@ describe('the numbers beside the chart', () => {
       ['For sale in all grades', '3+'],
     ]);
     expect(factsOfAsks([], TEN, { ...about, gradeCount: 0 })).toEqual([]);
+    // Two own ones at two prices, and nobody else: nothing here is what others ask.
+    expect(factsOfAsks(listings, TEN, { ...about, isOnlyMine: true })).toEqual([
+      ['For sale in all grades', '3'],
+    ]);
   });
 
   it('counts the 30 days as the API does', () => {

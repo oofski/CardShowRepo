@@ -13,15 +13,18 @@ import { putItem } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
 import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
+import { useShop } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { isFree } from '../capture/free.ts';
 import { noteMade, noteRefused, noteSent } from '../capture/own-changes.ts';
+import { Missing } from './Does.tsx';
 import { endedBy } from './rules.ts';
+import { useOffers } from './use-waiting.ts';
 
 const ITEM = 'GET /v1/items/{itemId}';
 type Item = Answer<typeof ITEM>;
@@ -31,7 +34,7 @@ interface PriceSheetProps {
   itemId: string | undefined;
   /** What the others ask, for somebody who thinks about a price. */
   others: string | undefined;
-  /** For what the shop has. A lower price can end one of them. */
+  /** For what the chosen shop has. A lower price can end one of them. */
   offers: readonly Offer[];
   onClose: () => void;
 }
@@ -46,9 +49,26 @@ export function PriceSheet({ itemId, onClose, ...rest }: PriceSheetProps) {
 }
 
 /** The API only changes the version that this person has seen. So the card is asked for when the sheet opens. */
-function Fresh({ itemId, ...rest }: PriceSheetProps & { itemId: string }) {
+function Fresh({ itemId, offers, ...rest }: PriceSheetProps & { itemId: string }) {
   const item = useAnswer(ITEM, { path: { itemId } });
-  return <Loaded by={item}>{(found) => <PriceForm item={found} {...rest} />}</Loaded>;
+  const sellerId = useShop()?.sellerId;
+  // Somebody can work for two shops, and the page only knows the offers to the one that they have chosen.
+  const otherId = item.data?.sellerId === sellerId ? undefined : item.data?.sellerId;
+  const theirs = useOffers(otherId);
+  return (
+    <Loaded by={item}>
+      {(found) =>
+        theirs.isKnown ? (
+          <>
+            <PriceForm item={found} offers={otherId ? (theirs.all ?? []) : offers} {...rest} />
+            {theirs.by.error && <Missing text="The offers for it did not load." by={theirs.by} />}
+          </>
+        ) : (
+          <Loading onAgain={theirs.by.reload} />
+        )
+      }
+    </Loaded>
+  );
 }
 
 const textOf = (cents: number | null) => (cents === null ? 'Ask me' : money(cents));
@@ -118,7 +138,10 @@ function PriceForm({
       {lost && (
         <Note
           kind="warn"
-          text={`The offer of ${lost.other.displayName} for ${money(lost.amountCents)} ends with this price.`}
+          text={
+            `${lost.isYourTurn ? 'The offer of' : 'Your offer to'} ${lost.other.displayName} for ` +
+            `${money(lost.amountCents)} ends with this price.`
+          }
         />
       )}
       <Refused by={change} onAgain={save} />
