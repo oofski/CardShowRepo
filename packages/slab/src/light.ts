@@ -1,5 +1,8 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
+import type { Corners } from '@app/domain';
+
 import type { Raster } from './geometry.ts';
+import type { Shape } from './shape.ts';
 import { BURNT, findSpots, type Grid, readGrid } from './spots.ts';
 
 /**
@@ -68,22 +71,31 @@ export function readLight(plate: Raster, grid: Grid = readGrid(plate)): Light {
   return { veil, gain, balance: lampColour(cells, veil), white: Math.max(0, white - veil) * gain };
 }
 
-/**
- * Whether a photo has nothing light on it, not on the card and not around it. A black card looks the same as a card in
- * the dark, so readLight() gives such a photo less light back, and the darkest ones none.
- */
-export function isTooDark(photo: Raster): boolean {
+/** How the light of a photo is. Without the corners only isDark is known. */
+export interface LightCheck {
+  /** Too dark, and what we can give back is not enough for a good picture. */
+  isDark: boolean;
+  /** lightened: taken back, and it worked. left: it is there and stays. */
+  shadow: 'none' | 'lightened' | 'left';
+}
+
+/** Looks at the light of a photo, before anybody has saved it. corners: where the card is. */
+export function checkLight(
+  photo: Raster,
+  _corners: Corners | undefined,
+  _shape: Shape,
+): LightCheck {
   const { colour, columns, rows } = readGrid(photo);
   const light = Array.from({ length: columns * rows }, (_, cell) => {
     const [r, g, b] = [colour[cell * 3]!, colour[cell * 3 + 1]!, colour[cell * 3 + 2]!];
     return lightOf(LINEAR[Math.round(r)]!, LINEAR[Math.round(g)]!, LINEAR[Math.round(b)]!);
   });
-  return (
+  const isDark =
     at(
       light.sort((a, b) => a - b),
       0.99,
-    ) < 0.12
-  );
+    ) < 0.12;
+  return { isDark, shadow: 'none' };
 }
 
 const at = (sorted: readonly number[], share: number) =>

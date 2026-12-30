@@ -1,8 +1,8 @@
 import {
+  checkLight,
   evenLight,
   findSpots,
   isBurnt,
-  isTooDark,
   readGrid,
   readLight,
   type Raster,
@@ -251,6 +251,7 @@ describe('the light of a card', () => {
 });
 
 describe('a photo that is too dark', () => {
+  const isDark = (photo: Raster) => checkLight(photo, undefined, 'card').isDark;
   /** A card that lies on a table of this colour. */
   const onTable = (plate: Raster, colour: number): Raster => {
     const photo = plain(PLATE.width + 200, PLATE.height + 200, colour);
@@ -264,10 +265,10 @@ describe('a photo that is too dark', () => {
   it('is one without anything light on it, and not one of a black card', () => {
     const wood = 0x96_69_44;
     const dark = (plate: Raster) => photographed(plate, { light: 0.08 });
-    expect(isTooDark(dark(onTable(usual(), wood)))).toBe(true);
-    expect(isTooDark(onTable(usual(), wood))).toBe(false);
-    expect(isTooDark(photographed(onTable(usual(), wood), { light: 0.4 }))).toBe(false);
-    expect(isTooDark(onTable(card(0x1a1a1c), wood))).toBe(false);
+    expect(isDark(dark(onTable(usual(), wood)))).toBe(true);
+    expect(isDark(onTable(usual(), wood))).toBe(false);
+    expect(isDark(photographed(onTable(usual(), wood), { light: 0.4 }))).toBe(false);
+    expect(isDark(onTable(card(0x1a1a1c), wood))).toBe(false);
   });
 
   it('gets less light back the darker it is, because a black card looks the same', () => {
