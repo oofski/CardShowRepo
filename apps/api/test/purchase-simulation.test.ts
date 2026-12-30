@@ -348,8 +348,10 @@ async function simulate(eventsArrive: boolean) {
   // Everybody is gone. Only the clock and the checks are left, until nothing is open any more.
   payments.chance = { notSent: 0.01, answerLost: 0.03, slowMs: 1 };
   const isOpen = inArray(moneyMoves.status, ['waiting', 'sending']);
+  // The sales first: one that ends between the two questions has its payout by the second one. The other way round
+  // nothing seemed to be open while five payouts had just begun.
   const isDone = async () =>
-    (await db.$count(moneyMoves, isOpen)) + (await db.$count(sales, isNotNull(sales.dueAt))) === 0;
+    (await db.$count(sales, isNotNull(sales.dueAt))) + (await db.$count(moneyMoves, isOpen)) === 0;
   async function goThroughADay(): Promise<void> {
     await finishJobs();
     await letADayPass();
