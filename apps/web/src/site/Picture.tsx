@@ -11,7 +11,7 @@ interface Drawn {
 
 /**
  * All pictures of the website, by their place and not by what they show. To put another one there, exchange its files in
- * public/site and its lines here. The files: slab-640.avif in each width, slab-wide-1400.avif for the other cut, and
+ * public/site and its lines here. The files: slab-640.avif in each width, table-wide-1400.avif for the other cut, and
  * slab-1000.webp in the largest width for browsers without AVIF. site.css has the shape on the page.
  *
  * The cards in them are the founder's own. The number and the bar code on every label are covered, because fakes copy them,
@@ -22,7 +22,6 @@ const PICTURES = {
     width: 1000,
     height: 1400,
     widths: [640, 1000],
-    wideWidths: [1000, 1400],
     alt: 'A Mickey Mantle baseball card from 1952 in a clear, graded case.',
   },
   table: {
@@ -133,7 +132,7 @@ export function Picture({
   name,
   isFirst = false,
   sizes = '100vw',
-  wide = 'min(56vw, 720px)',
+  wide = 'min(46vw, 660px)',
 }: {
   name: PictureName;
   isFirst?: boolean;

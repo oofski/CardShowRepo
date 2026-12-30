@@ -46,7 +46,7 @@ export function Home({
 }) {
   const { appName, isOpen, payments } = known;
   const limit = plansOf(known.plans)?.limit;
-  const slab = <Picture name="slab" isFirst />;
+  const slab = <Picture name="slab" isFirst wide="min(36vw, 540px)" />;
   const later = isOpen
     ? payments === true
       ? ' Some cards also ship. Then the buyer pays online.'
@@ -144,7 +144,7 @@ export function Home({
         </div>
         <Screen name="app-offer" isWhole />
       </Pair>
-      <Full picture={<Picture name="table" wide="100vw" />}>
+      <Full picture={<Picture name="table" wide="min(92vw, 1240px)" />}>
         <h2>Buyers ask. You bring it.</h2>
         <p className="lead">
           Somebody wants a card that you would have left at home? They write to you before the show,
@@ -249,10 +249,7 @@ function Tile({
           <p className="set">{line2}</p>
           {line3 !== '' && <p className="kind">{line3}</p>}
           <Price price={listing.price} />
-          <p className="where">
-            <Icon name="pin" />
-            {whereText(listing, now, hasPayments)}
-          </p>
+          <p className="where">{whereText(listing, now, hasPayments)}</p>
         </div>
       </a>
     </li>
