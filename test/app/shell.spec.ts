@@ -508,7 +508,7 @@ test('each address opens for whom it is meant, and leads the others on', async (
     ['/admin/reports', 'This is not here.'],
     ['/nothing/here', 'This is not here.'],
     ['/welcome', 'Home', '/home'],
-    ['/sign-in?next=//evil.example', 'All cards', '/cards'],
+    ['/sign-in?next=//evil.example', 'Home', '/home'],
   ] as const) {
     await page.goto(APP + address);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
