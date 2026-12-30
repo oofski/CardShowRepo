@@ -1,0 +1,14 @@
+/* Which card was sold: the camera, or the own cards. */
+.find-camera {
+  height: min(46svh, 20rem);
+}
+.find-held {
+  color: var(--blue);
+  font-weight: 600;
+}
+.find-list {
+  margin-top: calc(-1 * var(--s2));
+}
+.find-list .row + .row {
+  border: 0;
+}

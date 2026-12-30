@@ -16,9 +16,8 @@ import { useSettings, useShop } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
-import { NO_MONEY_HERE } from '../../text/no-money.ts';
-import { amountText, spanText } from '../../text/states.ts';
 import { beginCard } from '../capture/begin-card.ts';
+import { whatFollows } from '../deals/what-follows.ts';
 import {
   askedOf,
   type InGrade,
@@ -93,17 +92,8 @@ export function Does(props: DoesProps) {
 
   /** A yes holds the card and ends the other offers, so it is said before. */
   async function sayYes(offer: Offer): Promise<void> {
-    const { other, channel, inCollection, amountCents, youGetCents } = offer;
-    const name = other.displayName;
-    const yes = `Accept ${money(amountCents)}`;
-    const text = inCollection
-      ? `The card is held for ${name} for ${spanText(times?.collectionHoldMinutes)}. The two of you arrange yourselves how to pay and hand it over: ${NO_MONEY_HERE}`
-      : channel === 'online'
-        ? `${name} pays ${amountText(offer)} at once, and you send the card.` +
-          (youGetCents === null
-            ? ''
-            : ` You get ${money(youGetCents)} after fees, before the postage.`)
-        : `The card is held for ${name} for ${spanText(times?.boothHoldMinutes)}. They pay at your booth. Other offers for it end.`;
+    const yes = `Accept ${money(offer.amountCents)}`;
+    const text = whatFollows(offer, times);
     if (!(await ask({ title: `${yes}?`, text, yes, no: 'Not now' }))) return;
     const { answer } = await accept.send({ path: { offerId: offer.id } });
     if (answer === undefined || !isHere.current) return;

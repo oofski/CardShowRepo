@@ -8,6 +8,7 @@ import { copyName } from '../../text/copy-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import { placeText, tableText } from '../../text/place.ts';
 import { dateIn, showDay } from '../../text/times.ts';
+import { canSayYes, isHolding } from '../deals/turns.ts';
 
 // What a seller sees about one card in one grade. Nothing in here asks the browser or the API.
 
@@ -75,7 +76,6 @@ export function holdsBy(offers: readonly Offer[] | undefined, offersAt: number) 
   return (id: string, isOnHold: boolean, seenAt: number): boolean =>
     held.has(id) || (isOnHold && (offers === undefined || seenAt > offersAt));
 }
-export const isHolding = ({ hold }: Offer): boolean => hold?.isActive === true;
 
 /**
  * The market with the prices of the copies that the page has, for the grades of which it has all. The two come in two
@@ -244,20 +244,9 @@ export type Lead =
   | { what: 'list' };
 
 /** Those for these cards that somebody can still say yes to, the best first, and of two the same the one that ends first. */
-const openOf = (
-  offers: readonly Offer[],
-  mine: readonly { id: string }[],
-  { now, payments }: About,
-): Offer[] =>
+const openOf = (offers: readonly Offer[], mine: readonly { id: string }[], about: About): Offer[] =>
   offers
-    .filter(
-      ({ itemId, status, expiresAt, channel }) =>
-        status === 'open' &&
-        Date.parse(expiresAt) > now &&
-        // One that began online can only end while nobody can pay online.
-        (channel === 'booth' || payments) &&
-        mine.some(({ id }) => id === itemId),
-    )
+    .filter((offer) => canSayYes(offer, about) && mine.some(({ id }) => id === offer.itemId))
     .sort(
       (a, b) =>
         b.amountCents - a.amountCents || Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || 0,

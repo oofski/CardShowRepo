@@ -760,7 +760,7 @@ test('the number of what waits stands at Home for a buyer, and at Deals for a se
   });
   const page = await seller.open('/inventory');
   await expect(tab(page, 'Deals')).toHaveAccessibleName('Deals , 1 for you');
-  await expect(tab(page, 'Home')).toHaveCount(0);
+  await expect(tab(page, 'Home')).toHaveAccessibleName('Home'); // their own one (D81), without a number
 
   // As a buyer the same person has nothing waiting. The shop is one line, so that nobody forgets it.
   await page.getByRole('button', { name: /: switch between buying and/ }).click();

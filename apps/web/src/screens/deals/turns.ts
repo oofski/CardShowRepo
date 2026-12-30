@@ -14,6 +14,19 @@ const isToArrange = ({ inCollection, hold }: Offer): boolean =>
 /** The API counts only the turns of an offer that is open. */
 const isYours = (offer: Offer): boolean => offer.isYourTurn || isToPay(offer) || isToArrange(offer);
 
+/** Whether it holds its card now. */
+export const isHolding = ({ hold }: Offer): boolean => hold?.isActive === true;
+
+/** Whether somebody can still say yes to it, whoever's turn it is. */
+export const canSayYes = (
+  { status, expiresAt, channel }: Offer,
+  { now, payments }: { now: number; payments: boolean },
+): boolean =>
+  status === 'open' &&
+  Date.parse(expiresAt) > now &&
+  // One that began online can only end while nobody can pay online.
+  (channel === 'booth' || payments);
+
 /** When it ends by itself. null = never, or it is over: a hold keeps its time also when it has ended before. */
 export function endOf(deal: Deal): string | null {
   if ('sale' in deal) return deal.sale.dueAt;
@@ -53,4 +66,17 @@ export function withAnswer(known: Waiting, offerId: string, answer: Offer): Wait
     offers,
     theirs: isAsked ? { count: theirs.count + 1, offers: [...theirs.offers, answer] } : theirs,
   };
+}
+
+/**
+ * The same for the offers to a shop. Accepted, it holds the card and stays in the list, and another price takes its place.
+ * What came to nothing is gone.
+ */
+export function withReplaced(
+  offers: readonly Offer[],
+  offerId: string,
+  answer: Offer,
+): readonly Offer[] {
+  const isPending = answer.status === 'open' || isHolding(answer);
+  return offers.flatMap((offer) => (offer.id !== offerId ? [offer] : isPending ? [answer] : []));
 }

@@ -1,0 +1,925 @@
+/*
+ * What a seller sees first. The numbers are large and thin, the cards stand on the page, and room keeps two parts apart.
+ * There are three forms, in rem, so that somebody with larger letters gets the one with fewer columns: below 640 one column,
+ * from there on two, and from 80rem on three. On a phone "Sold at booth" stays where the thumb is.
+ */
+.desk {
+  display: grid;
+  gap: 48px;
+  margin-top: 18px;
+}
+.desk > *,
+.desk-side > * {
+  min-width: 0;
+}
+.desk-side:empty {
+  display: none; /* nobody knows anything about today, and the buttons are at the thumb */
+}
+.desk .desk-title :is(h1, h2) {
+  font-size: var(--text-h1);
+}
+.desk dl dt {
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+
+/* ---- The booth, and the money of today ---- */
+.desk-today {
+  container-type: inline-size;
+}
+.desk-show {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: var(--s1);
+}
+.desk-show > :first-child {
+  translate: 0 -1px;
+}
+.desk-money,
+.desk-sum {
+  font-weight: var(--weight-price);
+  font-variant-numeric: proportional-nums lining-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+.desk-money {
+  margin: var(--above, 14px) 0 0 -2px;
+  /* With a larger text it grows only as far as it fits. */
+  font-size: min(var(--price-page), 100cqw / (var(--letters) * 0.56));
+}
+.desk-sum {
+  font-size: var(--text-h1);
+}
+.desk-sold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--s4);
+  min-height: var(--tap);
+}
+.desk-eye {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  vertical-align: -4px;
+  stroke-width: 1.7;
+}
+.desk-profit b {
+  margin-left: 6px;
+  font-size: var(--price-line);
+}
+.desk-profit .muted {
+  font-size: var(--text-s);
+}
+.desk-nothing {
+  margin-top: 14px;
+  font-size: var(--text-name);
+}
+.desk-taken {
+  display: flow-root;
+}
+.desk-taken > .muted:not(.desk-profit) {
+  margin-top: 6px;
+  text-wrap: balance;
+}
+.desk-unsent {
+  margin-top: var(--s1);
+}
+/* As much as the money and the line below it, so that the offers do not move when it comes. */
+.desk-taken.room {
+  min-height: calc(var(--above, 14px) + 1.08 * var(--price-page) + var(--tap));
+}
+
+/* ---- What a thumb presses all day ---- */
+.desk-thumb {
+  position: fixed;
+  z-index: 5;
+  inset: auto 0 calc(var(--tabbar) + var(--safe-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s5);
+  padding: var(--s2) var(--edge);
+  background: var(--page);
+}
+.desk-thumb .button.main {
+  flex: 1;
+  max-width: 22rem;
+}
+/* Where the page ends there is as much more room, and nothing that has the focus is behind it. */
+main:has(.desk-thumb) {
+  padding-bottom: calc(var(--s6) + 4rem);
+}
+html:has(.desk-thumb) {
+  scroll-padding-bottom: calc(var(--tabbar) + var(--safe-bottom) + 4rem + 24px);
+}
+.frame:has(.desk-thumb) ~ .toasts,
+.frame:has(.desk-thumb) ~ .new-version {
+  bottom: calc(var(--tabbar) + var(--safe-bottom) + 4rem + var(--s4));
+}
+
+/* ---- What waits ---- */
+.desk-offers ol {
+  display: grid;
+  gap: 40px 32px;
+  margin-top: 20px;
+}
+.desk-offer {
+  display: grid;
+  grid-template: auto auto 1fr / 112px minmax(0, 1fr);
+  column-gap: 20px;
+  align-content: start;
+}
+.desk-offer .desk-card {
+  grid-row: 1 / 4;
+}
+.desk-offer .desk-stand img {
+  border-radius: 10px;
+}
+.desk-left {
+  margin-bottom: 2px;
+  font-size: var(--price-tile);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.desk-offer:first-child .desk-left {
+  font-size: var(--text-h1);
+}
+.desk-nums {
+  margin-top: 10px;
+}
+.desk-nums > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 32px;
+}
+.desk-nums dd {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.desk-bid dd {
+  color: var(--green);
+  font-size: var(--price-line);
+}
+.desk-answer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.desk-answer .button.second {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: var(--s4);
+}
+.desk-answer .button.quiet {
+  margin-right: 0;
+}
+.desk-answer .button.quiet ~ .button.quiet {
+  color: var(--ink-2);
+}
+.desk-answer > .note {
+  width: 100%;
+}
+.desk-words {
+  display: contents;
+}
+/* Beside its words the number of a card begins where they begin. */
+.desk-offer .desk-stand .none {
+  aspect-ratio: auto;
+}
+.desk-quiet {
+  margin-top: -24px;
+}
+
+/* ---- What this shop has for sale ---- */
+.desk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px var(--s5);
+  margin-top: var(--s4);
+}
+.desk-acts > p {
+  width: 100%;
+}
+.desk-acts .button.second {
+  min-height: 48px;
+}
+/* The button and its reason stay together: one below the other on a phone, and beside each other where there is room. */
+.desk-own .desk-acts {
+  margin-top: 0;
+}
+.desk-own ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s5) 14px;
+  margin-top: var(--s4);
+}
+.desk-own li,
+.desk-own .desk-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid; /* all cards stand on one line, and their words begin on one */
+  row-gap: 0;
+}
+.desk-own .desk-stand {
+  align-self: end;
+}
+.desk-own .desk-stand + span {
+  padding-top: 10px;
+}
+.desk-own .price.long {
+  font-size: var(--text-name);
+}
+.desk .desk-only.desk-wide {
+  margin-top: 0;
+}
+.desk-only .desk-card:not(:has(.none)) {
+  width: min(212px, 64%);
+}
+.desk .desk-only .price-page {
+  margin: 10px 0 var(--s1);
+}
+.desk-none .button {
+  margin-top: var(--s4);
+}
+.desk-more ul {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s1) var(--s5);
+  margin-top: var(--s3);
+}
+.desk-more li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.desk-more li .muted.desk-hint {
+  font-size: var(--text-m);
+}
+.desk-stock dl {
+  margin-bottom: 6px;
+}
+.desk-stock dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+  min-height: 42px;
+}
+.desk-stock dl dt {
+  font-size: var(--text-m);
+}
+.desk-stock dd {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- You have what people want ---- */
+.desk-have .desk-title h2,
+.desk-more .desk-title h2 {
+  font-size: var(--text-h2);
+}
+.desk-head {
+  display: none;
+}
+.desk-have li {
+  display: grid;
+  grid-template: auto auto 1fr / 72px minmax(0, 1fr);
+  column-gap: 20px;
+  padding: var(--s4) 0 var(--s3);
+}
+/* The whole row leads to the own card. Only the words at its end do what they say. */
+.desk-have .desk-card {
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template: subgrid / subgrid;
+}
+.desk-have .desk-stand {
+  grid-area: 1 / 1 / -1 / 2;
+  align-self: start;
+}
+.desk-have .desk-stand + span {
+  grid-area: 1 / 2;
+}
+.desk-have .desk-stand img {
+  border-radius: 8px;
+}
+.desk-have .desk-stand .none {
+  aspect-ratio: auto;
+}
+.desk-have dl {
+  display: flex;
+  grid-area: 2 / 2;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 0;
+  max-width: 22rem;
+  margin-top: 6px;
+}
+.desk-have.no-bids dl {
+  justify-content: flex-start;
+  gap: 6px var(--s6);
+}
+.desk-have dl > div {
+  min-width: 4rem;
+}
+.desk-have.no-bids dl > div {
+  min-width: 5rem;
+}
+.desk-have dd {
+  font-weight: 600;
+}
+.desk-have dd .muted {
+  font-weight: 400;
+}
+.desk-green {
+  color: var(--green);
+}
+.desk-act {
+  grid-area: 3 / 2;
+  justify-self: start;
+}
+
+/* ---- The last 7 days ---- */
+.desk-week {
+  container-type: inline-size;
+}
+.desk-week ol {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: 20px;
+}
+.desk-day {
+  font-size: min(var(--text-s), 4.4cqw);
+  text-align: center;
+}
+/* Thin as the lines of the charts. A day without a sale has nothing in its place, and a small one is a dot. */
+.desk-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  height: 172px;
+  white-space: nowrap;
+}
+.desk-column i {
+  width: 8px;
+  height: max(8px, var(--share) * 140px);
+  border-radius: 4px;
+  background: var(--past);
+}
+.desk-weekday {
+  display: block;
+  padding-top: var(--s2);
+  color: var(--ink-2);
+}
+.desk-day.today {
+  font-weight: 600;
+}
+.desk-day.today i {
+  background: var(--blue);
+}
+.desk-day.today .desk-weekday {
+  color: var(--ink);
+}
+
+/* On a small phone, or with larger letters, one thing goes below the other. */
+@media (max-width: 639px) {
+  .desk-offers,
+  .desk-own,
+  .desk-have,
+  .desk-more {
+    container-type: inline-size;
+  }
+  @container (max-width: 18.6rem) {
+    .desk-offer {
+      grid-template-columns: 88px minmax(0, 1fr);
+      column-gap: var(--s4);
+    }
+    .desk-own ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .desk-own li:nth-child(3) {
+      display: none;
+    }
+    .desk-more ul,
+    .desk-more li {
+      display: block;
+    }
+    .desk-more li {
+      padding-bottom: var(--s3);
+    }
+  }
+  @container (max-width: 14.5rem) {
+    .desk-offer,
+    .desk-have li {
+      grid-template: none / minmax(0, 1fr);
+    }
+    .desk-offer .desk-card {
+      grid-row: auto;
+      width: 112px;
+      margin-bottom: var(--s2);
+    }
+    .desk-have .desk-card {
+      display: block;
+      grid-area: auto;
+    }
+    .desk-have .desk-stand {
+      width: 72px;
+      margin-bottom: var(--s2);
+    }
+    .desk-have :is(dl, .desk-act) {
+      grid-area: auto;
+    }
+    .desk-own ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .desk-own .desk-stand {
+      width: min(100%, 200px);
+    }
+  }
+}
+
+/*
+ * As high as the page of a browser on many phones. The first offer can still be answered without scrolling, so there is less
+ * room above it, and its name and grade stand in one line.
+ */
+@media (max-width: 639px) and (max-height: 700px) {
+  .desk {
+    margin-top: 6px;
+  }
+  .desk-today {
+    --above: 10px;
+  }
+  .desk-side {
+    margin-bottom: -24px;
+  }
+  .desk-offers ol {
+    margin-top: 10px;
+  }
+  .desk-offer:first-child .desk-left {
+    font-size: var(--price-tile);
+  }
+  .desk-name > :not(.desk-left) {
+    display: inline;
+  }
+  .desk-name > .muted {
+    margin-left: 6px;
+  }
+  .desk-nums {
+    margin-top: 6px;
+  }
+  .desk-nums > div {
+    min-height: 28px;
+  }
+  .desk-answer {
+    margin-top: 6px;
+  }
+}
+
+/* ---- From 640 on: the offers and the lists stand in two columns ---- */
+@media (min-width: 640px) {
+  .desk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 56px 48px;
+  }
+  .desk-wide,
+  .desk-side {
+    grid-column: 1 / -1;
+  }
+  /* What belongs together stays together, however wide the page is. */
+  .desk-sold,
+  .desk-offer {
+    max-width: 26rem;
+  }
+  .desk-offers ol {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 48px 32px;
+  }
+  .desk-offer {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+  .desk-offer:first-child .desk-left {
+    font-size: var(--price-tile);
+  }
+  .desk-answer {
+    max-width: 240px;
+  }
+  .desk-offers.one .desk-offer {
+    max-width: 34rem;
+  }
+  .desk-offers.one .desk-offer {
+    grid-template-columns: 180px minmax(0, 1fr);
+    column-gap: 40px;
+  }
+  .desk-have ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    column-gap: 32px;
+  }
+  .desk-own .desk-acts > p {
+    width: auto;
+  }
+  .desk-own .desk-stand {
+    width: min(100%, 11rem);
+  }
+  .desk-only .desk-card:not(:has(.none)) {
+    width: 100%;
+  }
+  .desk .desk-only > div:last-child {
+    padding-top: var(--s4);
+  }
+  .desk-stock {
+    align-self: start;
+  }
+}
+@media (min-width: 900px) {
+  .desk {
+    margin-top: 0;
+  }
+  .desk-does {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s5);
+    margin-top: var(--s5);
+  }
+  .desk-does .button.main {
+    padding-inline: 26px;
+  }
+}
+
+/* ---- A computer: the cards in two columns, and the booth with its money in the third ---- */
+@media (min-width: 80rem) {
+  .desk-sold,
+  .desk-offer,
+  .desk-offers.one .desk-offer {
+    max-width: none;
+  }
+  .desk {
+    --price-page: 4.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    gap: 80px 56px;
+    margin-top: var(--s3);
+  }
+  .desk-wide {
+    grid-column: 1 / 3;
+  }
+  .desk-side {
+    display: grid;
+    grid-area: 1 / 3;
+    align-content: start;
+    gap: 40px;
+  }
+  .desk-today {
+    --above: 32px;
+  }
+  .desk-money {
+    margin: var(--above) 0 var(--s1) -3px;
+  }
+  .desk-taken.room {
+    min-height: calc(36px + 1.08 * var(--price-page) + var(--tap));
+  }
+  .desk-nothing {
+    margin-top: var(--s5);
+  }
+  .desk-week {
+    grid-column: 3;
+    align-self: start;
+  }
+  .desk-side .desk-week {
+    grid-column: auto;
+  }
+  .desk-sum {
+    margin: var(--s1) 0 0 -2px;
+  }
+  .desk-quiet {
+    margin-top: -48px;
+  }
+
+  /* Each column is as wide as its card, so everything begins below the left edge of the card. The title stands in the corner
+     that is free above the smaller ones, and card 1 begins as high as the title. It has a row of its own, so that large
+     letters move the cards down and do not lie over them. */
+  .desk-offers:not(.one),
+  .desk-own {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr) minmax(0, 0.7fr);
+    column-gap: 44px;
+    align-self: start; /* the third column can be higher, and the cards must not move down */
+  }
+  .desk-offers:not(.one) {
+    grid-template-rows: auto auto auto repeat(3, minmax(38px, auto)) auto;
+  }
+  :is(.desk-offers:not(.one), .desk-own) .desk-title {
+    z-index: 1;
+    grid-area: 1 / 2 / 2 / -1;
+    align-self: start;
+    margin-top: -7px;
+  }
+  .desk-offers:not(.one) ol,
+  .desk-own ul {
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+    gap: 0 44px;
+    margin: 0;
+  }
+  .desk-offers:not(.one) .desk-offer {
+    grid-row: 1 / -1;
+    grid-template: subgrid / minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .desk-offers:not(.one) .desk-card {
+    grid-row: 2;
+    align-self: end; /* only as high as its card, or it would lie over the title */
+  }
+  .desk-offers:not(.one) .desk-offer:first-child .desk-card,
+  .desk-own li:first-child .desk-stand {
+    grid-row: 1 / 3;
+  }
+  .desk-offers .desk-stand img,
+  .desk-own .desk-stand img {
+    border-radius: 12px;
+  }
+  :is(.desk-offers:not(.one) .desk-offer, .desk-own li):nth-child(1) .desk-stand {
+    width: 94%;
+  }
+  :is(.desk-offers:not(.one) .desk-offer, .desk-own li):nth-child(2) .desk-stand {
+    width: 92%;
+  }
+  :is(.desk-offers:not(.one) .desk-offer, .desk-own li):nth-child(3) .desk-stand {
+    width: 82%;
+  }
+  .desk-offers:not(.one) .desk-stand .none {
+    aspect-ratio: 7 / 10;
+  }
+  .desk-offers:not(.one) .desk-name {
+    grid-row: 3;
+    padding: 18px 0 var(--s2);
+  }
+  .desk-offers .desk-offer .desk-left {
+    margin-bottom: var(--s1);
+    font-size: var(--text-h2);
+  }
+  .desk-offers:not(.one) .desk-nums {
+    display: contents;
+  }
+  .desk-offers .desk-left .time-left {
+    white-space: normal;
+  }
+  .desk-nums > div {
+    justify-content: flex-start;
+    min-height: 38px;
+  }
+  .desk-offers:not(.one) .desk-nums > div:nth-child(1) {
+    grid-row: 4;
+  }
+  .desk-offers:not(.one) .desk-nums > div:nth-child(2) {
+    grid-row: 5;
+  }
+  .desk-offers:not(.one) .desk-nums > div:nth-child(3) {
+    grid-row: 6;
+  }
+  .desk-offers:not(.one) .desk-answer {
+    grid-row: 7;
+  }
+  .desk-nums dt {
+    flex: none;
+    width: min(5.25rem, 50%);
+  }
+  .desk-nums dd {
+    text-align: left;
+  }
+  /* An amount stays in one piece, below its word when there is no room beside it. */
+  .desk-nums > div:not(.desk-from) {
+    flex-wrap: wrap;
+  }
+  .desk-nums > div:not(.desk-from) dd {
+    white-space: nowrap;
+  }
+  /* The words stand in the first column only. In the others a screen reader has them. */
+  .desk-offers:not(.one) .desk-offer:not(:first-child) dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .desk-offers:not(.one) .desk-from dd {
+    display: -webkit-box;
+    overflow: hidden;
+    line-height: 1.2;
+    -webkit-line-clamp: 2; /* the row has room for two */
+    -webkit-box-orient: vertical;
+  }
+  .desk-answer {
+    align-content: start;
+    max-width: 176px; /* one kind of button has one width */
+    margin-top: 14px;
+  }
+  .desk-answer .button.second {
+    padding-inline: var(--s2);
+  }
+
+  /* One offer alone: the card, and beside it all that is known about it. */
+  .desk-offers.one {
+    display: grid;
+    grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+    column-gap: 56px;
+  }
+  .desk-offers.one .desk-title {
+    z-index: 1;
+    grid-area: 1 / 2;
+    margin: -7px 0 28px;
+  }
+  .desk-offers.one ol {
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+    gap: 0 56px;
+    max-width: none;
+    margin: 0;
+  }
+  .desk-offers.one .desk-offer {
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+    column-gap: 56px;
+  }
+  .desk-offers.one .desk-card {
+    grid-area: 1 / 1 / -1 / 2;
+    width: min(100%, 300px);
+  }
+  .desk-offers.one .desk-words {
+    display: block;
+    grid-area: 2 / 2;
+  }
+
+  .desk-own {
+    grid-template-rows: auto auto auto;
+  }
+  .desk-own .desk-acts {
+    grid-area: 4 / 1 / auto / -1;
+    margin-top: var(--s6);
+  }
+  .desk-own li {
+    grid-row: 1 / -1;
+  }
+  .desk-own .desk-card {
+    grid-row: 1 / -1;
+  }
+  .desk-own .desk-stand {
+    grid-row: 2;
+    width: 100%;
+  }
+  .desk-own .desk-stand + span {
+    grid-row: 3;
+    padding-top: 18px;
+  }
+  .desk-own .price:not(.words) {
+    font-size: 1.75rem;
+    font-weight: var(--weight-price);
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .desk .desk-only {
+    grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+    column-gap: 56px;
+  }
+  .desk-only .desk-title {
+    margin: -7px 0 24px;
+  }
+  .desk-only .desk-card:not(:has(.none)) {
+    width: min(100%, 330px);
+  }
+  .desk .desk-only > div:last-child {
+    padding-top: 0;
+  }
+  .desk .desk-only .price-page {
+    margin: 28px 0 var(--s2) -3px;
+  }
+  .desk-only .desk-acts {
+    margin-top: 28px;
+  }
+
+  .desk-have .desk-title,
+  .desk-more .desk-title {
+    margin-top: 0;
+  }
+  .desk-more .desk-title:has(h1) {
+    margin-top: -7px;
+  }
+
+  /* The numbers stand below their words, and each row has one line. */
+  .desk-have {
+    --cells: 56px minmax(0, 1fr) max(80px, 2.75rem) max(76px, 2.75rem) max(80px, 2.75rem) 156px;
+  }
+  .desk-have.no-bids {
+    --cells: 56px minmax(0, 1fr) 96px 104px 156px;
+  }
+  .desk-head,
+  .desk-have li {
+    display: grid;
+    grid-template: auto / var(--cells);
+    column-gap: 20px;
+    align-items: center;
+  }
+  .desk-head {
+    margin-top: 20px;
+    color: var(--ink-2);
+    font-size: var(--text-s);
+    text-align: right;
+  }
+  .desk-head span {
+    overflow-wrap: normal; /* no letter goes to a line of its own */
+  }
+  .desk-head span:first-child {
+    grid-column: 1 / 3;
+    text-align: left;
+  }
+  .desk-have li {
+    padding: 14px 0;
+  }
+  .desk-have .desk-card {
+    grid-area: 1 / 1 / 2 / 3;
+    align-items: center;
+  }
+  .desk-have .desk-stand {
+    grid-area: 1 / 1;
+  }
+  .desk-have ul {
+    display: block;
+  }
+  .desk-have dl {
+    display: contents;
+  }
+  .desk-have dl > div,
+  .desk-have.no-bids dl > div {
+    min-width: 0;
+  }
+  .desk-have dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desk-have dd {
+    font-size: var(--price-line);
+    text-align: right;
+  }
+  .desk-act {
+    grid-area: auto;
+    justify-self: end;
+  }
+  .desk-act .button {
+    justify-content: flex-end;
+    text-align: right;
+  }
+}
+/* Between a small computer and a large one everything is a little closer. */
+@media (min-width: 80rem) and (max-width: 87.49rem) {
+  .desk {
+    column-gap: 40px;
+  }
+  .desk-offers:not(.one),
+  .desk-own,
+  .desk-offers:not(.one) ol,
+  .desk-own ul {
+    column-gap: 28px;
+  }
+  .desk-answer {
+    max-width: 156px;
+  }
+  .desk-have {
+    --cells: 48px minmax(0, 1fr) max(72px, 2.75rem) max(64px, 2.75rem) max(64px, 2.75rem) 140px;
+  }
+  .desk-have.no-bids {
+    --cells: 48px minmax(0, 1fr) 80px 84px 140px;
+  }
+  .desk-head,
+  .desk-have li {
+    column-gap: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  .desk-column i {
+    background: CanvasText;
+  }
+}

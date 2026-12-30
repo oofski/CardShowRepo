@@ -34,7 +34,8 @@ const STRANGER = ['Home', 'Cards', SHOW, 'Sell', 'Watching'];
 const BUYER = ['Home', 'Cards', SHOW, 'Watching', 'Collection'];
 /** A phone has what waits on Home, and a computer has the page as well. */
 const BUYER_WIDE = ['Home', 'Cards', SHOW, 'Watching', 'Deals', 'Collection'];
-const SELLER = ['Sell', 'Inventory', 'Booths', 'Deals', 'Cards'];
+/** With a shop the page Sell is behind "Add a card" on Home (D81). */
+const SELLER = ['Home', 'Inventory', 'Booths', 'Deals', 'Cards'];
 const WITHOUT_SHOP = ['Sell', 'Deals', SHOW, 'Watching', 'Cards'];
 
 /** A phone has room for five. A computer also has the deals of whoever buys, and the collection of whoever sells. */
@@ -193,10 +194,12 @@ for (const width of [390, 1_440])
     await page.goto('/shows');
 
     await change(page, 'I sell');
-    await expect(page).toHaveURL('/inventory');
+    await expect(page).toHaveURL('/home');
     await says(page, 'You are selling now.');
     await isSeller(page);
-    await expect(page.getByRole('listitem').filter({ hasText: card.player })).toBeVisible();
+    await expect(heading(page)).toHaveText('1 card for sale');
+    await expect(page.getByRole('main').getByText(card.player).first()).toBeVisible();
+    await expect(menu(page).locator('[aria-current]')).toHaveText('Home');
     await takePicture(page, 'side-selling');
     await menu(page).getByRole('link', { name: 'Booths' }).click();
     await expect(heading(page)).toHaveText('My booths');
@@ -297,9 +300,10 @@ test('without a connection the side changes too, and stays', async ({ people }) 
   await cutConnection(page);
   await expect(page.getByText('No connection.', { exact: false }).first()).toBeVisible();
   await change(page, 'I sell');
-  await expect(page).toHaveURL('/inventory');
+  await expect(page).toHaveURL('/home');
   await isSeller(page);
-  await expect(page.getByRole('listitem').filter({ hasText: card.player })).toBeVisible();
+  await expect(heading(page)).toHaveText('1 card for sale');
+  await expect(page.getByRole('main').getByText(card.player).first()).toBeVisible();
   await change(page, 'I buy');
   await isBuyer(page);
   await page.reload(); // from the phone, and nobody can say who this is
