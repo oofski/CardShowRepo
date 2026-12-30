@@ -438,6 +438,9 @@ function watchFiles(page: Page): Set<string> {
   return files;
 }
 
+/** What stands above the page of a show: without one, with one, and with several of them that other tests have. */
+const ANY_SHOW = /^(?:Show|Which show are you at\?|(?!This page).*(?:Show|Fair).*)$/;
+
 test('every screen opens without a server, once the app is there', async ({
   page,
   context,
@@ -470,10 +473,12 @@ test('every screen opens without a server, once the app is there', async ({
     const title = titles[name] ?? name;
     const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
     await link.click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(link).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveTitle(`${title} · Dealt Cards`);
+    // The page of a show has the name of the one that is on, and another test can have one at the same time.
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText(name === 'Show' ? ANY_SHOW : title);
+    await expect(heading).toBeFocused();
   }
   await page.getByRole('link', { name: 'Your account' }).click();
   await expect(page.getByText('Sam Field')).toBeVisible();
@@ -1350,13 +1355,13 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   await expect(heading).toHaveText('All cards');
   await context.setOffline(false);
   await tab('Show').click();
-  await expect(heading).toHaveText('Show');
+  await expect(heading).toHaveText(ANY_SHOW);
 
   // All others come by themselves as soon as there is a connection. The clock stands still, so nothing else loads them.
   await page.clock.pauseAt(Date.now() + 300_000);
   const loaded = watchFiles(page);
   await page.reload();
-  await expect(heading).toHaveText('Show');
+  await expect(heading).toHaveText(ANY_SHOW);
   await context.setOffline(true);
   await context.setOffline(false);
   const files = new Set(LOADED.map(({ load }) => String(load))).size;
