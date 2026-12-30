@@ -261,6 +261,7 @@ describe('what everyone reads', () => {
     'GET /v1/bids': ['?tab=open', '?tab=closed'],
     'GET /v1/deals': ['?tab=pending', '?tab=closed'],
     'GET /v1/sales': ['?as=buyer', '?as=seller'],
+    'GET /v1/seller/sold-lately': ['?timeZone=America/Chicago'],
     'GET /v1/threads': ['?side=buying', '?side=selling'],
     'GET /v1/follows': ['?what=items', '?what=sellers', '?what=shows'],
   };
