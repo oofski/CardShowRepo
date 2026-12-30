@@ -7,8 +7,9 @@ import { cardName, copyName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { isOn } from '../browse/card-state.ts';
-import { useChosenShow } from '../browse/the-show.ts';
 import { copiesText, marketText, moveOf, numberOf, type Watched } from './moves.ts';
+import { usePresentShow } from './present-show.ts';
+import { boothFor, showNameOf } from './show-now.ts';
 import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
 import { useHasColumns } from './Waits.tsx';
@@ -27,14 +28,16 @@ interface FavoritesProps {
  */
 export function Favorites({ follows, held, isFirst, onBroken }: FavoritesProps) {
   const payments = usePayments();
-  const hasColumns = useHasColumns();
-  const [atShow] = useChosenShow();
+  // One alone would leave the rest of its row empty, so there it is a line as on a phone.
+  const hasColumns = useHasColumns() && follows.length > 1;
+  const here = usePresentShow();
   const all = follows.map((follow) => {
     const { listing, market } = follow;
-    const here = listing?.booths.filter(isOn) ?? [];
+    const booth = boothFor(listing?.booths.filter(isOn) ?? [], here);
     return {
       follow,
-      booth: here.find(({ show }) => show.id === atShow) ?? here[0],
+      booth,
+      showName: booth && showNameOf(booth, here),
       highBid: payments ? (market?.highestBidCents ?? null) : null,
       offer: listing ? held.get(listing.id) : undefined,
     };
@@ -46,11 +49,11 @@ export function Favorites({ follows, held, isFirst, onBroken }: FavoritesProps) 
     bid: all.some(({ highBid }) => highBid !== null),
   };
   return (
-    <section className="home-favorites">
+    <section className={hasColumns ? 'home-favorites columns' : 'home-favorites'}>
       <Title isFirst={isFirst} end={<Link href="/watching">See all</Link>}>
         Your favorites
       </Title>
-      <ol className={hasColumns ? 'columns' : undefined}>
+      <ol>
         {all.map((one) => (
           <Favorite
             key={one.follow.id}
@@ -65,12 +68,34 @@ export function Favorites({ follows, held, isFirst, onBroken }: FavoritesProps) 
 }
 
 type Booth = NonNullable<Watched['listing']>['booths'][number];
-const placeOf = ({ tableNumber }: Booth) =>
-  tableNumber === null ? 'At the show' : tableText(tableNumber);
+interface PlaceProps {
+  booth: Booth;
+  /** Only when nobody knows at which show this phone is. */
+  showName: string | undefined;
+  /** The name stands below the number, and not behind it. */
+  isBelow?: boolean;
+}
+
+function Place({ booth, showName, isBelow = false }: PlaceProps) {
+  const { tableNumber } = booth;
+  if (tableNumber === null) return `At ${showName ?? 'the show'}`;
+  return (
+    <>
+      {tableText(tableNumber)}
+      {showName !== undefined && (
+        <>
+          <span className={isBelow ? 'sr' : undefined}>, </span>
+          <span className="home-show">{showName}</span>
+        </>
+      )}
+    </>
+  );
+}
 
 interface FavoriteProps {
   follow: Watched;
   booth: Booth | undefined;
+  showName: string | undefined;
   highBid: number | null;
   offer: Offer | undefined;
   /** Which rows of facts there are, only where the cards stand beside each other. */
@@ -78,7 +103,7 @@ interface FavoriteProps {
   onBroken: () => void;
 }
 
-function Favorite({ follow, booth, highBid, offer, rows, onBroken }: FavoriteProps) {
+function Favorite({ follow, booth, showName, highBid, offer, rows, onBroken }: FavoriteProps) {
   const { listing, market, itemTitle } = follow;
   if (listing === null) return <Gone title={itemTitle} />;
   const move = moveOf(follow, offer !== undefined);
@@ -93,7 +118,12 @@ function Favorite({ follow, booth, highBid, offer, rows, onBroken }: FavoritePro
         <span className="home-names">
           <b className="home-name">{cardName(listing).line1}</b>
           <span className="muted">
-            {[copy, !rows && booth && placeOf(booth)].filter(Boolean).join(', ')}
+            {copy}
+            {!rows && booth && (
+              <>
+                , <Place booth={booth} showName={showName} />
+              </>
+            )}
           </span>
         </span>
         <span className="home-price">
@@ -106,7 +136,11 @@ function Favorite({ follow, booth, highBid, offer, rows, onBroken }: FavoritePro
         <dl>
           {rows.booth && (
             <Fact name="At the show" none="Not here">
-              {booth && <Link href={`/booths/${booth.id}`}>{placeOf(booth)}</Link>}
+              {booth && (
+                <Link href={`/booths/${booth.id}`}>
+                  <Place booth={booth} showName={showName} isBelow />
+                </Link>
+              )}
             </Fact>
           )}
           {rows.sale && (

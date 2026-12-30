@@ -17,7 +17,7 @@ import { More } from '../../parts/More.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { useCollection, useMe, useSettings, useShop } from '../../person.tsx';
+import { useCollection, useMe, useSettings, useShop, useSide } from '../../person.tsx';
 import { useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
@@ -130,20 +130,41 @@ function useThreads(watched?: Talk) {
 const unanswered = ({ data = [] }: ReturnType<typeof useThreads>['buying']): number =>
   data.flatMap(({ threads }) => threads).filter(isUnanswered).length;
 
-/** How many things in each tab wait for this person. */
+const PENDING = { query: { tab: 'pending', limit } } as const;
+
+/**
+ * How many things in each tab wait for this person. The API counts only answers, and for whoever sells that is the number in
+ * the menu too. A buyer has come from Home, where a card that is on hold for them counts: so it is what stands under "Your
+ * turn", from the same list.
+ */
 function useWaitingNow(): Record<(typeof LABELS)[number][0], number> {
-  const { data } = useAnswer('GET /v1/deals', { query: { tab: 'pending', limit: 1 } }); // as for the tab below
-  const { bought, sold } = useOpenSales();
+  const isBuyer = useSide() === 'buyer';
+  const { data } = useAnswer(
+    'GET /v1/deals',
+    isBuyer ? 'skip' : { query: { tab: 'pending', limit: 1 } },
+  );
+  const pending = useList('GET /v1/deals', isBuyer ? PENDING : 'skip').data;
+  const { all, bought, sold } = useOpenSales();
   const { buying, selling, own } = useThreads();
   const turns = (of: typeof bought) =>
     of?.data?.sales.filter(({ isYourTurn }) => isYourTurn).length ?? 0;
+  const answers = data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems;
   return {
-    pending: data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems,
+    pending: pending === undefined ? answers : yoursAndTheirs(pending, all).yours.length,
     purchases: turns(bought),
     sales: turns(sold),
     messages: unanswered(buying) + unanswered(selling) + unanswered(own),
   };
 }
+
+const yoursAndTheirs = (
+  pages: readonly Answer<'GET /v1/deals'>[],
+  sales: ReturnType<typeof useOpenSales>['all'],
+) =>
+  sortDeals(
+    pages.flatMap((page) => page.deals),
+    sales.flatMap(({ data }) => data?.sales ?? []),
+  );
 
 // ---- The tabs ----
 
@@ -169,7 +190,7 @@ function Silent() {
 }
 
 function Pending() {
-  const deals = useList('GET /v1/deals', { query: { tab: 'pending', limit } }, { every: WATCH_MS });
+  const deals = useList('GET /v1/deals', PENDING, { every: WATCH_MS });
   // Of all shops, like the offers and the number on the tab: whoever waits in one of them must not be forgotten.
   const { all } = useOpenSales();
   const missing = all.find(({ data }) => data === undefined);
@@ -178,10 +199,7 @@ function Pending() {
       <Silent />
       <Loaded by={deals}>
         {(pages) => {
-          const { yours, theirs } = sortDeals(
-            pages.flatMap((page) => page.deals),
-            all.flatMap(({ data }) => data?.sales ?? []),
-          );
+          const { yours, theirs } = yoursAndTheirs(pages, all);
           return (
             <>
               {yours.length > 0 && (

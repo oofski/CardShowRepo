@@ -7,7 +7,6 @@ import type { Offer } from '../../api/schema.ts';
 import { useIsHere } from '../../here.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
@@ -16,16 +15,10 @@ import { money } from '../../text/money.ts';
 import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { tableText } from '../../text/place.ts';
 import { spanText } from '../../text/states.ts';
-import { useAnswers } from './answers.ts';
-
-/** What the two sheets show of a card. */
-export interface CardLook {
-  name: string;
-  /** 2023 Donruss Optic Preview #311 Pink, PSA 10. Missing while only the text of the API is known. */
-  about?: string;
-  photo: string | null;
-  number: string | undefined;
-}
+import { usePresentShow } from '../home/present-show.ts';
+import { showNameOf } from '../home/show-now.ts';
+import { JUST_OVER, useAnswers, usePutAnswer } from './answers.ts';
+import { CardLine, type CardLook } from './CardLine.tsx';
 
 interface YesSheetProps {
   /** The one that was tapped, or missing while nothing is open. */
@@ -51,36 +44,44 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
   const times = useSettings()?.times;
   const { accept, decline } = useAnswers();
   const isHere = useIsHere();
+  const putAnswer = usePutAnswer();
+  const here = usePresentShow();
   const [isDone, setDone] = useState(false);
   const isSending = accept.isSending || decline.isSending;
   const path = { offerId: offer.id };
+  // It has ended, and the page has not heard of it when somebody taps. The refusal would say more than there is room for.
+  const isRefused = [accept, decline].some(({ error }) => JUST_OVER.has(error?.code ?? ''));
+  const isGone = isOver || isRefused;
 
   async function say(answer: 'yes' | 'no') {
     const sent = await (answer === 'yes' ? accept : decline).send({ path });
     if (sent.answer === undefined) return;
-    setDone(true); // the list is loaded again by then, and the offer has changed in it
+    putAnswer(offer.id, sent.answer);
+    setDone(true); // the offer is another one from now on, and that is no news for whoever has answered it
     toast(answer === 'yes' ? `You agreed on ${money(offer.amountCents)}.` : 'You said no.');
     if (isHere.current) onClose();
   }
   return (
     <>
-      <div className="answer-card">
-        <Picture className="answer-photo" src={card.photo} number={card.number} />
-        <p>
-          <b>{card.name}</b>
-          {card.about !== undefined && <span className="muted">{card.about}</span>}
-        </p>
-      </div>
-      <p className="answer-says">{whatFollows(offer, times)}</p>
-      {isOver && !isSending && !isDone && (
-        <Note kind="warn" text="This offer has changed. Close this and look at it again." />
+      <CardLine card={card} />
+      <p className="answer-says">{whatFollows(offer, times, here)}</p>
+      {isGone && !isSending && !isDone && (
+        <Note
+          kind="warn"
+          text="This offer has changed."
+          action={{ label: 'See what happened', href: `/deals/offers/${offer.id}` }}
+        />
       )}
-      <Refused by={accept} />
-      <Refused by={decline} />
+      {!isRefused && (
+        <>
+          <Refused by={accept} />
+          <Refused by={decline} />
+        </>
+      )}
       <Button
         kind="main"
         isBusy={accept.isSending}
-        isDisabled={isOver || decline.isSending}
+        isDisabled={isGone || decline.isSending}
         onTap={() => say('yes')}
         needsConnection
       >
@@ -88,12 +89,12 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
       </Button>
       {/* Far apart, and the no in grey: somebody holds the phone in one hand, in a full hall. */}
       <div className="answer-others">
-        <Button isDisabled={isOver || isSending} onTap={onCounter}>
+        <Button isDisabled={isGone || isSending} onTap={onCounter}>
           Counter
         </Button>
         <Button
           isBusy={decline.isSending}
-          isDisabled={isOver || accept.isSending}
+          isDisabled={isGone || accept.isSending}
           onTap={() => say('no')}
           needsConnection
         >
@@ -107,13 +108,18 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
 type Times = NonNullable<ReturnType<typeof useSettings>>['times'] | undefined;
 
 /** What a yes does, before anybody says it. */
-function whatFollows({ you, other, inCollection, booth }: Offer, times: Times): string {
+function whatFollows(
+  { you, other, inCollection, booth }: Offer,
+  times: Times,
+  here: ReturnType<typeof usePresentShow>,
+): string {
   const { displayName } = other;
   if (inCollection) {
     const held =
       you === 'buyer' ? `${displayName} holds it for you` : `It is on hold for ${displayName}`;
     return `${held} for ${spanText(times?.collectionHoldMinutes)}. The two of you then arrange yourselves how to pay and hand it over: ${NO_MONEY_HERE}`;
   }
-  const place = booth?.tableNumber ? tableText(booth.tableNumber) : 'their booth';
+  const number = booth?.tableNumber ? tableText(booth.tableNumber) : 'their booth';
+  const place = [number, booth && showNameOf(booth, here)].filter(Boolean).join(', ');
   return `${displayName} holds it for you for ${spanText(times?.boothHoldMinutes)}. You pay at ${place}.`;
 }

@@ -1,4 +1,10 @@
-import { type Query, QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
+import {
+  onlineManager,
+  type Query,
+  QueryCache,
+  QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 
 import { readSettings, writeSettings } from '../kept.ts';
 import { loadNewVersion } from '../offline/start.tsx';
@@ -98,6 +104,8 @@ export const failuresOf = (query: Failing): number =>
 
 /** The memory of one person. The settings are also kept on the phone, so that the app knows them without a connection. */
 export function createQueries(): QueryClient {
+  // The library takes it for granted that there is one, and would not notice the first that comes after a start without.
+  if (globalThis.navigator?.onLine === false) onlineManager.setOnline(false);
   const queries: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onSuccess(data, query) {

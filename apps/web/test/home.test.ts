@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { Listing, Offer, Sale, Waiting } from '../src/api/schema.ts';
+import { withAnswer } from '../src/screens/deals/turns.ts';
 import {
   copiesHref,
   copiesText,
@@ -9,7 +10,14 @@ import {
   moveOf,
   numberOf,
 } from '../src/screens/home/moves.ts';
-import { inLine, pickShow, showNow } from '../src/screens/home/show-now.ts';
+import {
+  boothFor,
+  inLine,
+  nextChange,
+  pickShow,
+  showNameOf,
+  showNow,
+} from '../src/screens/home/show-now.ts';
 import { isRunning, listWaits, numberIn, restText, shortTitle } from '../src/screens/home/waits.ts';
 
 // What the first page says about offers, prices and shows, without a browser.
@@ -119,6 +127,36 @@ test('the page looks again by itself only while something runs at a booth', () =
   expect(isRunning({ offers: [], theirs: own })).toBe(true);
   expect(isRunning({ offers: [offer('it', { inCollection: true })], theirs: none })).toBe(false);
   expect(isRunning({ offers: [offer('it', { channel: 'online' })], theirs: none })).toBe(false);
+});
+
+test('what somebody has answered is in the list at once, before it is loaded again', () => {
+  const known = {
+    count: 3,
+    offers: [offer('asked'), offer('held', held(18))],
+    sales: [],
+    threads: [thread('new')],
+    theirs: { count: 1, offers: [offer('mine', { isYourTurn: false })] },
+    inShop: 0,
+    shows: [],
+  } satisfies Waiting;
+  const ids = (list: readonly Offer[]) => list.map(({ id }) => id);
+  // A yes at a booth: the card is on hold for them now, and waits for them still.
+  const yes = withAnswer(known, 'asked', offer('asked', held(30)));
+  expect([yes.count, ids(yes.offers), yes.theirs.count]).toEqual([3, ['held', 'asked'], 1]);
+  expect(listWaits(yes, NOW, false).map(({ kind }) => kind)).toEqual(['hold', 'hold', 'message']);
+  // The owner of a card in a collection says yes, and then has to say when it is done.
+  const own = { you: 'seller', inCollection: true } as const;
+  const shown = withAnswer(known, 'asked', offer('asked', held(DAY, own)));
+  expect([shown.count, ids(shown.offers)]).toEqual([3, ['held', 'asked']]);
+  // Another price is a new offer, and now the other side has to answer.
+  const other = withAnswer(known, 'asked', offer('answer', { isYourTurn: false }));
+  expect([other.count, ids(other.offers)]).toEqual([2, ['held']]);
+  expect([other.theirs.count, ids(other.theirs.offers)]).toEqual([2, ['mine', 'answer']]);
+  // A no.
+  const no = withAnswer(known, 'asked', offer('asked', { status: 'declined', isYourTurn: false }));
+  expect([no.count, ids(no.offers), no.theirs.count]).toEqual([2, ['held'], 1]);
+  // One that is not in it changes nothing, for example that of a shop.
+  expect(withAnswer(known, 'shop', offer('shop', { status: 'declined' }))).toBe(known);
 });
 
 test.each([
@@ -252,6 +290,52 @@ test.each([
   ['2026-01-05T00:00:00Z', false, false, 'Over'],
 ])('a show at %s', (moment, isOn, isOpen, text) => {
   expect(showNow({ ...show, isOn }, Date.parse(moment))).toEqual({ isOpen, text });
+});
+
+test.each([
+  ['before it opens', '2026-01-03T15:50:00Z', '2026-01-03T16:00:00Z'],
+  [
+    'before a quarter of an hour, because a day begins at one',
+    '2026-01-03T05:50:00Z',
+    '2026-01-03T06:00:00Z',
+  ],
+  ['long before', '2025-12-30T12:01:00Z', '2025-12-30T12:15:00Z'],
+  ['while it is open', '2026-01-03T23:59:30Z', '2026-01-04T00:00:00Z'],
+  ['right when it closes', '2026-01-04T00:00:00Z', '2026-01-04T00:15:00Z'],
+])('the words about a show are looked at again: %s', (_what, moment, next) => {
+  expect(new Date(nextChange(show, Date.parse(moment))).toISOString()).toBe(
+    new Date(next).toISOString(),
+  );
+});
+
+test('doors that open or close between two quarters count as well', () => {
+  const odd = { days: [day('2026-01-03', '2026-01-03T16:07:00Z', '2026-01-04T00:20:00Z')] };
+  expect(nextChange(odd, Date.parse('2026-01-03T16:01:00Z'))).toBe(
+    Date.parse('2026-01-03T16:07:00Z'),
+  );
+  expect(nextChange(odd, Date.parse('2026-01-04T00:16:00Z'))).toBe(
+    Date.parse('2026-01-04T00:20:00Z'),
+  );
+});
+
+test('a booth is one of the show where the phone is, and otherwise it has the name of its show', () => {
+  const booth = (id: string, showId: string) => ({
+    id,
+    show: { id: showId, name: `Show ${showId}` },
+  });
+  const [atA, atB] = [booth('14', 'a'), booth('31', 'b')];
+  const here = { id: 'b', isOn: true };
+  expect(boothFor([atA, atB], here)).toBe(atB);
+  expect(showNameOf(atB, here)).toBeUndefined();
+  // At this show the card is not, and the number of the other one would lead to a wrong booth.
+  expect(boothFor([atA], here)).toBeUndefined();
+  expect(showNameOf(atA, here)).toBe('Show a');
+  // Nobody has said at which one they are, or the next show has not begun.
+  for (const nowhere of [undefined, { id: 'next', isOn: false }]) {
+    expect(boothFor([atA, atB], nowhere)).toBe(atA);
+    expect(showNameOf(atA, nowhere)).toBe('Show a');
+  }
+  expect(boothFor([], here)).toBeUndefined();
 });
 
 test('in the middle of a line only a day keeps its capital letter', () => {

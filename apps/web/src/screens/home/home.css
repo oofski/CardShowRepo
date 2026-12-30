@@ -173,10 +173,10 @@
   }
 }
 /* Alone and in a list there is no line on which it has to stand, so there is no empty place above it. */
-:is(.home-first, .home-wait, .home-one, .home-favorites ol:not(.columns)) .home-stand .none {
+:is(.home-first, .home-wait, .home-one, .home-favorites:not(.columns) ol) .home-stand .none {
   aspect-ratio: auto;
 }
-.home-favorites ol:not(.columns) .home-stand .none {
+.home-favorites:not(.columns) ol .home-stand .none {
   padding-top: var(--s1);
 }
 
@@ -286,6 +286,9 @@
   align-self: start;
   margin-top: 1px;
 }
+.home-show {
+  display: inline-block;
+}
 .home-bid {
   color: var(--green);
   font-size: var(--price-line);
@@ -296,14 +299,39 @@
 .home-fresh:not(:first-child) {
   margin-top: 36px;
 }
+.home-shelf {
+  container-type: inline-size;
+}
 .home-shelf ul {
   display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(44%, 5.6rem), 1fr)
-  ); /* three, and two with large text */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s5) 14px;
   margin-top: var(--s4);
+}
+/* On a small phone, and with large text, two times two. No card stands alone in a row. */
+@container (max-width: 18.6rem) {
+  .home-shelf ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-shelf .whole-rows > :nth-child(3):last-child {
+    display: none;
+  }
+}
+/* With letters twice as large two amounts have no room beside each other. */
+@container (max-width: 14.5rem) {
+  .home-shelf ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-shelf .home-stand {
+    width: min(100%, 260px);
+  }
+}
+@media (max-width: 79.99rem) {
+  @container (min-width: 18.61rem) {
+    .home-shelf .whole-rows > :nth-child(4):last-child {
+      display: none;
+    }
+  }
 }
 .home-shelf li,
 .home-shelf .home-card {
@@ -343,6 +371,9 @@
 }
 .home-buy .price:not(.words) {
   font-size: var(--price-tile);
+}
+:is(.home-buy, .home-shelf) .price.long {
+  font-size: var(--text-name);
 }
 .home-line {
   display: flex;
@@ -401,7 +432,8 @@
 /* On a small phone, or with larger letters, one thing goes below the other. */
 @media (max-width: 639px) {
   .home-waits,
-  .home-favorites {
+  .home-favorites,
+  .home-fresh {
     container-type: inline-size;
   }
   @container (max-width: 21rem) {
@@ -493,6 +525,20 @@
     letter-spacing: -0.03em;
     line-height: 1.05;
   }
+  /* With large letters each stands below the other, in both forms. */
+  @container (max-width: 14.5rem) {
+    .home-fresh ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .home-fresh.wanted li,
+    .home-fresh.wanted li:first-child {
+      grid-template: none / minmax(0, 1fr);
+    }
+    .home-fresh.wanted li > :is(.home-card, .home-buy, .home-names, .home-wanted),
+    .home-fresh.wanted li:first-child > :is(.home-card, .home-buy, .home-names, .home-wanted) {
+      grid-area: auto;
+    }
+  }
 }
 
 /* ---- From 640 on ---- */
@@ -505,23 +551,17 @@
   .home-first .muted {
     font-size: var(--text-m);
   }
-  .home-favorites ol:not(.columns) {
+  .home-favorites:not(.columns) ol {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
     gap: var(--s3) 48px;
   }
-  /* Six in one row or three in each of two, so that none stands alone. */
-  .home-shelf {
-    container-type: inline-size;
-  }
   .home-shelf ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: 20px;
   }
-  @container (min-width: 41rem) {
-    .home-shelf ul {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
+  /* Less than the card that runs out first. */
+  .home-shelf .home-stand {
+    width: min(100%, 8.75rem);
   }
   .home-fresh ul {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -625,7 +665,7 @@
   }
 
   /* What has moved most is the largest, and the heading stands in the corner that is free above the others. */
-  .home-favorites {
+  .home-favorites.columns {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
     column-gap: 48px;
@@ -634,74 +674,74 @@
   .home-one:not(:first-child) {
     margin-top: 32px;
   }
-  .home-favorites .home-title {
+  .home-favorites.columns .home-title {
     z-index: 1;
     grid-area: 1 / 2 / 2 / -1;
     align-self: start;
   }
-  .home-favorites ol {
+  .home-favorites.columns ol {
     display: grid;
     grid-area: 1 / 1 / span 6 / -1;
     grid-template: subgrid / subgrid;
   }
-  .home-favorite,
-  .home-favorite .home-card,
-  .home-favorite dl {
+  .columns .home-favorite,
+  .columns .home-favorite .home-card,
+  .columns .home-favorite dl {
     display: grid;
     grid-template: subgrid / minmax(0, 1fr);
     min-height: 0;
     padding: 0;
   }
-  .home-favorite {
+  .columns .home-favorite {
     grid-row: 1 / span 6;
   }
-  .home-favorite .home-card {
+  .columns .home-favorite .home-card {
     grid-row: 1 / span 3;
   }
-  .home-favorite dl {
+  .columns .home-favorite dl {
     grid-row: 4 / span 3;
   }
-  .home-favorite .home-stand {
+  .columns .home-favorite .home-stand {
     grid-row: 1;
     align-self: end;
     width: min(184px, 100%);
   }
-  .home-favorite:nth-child(2) .home-stand {
+  .columns .home-favorite:nth-child(2) .home-stand {
     width: min(144px, 100%);
   }
-  .home-favorite:nth-child(3) .home-stand {
+  .columns .home-favorite:nth-child(3) .home-stand {
     width: min(132px, 100%);
   }
-  .home-favorite:nth-child(4) .home-stand {
+  .columns .home-favorite:nth-child(4) .home-stand {
     width: min(123px, 100%);
   }
-  .home-favorite .home-price {
+  .columns .home-favorite .home-price {
     grid-row: 2;
     padding-top: var(--s4);
     text-align: left;
   }
-  .home-favorite .home-names {
+  .columns .home-favorite .home-names {
     grid-row: 3;
     padding: 14px 0 10px;
   }
-  .home-price .price:not(.words) {
+  .columns .home-price .price:not(.words) {
     font-size: 1.75rem;
     font-weight: var(--weight-price);
     letter-spacing: -0.03em;
     line-height: 1.15;
   }
-  .home-favorite dl > div {
+  .columns .home-favorite dl > div {
     display: flex;
     align-items: center;
     min-height: var(--tap);
   }
-  .home-favorite dt {
+  .columns .home-favorite dt {
     flex: none;
     width: 116px;
     color: var(--ink-2);
     font-size: var(--text-s);
   }
-  .home-favorite:not(:first-child) dt {
+  .columns .home-favorite:not(:first-child) dt {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -709,18 +749,24 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .home-favorite dd {
+  .columns .home-favorite dd {
     font-weight: 600;
   }
-  .home-favorite dd .muted {
+  .columns .home-favorite dd .muted {
     font-weight: 400;
   }
-  .home-favorite dd a {
+  .columns .home-favorite dd a {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    justify-content: center;
     min-width: var(--tap);
     min-height: var(--tap);
+    line-height: 1.35;
     text-decoration: none;
+  }
+  .columns .home-favorite dd .home-show {
+    font-size: var(--text-s);
+    font-weight: 400;
   }
 
   .home-shelf {
@@ -730,6 +776,9 @@
     grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 32px;
     margin-top: var(--s5);
+  }
+  .home-shelf .home-stand {
+    width: 100%;
   }
   .home-shelf .home-stand + span {
     padding-top: 18px;
@@ -774,7 +823,7 @@
   .home-waits {
     grid-template-columns: 200px 24px 196px 28px minmax(0, 1fr);
   }
-  .home-favorites {
+  .home-favorites.columns {
     column-gap: 32px;
   }
 }

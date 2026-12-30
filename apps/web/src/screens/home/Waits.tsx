@@ -17,10 +17,12 @@ import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { amountText, offerState, saleState, totalOf } from '../../text/states.ts';
 import { useAnswers, useHandOver } from '../deals/answers.ts';
-import type { CardLook } from '../deals/YesSheet.tsx';
+import type { CardLook } from '../deals/CardLine.tsx';
 import { aboutText, numberOf } from './moves.ts';
 import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
+import { usePresentShow } from './present-show.ts';
+import { showNameOf } from './show-now.ts';
 import { listWaits, numberIn, restText, shortTitle, type Wait } from './waits.ts';
 
 const useSheets = later(() => import('../deals/answer-parts.ts'));
@@ -96,7 +98,13 @@ export function Waits({ by, data, known }: WaitsProps) {
             onCounter={() => setOpen({ ...open, what: 'counter' })}
             onClose={close}
           />
-          <sheets.HoldSheet offer={at('hold')} card={open.card} onEnd={by.reload} onClose={close} />
+          <sheets.HoldSheet
+            offer={open.what === 'hold' ? current : undefined}
+            isOver={latest?.hold?.isActive !== true}
+            card={open.card}
+            onEnd={by.reload}
+            onClose={close}
+          />
           {current && (
             <sheets.CounterSheet
               offer={current}
@@ -245,6 +253,7 @@ interface Said {
 function useSaid(wait: Wait, onEnd: () => void): Said {
   const isWidest = useIsWidest();
   const offered = useOffered(wait.kind === 'counter' ? wait.offer.id : undefined);
+  const here = usePresentShow();
   const left = wait.ends !== null && <TimeLeft until={wait.ends} onEnd={onEnd} />;
   const same = (text: string): Said => ({ left, whole: text, line: text, short: text });
   if (wait.kind === 'message') {
@@ -266,8 +275,9 @@ function useSaid(wait: Wait, onEnd: () => void): Said {
     </>
   );
   if (wait.kind === 'hold') {
-    const number = offer.booth?.tableNumber;
-    const place = number ? tableText(number) : displayName;
+    const { booth } = offer;
+    const number = booth?.tableNumber ? tableText(booth.tableNumber) : displayName;
+    const place = [number, booth && showNameOf(booth, here)].filter(Boolean).join(', ');
     const text = `On hold at ${place}`;
     return { left, whole: text, line: text, short: withTime(place) };
   }

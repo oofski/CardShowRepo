@@ -7,6 +7,8 @@ import { createSupabaseStorage } from '@app/providers';
 
 import type { Input } from '../../apps/web/src/api/call.ts';
 import type { Listing, Waiting } from '../../apps/web/src/api/schema.ts';
+import type { Page } from '@playwright/test';
+
 import { letters, type People, type Person, type World } from './person.ts';
 
 // A buyer in the middle of a show, for the tests of Home: something of every kind waits, and four cards are watched.
@@ -268,6 +270,33 @@ export async function addBusyDay(
     threadId: thread.id,
     people: { sam, maya },
   };
+}
+
+/**
+ * A page on a phone that is at this show, as if somebody had opened the show on it before. Other tests can have a show that is
+ * on at the same time, and then nobody would know at which one this phone is.
+ */
+export async function openAt(person: Person, showId: string, path: string): Promise<Page> {
+  const page = await person.open('/health');
+  await page.evaluate((id) => localStorage.setItem('phone:show', JSON.stringify(id)), showId);
+  if (path !== '/health') await page.goto(path);
+  return page;
+}
+
+/** Somebody opens the page of a show that is on, and the app has noticed it. The web server has drawn the page before that. */
+export async function goToShow(page: Page, showId: string): Promise<void> {
+  await page.goto(`/shows/${showId}`);
+  await page.waitForFunction((id) => localStorage.getItem('phone:show')?.includes(id), showId);
+}
+
+/** All of it at once, and the phone of the buyer is at the show. */
+export async function busyDay(people: People, world: World) {
+  const scene = createScene(world);
+  const hall = await addHall(people);
+  const buyer = await people.addPerson({ displayName: 'Riley Chen' });
+  const made = await addBusyDay(people, scene, hall, { buyer });
+  const open = (path: string) => openAt(buyer, hall.showId, path);
+  return { scene, hall, buyer, open, ...made };
 }
 
 /** What people want, as the API gives it once we have told people that we count. Tests put it in the place of the answer. */

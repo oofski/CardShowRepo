@@ -7,13 +7,10 @@ import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { totalOf } from '../../text/states.ts';
 import { collectionHref } from '../collection/words.ts';
-import { type useAnswers, useHandOver } from './answers.ts';
+import { JUST_OVER, type useAnswers, useHandOver } from './answers.ts';
 import { isHandedOver } from './deal-steps.ts';
 
 export type OfferSheetName = 'counter' | 'buy' | 'sold';
-
-/** After these the page shows how the offer ended, and nothing has to be said on top of that. */
-const JUST_OVER = new Set(['offer_closed', 'not_your_turn', 'hold_over']);
 
 interface OfferBarProps {
   offer: Offer;

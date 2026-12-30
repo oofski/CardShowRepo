@@ -1,18 +1,16 @@
 import type { Locator, Page, Request } from '@playwright/test';
 
 import type { Listing, Waiting } from '../../apps/web/src/api/schema.ts';
-import { addBusyDay, addHall, createScene, wantedFrom } from './home-scene.ts';
+import { addBusyDay, addHall, busyDay, createScene, goToShow, wantedFrom } from './home-scene.ts';
 import {
   check,
   cutConnection,
   expect as hasty,
-  type People,
   type Person,
   refuse,
   restoreConnection,
   takePicture,
   test,
-  type World,
 } from './person.ts';
 
 // Home: where a buyer begins, and somebody who only looks around (D77).
@@ -85,20 +83,12 @@ async function changeWanted(page: Page, listings: readonly Listing[], counts: re
   });
 }
 
-async function busyDay(people: People, world: World) {
-  const scene = createScene(world);
-  const hall = await addHall(people);
-  const buyer = await people.addPerson({ displayName: 'Riley Chen' });
-  const made = await addBusyDay(people, scene, hall, { buyer });
-  return { scene, hall, buyer, ...made };
-}
-
 test('a busy day in one look: what ends first is large, and the favorites are below it', async ({
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open } = await busyDay(people, world);
+  const page = await open('/home');
   await expect(heading(page)).toHaveText('5 waiting for you');
   await expect(page).toHaveTitle('Home · Dealt Cards');
   await isThere(page);
@@ -167,8 +157,8 @@ test('a yes is never one tap: the sheet says what it does, and then the card is 
   people,
   world,
 }) => {
-  const { buyer, offers } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open, offers } = await busyDay(people, world);
+  const page = await open('/home');
   const sent: string[] = [];
   page.on('request', (request: Request) => {
     if (request.method() === 'POST') sent.push(new URL(request.url()).pathname);
@@ -212,8 +202,8 @@ test('from the same sheet somebody asks for another price, or says no', async ({
   people,
   world,
 }) => {
-  const { buyer, offers } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open, buyer, offers } = await busyDay(people, world);
+  const page = await open('/home');
   await button(page, /^Accept \$80/).click();
   await button(sheet(page), /^Counter$/).click();
   await expect(sheet(page)).toHaveAccessibleName('Another price');
@@ -237,8 +227,8 @@ test('from the same sheet somebody asks for another price, or says no', async ({
 });
 
 test('nobody says yes to something else than they have read', async ({ people, world }) => {
-  const { buyer, hall, offers } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open, hall, offers } = await busyDay(people, world);
+  const page = await open('/home');
   await button(page, /^Accept \$80/).click();
   await expect(sheet(page)).toBeVisible();
   // The seller takes it back while the sheet is open.
@@ -256,8 +246,8 @@ test('a buyer shows the seller what is on hold, with the booth as large as the p
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open } = await busyDay(people, world);
+  const page = await open('/home');
   await button(page, /^Show the seller/).click();
   await expect(sheet(page)).toHaveAccessibleName('On hold for Riley Chen');
   await expect(sheet(page)).toContainText(/Booth\s*7\s*\$22/);
@@ -278,8 +268,8 @@ test('a buyer shows the seller what is on hold, with the booth as large as the p
 });
 
 test('a hold at a booth that nobody knows says whom to ask', async ({ people, world }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   await changeWaiting(page, ({ offers }) => ({
     offers: offers.map((offer) => ({ ...offer, booth: null })),
   }));
@@ -291,8 +281,8 @@ test('a hold at a booth that nobody knows says whom to ask', async ({ people, wo
 });
 
 test('"It is done" asks first, and the card leaves the collection', async ({ people, world }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   await resize(page, 1_440);
   await page.goto('/home');
   await button(page, /^It is done/).click();
@@ -306,8 +296,8 @@ test('"It is done" asks first, and the card leaves the collection', async ({ peo
 });
 
 test('a message is read on its own page, and then it waits no more', async ({ people, world }) => {
-  const { buyer, threadId } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open, threadId } = await busyDay(people, world);
+  const page = await open('/health');
   await resize(page, 1_440);
   await page.goto('/home');
   await page.getByRole('link', { name: 'Read , LeBron James' }).click();
@@ -323,8 +313,8 @@ test('a whole line opens what it is about, also with the keys, and the way back 
   people,
   world,
 }) => {
-  const { buyer, offers, items } = await busyDay(people, world);
-  const page = await buyer.open('/cards');
+  const { open, offers, items } = await busyDay(people, world);
+  const page = await open('/cards');
   await tab(page, 'Home').click();
   await expect(heading(page)).toHaveText('5 waiting for you');
   // A screen reader begins there, although the title was another one until the answer came.
@@ -348,8 +338,8 @@ test('what waits and what somebody watches come first, and nothing is asked twic
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   const asked: string[] = [];
   page.on('request', (request: Request) => {
     const { pathname, search } = new URL(request.url());
@@ -375,8 +365,8 @@ test('one part that does not come says so in one line, and the rest is there', a
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   await refuse(page, 'GET /v1/follows', { status: 500, code: 'internal', times: 9 });
   await page.goto('/home');
   await expect(heading(page)).toHaveText('5 waiting for you');
@@ -395,8 +385,8 @@ test('without a connection the page says so once, keeps what it knows, and comes
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/home');
+  const { open } = await busyDay(people, world);
+  const page = await open('/home');
   await isThere(page);
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await cutConnection(page);
@@ -414,14 +404,17 @@ test('without a connection the page says so once, keeps what it knows, and comes
   await check(page);
   await restoreConnection(page);
   await expect(heading(page)).toHaveText('5 waiting for you', SOON);
+  // All of it, and nobody has to tap for the rest.
+  await expect(favorites(page)).toHaveCount(4);
+  await expect(page.locator('main .note')).toHaveCount(0);
 });
 
 test('more than five wait: the rest is in one line, and long names and amounts fit', async ({
   people,
   world,
 }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   await changeWaiting(page, ({ offers: [first, ...offers], threads: [thread] }) => ({
     count: 12,
     offers: first
@@ -507,6 +500,9 @@ test('nothing waits, and several are watched: they begin the page, and one that 
   for (const { id } of [here, gone, soon, away]) {
     await buyer.ask('POST /v1/follows', { body: { itemId: id } });
   }
+  // New cards below them, with what takes the most room: a long price, and words in its place.
+  await people.addItem(seller, { hasPhoto: true, priceCents: 3_650_050 });
+  await people.addItem(seller, { hasPhoto: true, visibility: 'teaser' });
   await seller.ask('POST /v1/items/bulk', {
     body: { sellerId: seller.sellerId, itemIds: [gone.id], visibility: 'private' },
   });
@@ -531,10 +527,12 @@ test('a new account sees new cards, and the page stays as it is while somebody t
   people,
 }) => {
   const seller = await people.addSeller();
-  const cards = [];
-  for (let count = 0; count < 3; count += 1) {
-    cards.push(await people.addItem(seller, { hasPhoto: true }));
-  }
+  // With what takes the most room beside a heart: a long price, and words in its place.
+  const cards = [
+    await people.addItem(seller, { hasPhoto: true, priceCents: 3_650_050 }),
+    await people.addItem(seller, { hasPhoto: true, visibility: 'teaser' }),
+    await people.addItem(seller, { hasPhoto: true }),
+  ];
   const buyer = await people.addPerson();
   const page = await buyer.open('/home');
   await expect(heading(page)).toHaveText('New cards');
@@ -658,7 +656,9 @@ test('what people want says a step and never who, and leaves out what somebody w
   const seller = await people.addSeller();
   const items = [];
   for (let count = 0; count < 8; count += 1) {
-    items.push(await people.addItem(seller, { hasPhoto: count !== 1 }));
+    // The large one and the first small one have a long price.
+    const how = { hasPhoto: count !== 1, ...(count < 2 && { priceCents: 3_650_050 }) };
+    items.push(await people.addItem(seller, how));
   }
   const buyer = await people.addPerson();
   const listings = await listingsOf(
@@ -690,15 +690,15 @@ test('what people want says a step and never who, and leaves out what somebody w
   await expect(heading(fresh)).toHaveText('You’re watching');
   const shelf = fresh.locator('.home-shelf');
   await expect(shelf.getByRole('heading')).toHaveText('What people want');
-  await expect(shelf.locator('li')).toHaveCount(3);
+  await expect(shelf.locator('li:visible')).toHaveCount(3);
   await expect(shelf.locator('li').first()).toContainText(`${second?.player}PSA 10Wanted by 40+`);
   await expect(shelf.getByText(first?.player ?? '')).toHaveCount(0);
   // Six of them stand in one row or in two, and none stands alone.
   for (const [width, rows] of [
     [640, 2],
     [900, 2],
-    [768, 1],
-    [1_024, 1],
+    [768, 2],
+    [1_024, 2],
     [1_280, 1],
     [1_440, 1],
   ] as const) {
@@ -816,8 +816,7 @@ test('the show says whether it is open, when it opens, or that there are several
   await expect(line).toHaveText('2 shows are on');
   await expect(line).toHaveAttribute('href', '/shows');
   // Whoever has opened one of them is there, and the phone keeps that.
-  await page.goto(`/shows/${second}`);
-  await expect(heading(page)).toHaveText('Elm Street Card Show');
+  await goToShow(page, second);
   await open(first, second);
   await expect(line).toHaveText(/^Elm Street Card Show open until/);
   // The API gives the next one only while none is on.
@@ -865,8 +864,8 @@ test('a public page stays as the web server has drawn it, and the show comes int
 });
 
 test('nothing moves for whoever does not want it', async ({ people, world }) => {
-  const { buyer } = await busyDay(people, world);
-  const page = await buyer.open('/health');
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await resize(page, 1_440);
   await page.goto('/home');

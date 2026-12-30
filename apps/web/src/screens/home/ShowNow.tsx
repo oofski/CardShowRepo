@@ -1,13 +1,15 @@
 'use client';
 import './show-now.css';
 
+import { useEffect, useReducer } from 'react';
+
 import { now } from '../../api/clock.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { Icon } from '../../parts/icons.tsx';
 import { useSide } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useChosenShow, useShows } from '../browse/the-show.ts';
-import { inLine, pickShow, showNow } from './show-now.ts';
+import { inLine, nextChange, pickShow, showNow } from './show-now.ts';
 
 /** What to say about the show that is on, or about the next one. Undefined when there is none, or nobody knows yet. */
 function useShowNow() {
@@ -17,11 +19,25 @@ function useShowNow() {
   const { shows } = useShows(!isIn);
   const [chosen] = useChosenShow();
   const { show, several } = pickShow(isIn ? (waiting?.shows ?? []) : shows, chosen);
+  useClock(show && nextChange(show, now()));
   if (several > 0) {
     return { name: `${several} shows are on`, isOpen: true, text: '', href: '/shows', isOn: true };
   }
   if (show === undefined) return undefined;
-  return { name: show.name, href: `/shows/${show.id}`, isOn: show.isOn, ...showNow(show, now()) };
+  const present = showNow(show, now());
+  // It can have opened since the API has said so.
+  const isOn = show.isOn || present.isOpen;
+  return { name: show.name, href: `/shows/${show.id}`, isOn, ...present };
+}
+
+/** Draws the part again at this time. On a quiet day nothing else would do it, and "Open until" would stay all night. */
+function useClock(until: number | undefined): void {
+  const [drawn, drawAgain] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    if (until === undefined) return;
+    const timer = setTimeout(drawAgain, Math.max(until - now(), 0));
+    return () => clearTimeout(timer);
+  }, [until, drawn]); // also when it was a moment too early
 }
 
 /** A dot while it is open, and a ring until then. The words beside it say the same. */

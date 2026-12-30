@@ -1,7 +1,7 @@
 'use client';
 import './home.css';
 
-import { type ComponentProps, useLayoutEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { mayPass } from '../../api/repeat.ts';
 import type { Listing } from '../../api/schema.ts';
@@ -122,6 +122,9 @@ function Parts() {
 
   const waits = waiting.data;
   const hasWaits = (waits?.count ?? 0) > 0;
+  // What is only watched is never larger than what runs out, and it does not grow under a finger when that is over.
+  const [hasWaited, setHasWaited] = useState(false);
+  if (hasWaits && !hasWaited) setHasWaited(true);
   const held = new Map(
     (waits?.offers ?? []).flatMap((offer) =>
       offer.you === 'buyer' && offer.hold?.isActive && offer.itemId !== null
@@ -131,6 +134,10 @@ function Parts() {
   );
   const known =
     follows && new Map(follows.flatMap(({ listing }) => (listing ? [[listing.id, listing]] : [])));
+  useEnded(held, (itemId) => {
+    // The card is for sale again, or sold. Until then its favorite would say that somebody else has it.
+    if (known?.has(itemId)) favorites.reload();
+  });
 
   useLayoutEffect(findFocus); // the title is another one with each part that comes
 
@@ -152,7 +159,7 @@ function Parts() {
       )}
       {hasMiddle && (
         <Watching
-          isOne={began?.kind === 'one'}
+          isOne={began?.kind === 'one' && !hasWaited}
           follows={watched}
           held={held}
           isFirst={!hasWaits}
@@ -180,6 +187,16 @@ function Parts() {
   );
 }
 const NONE: ReadonlyMap<string, Listing> = new Map();
+
+/** Tells of each hold for this person that is not there any more. */
+function useEnded(held: ReadonlyMap<string, unknown>, onEnd: (itemId: string) => void): void {
+  const before = useRef(held);
+  useEffect(() => {
+    const ended = [...before.current.keys()].filter((itemId) => !held.has(itemId));
+    before.current = held;
+    for (const itemId of ended) onEnd(itemId);
+  });
+}
 
 interface Began {
   kind: 'none' | 'one' | 'many';
@@ -245,6 +262,7 @@ function useCards(began: Began | undefined, isTime: boolean) {
 
 /** One line for all that did not come, with one way to try again. What is there stays. */
 function Problems({ all }: { all: readonly Asked<unknown>[] }) {
+  useComeBack(all);
   const missing = all.filter(({ data, error }) => error !== null && data === undefined);
   const [first] = missing;
   if (first !== undefined) {
@@ -257,37 +275,57 @@ function Problems({ all }: { all: readonly Asked<unknown>[] }) {
   return old ? <Old by={old} /> : null;
 }
 
-const AFTER: Partial<Record<Move['kind'], string>> = { taken: ' for somebody else', held: '' };
+const isLost = ({ error }: Asked<unknown>) => error?.code === 'offline';
+
+/**
+ * As soon as any part has a new answer, there is a connection, and what was lost is asked for once more. Only what waits looks
+ * again by itself, and the page would say "No connection" above it. In a hall the phone often does not notice that itself.
+ * Once: what fails again although others come has another reason, and the page must not flicker.
+ */
+function useComeBack(all: readonly Asked<unknown>[]): void {
+  const lastAnswer = useRef(0);
+  const tried = useRef(new Set<string>());
+  useEffect(() => {
+    const answeredAt = Math.max(...all.map(({ loadedAt }) => loadedAt));
+    const isNew = answeredAt > lastAnswer.current;
+    lastAnswer.current = answeredAt;
+    for (const one of all) {
+      if (!isLost(one)) {
+        if (one.data !== undefined) tried.current.delete(one.route);
+      } else if (isNew && !tried.current.has(one.route)) {
+        tried.current.add(one.route);
+        one.reload();
+      }
+    }
+  });
+}
+
+const AFTER: Partial<Record<Move['kind'], string>> = { taken: ' for somebody else' };
 
 /** One card alone is large, and says what somebody can do. Several stand beside each other, with the market of each. */
 function Watching({ isOne, ...all }: ComponentProps<typeof Favorites> & { isOne: boolean }) {
   const [follow] = all.follows;
   if (!isOne || !follow?.listing) return <Favorites {...all} />;
-  const { held, isFirst, onBroken } = all;
-  const isTheirs = held.has(follow.listing.id);
-  return (
-    <OneWatched follow={follow} listing={follow.listing} {...{ isTheirs, isFirst, onBroken }} />
-  );
+  const { isFirst, onBroken } = all;
+  return <OneWatched follow={follow} listing={follow.listing} {...{ isFirst, onBroken }} />;
 }
 
 function OneWatched({
   follow,
   listing,
-  isTheirs,
   isFirst,
   onBroken,
 }: {
   follow: Watched;
   listing: Listing;
-  /** It is on hold for this person. */
-  isTheirs: boolean;
   isFirst: boolean;
   onBroken: () => void;
 }) {
   const [isWanting, setWanting] = useState(false);
   const part = useWantSheet(isWanting);
   const { market } = follow;
-  const move = moveOf(follow, isTheirs);
+  // Never one that is on hold for them: then something waits, and this is a row below it.
+  const move = moveOf(follow);
   const others = market?.copies ?? 0;
   return (
     <One

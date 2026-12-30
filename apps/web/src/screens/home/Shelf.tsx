@@ -24,8 +24,8 @@ interface ShelfProps {
   onBroken: () => void;
 }
 
-/** As many as stand beside each other. */
-const IN_VIEW = { phone: 3, wide: 6 };
+/** As many as fill the rows. A phone has three beside each other, or two times two: the style takes the last one away. */
+const IN_VIEW = { phone: 4, wide: 6 };
 const useIsWide = fromWidth(640);
 const NEWEST = '/cards?sort=newest';
 
@@ -57,7 +57,8 @@ export function Shelf({ cards, isFirst, onBroken }: ShelfProps) {
       <Title isFirst={isFirst} end={end}>
         {nameOf(cards)}
       </Title>
-      <ul>
+      {/* Only where a tap brings the one that the style leaves out. */}
+      <ul className={end ? 'whole-rows' : undefined}>
         {shown.map(({ listing, wantedBy }) => (
           <li key={listing.id}>
             <Link className="home-card" href={`/items/${listing.id}`}>
