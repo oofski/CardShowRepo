@@ -120,10 +120,10 @@ describe('settings of the web app', () => {
   it('knows the addresses of before', () => {
     expect(read(PRODUCTION).site.formerHosts).toEqual([]);
     const FORMER_APP_URLS = ' https://Pilot.example.net,https://old.example.org:8443 ';
-    expect(read({ ...PRODUCTION, FORMER_APP_URLS }).site.formerHosts).toEqual([
-      'pilot.example.net',
-      'old.example.org:8443',
-    ]);
+    const { site, settings } = read({ ...PRODUCTION, FORMER_APP_URLS });
+    expect(site.formerHosts).toEqual(['pilot.example.net', 'old.example.org:8443']);
+    // The app reads the signs of booths, and those of before name them.
+    expect(settings.formerHosts).toEqual(site.formerHosts);
   });
 
   it('gives the app the days of our texts, and nothing that is only for the website', () => {

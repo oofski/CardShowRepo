@@ -28,15 +28,17 @@ const entries = (page: Page) => menu(page).locator('li a').filter({ visible: tru
 const says = (page: Page, text: string) =>
   expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
 
-const STRANGER = ['Home', 'Cards', 'Booths', 'Sell', 'Watching'];
-const BUYER = ['Home', 'Cards', 'Booths', 'Watching', 'Collection'];
+/** With a word for a screen reader while one is on, and the shops of these tests are at one. */
+const SHOW = /^Show(?:, one is on)?$/;
+const STRANGER = ['Home', 'Cards', SHOW, 'Sell', 'Watching'];
+const BUYER = ['Home', 'Cards', SHOW, 'Watching', 'Collection'];
 /** A phone has what waits on Home, and a computer has the page as well. */
-const BUYER_WIDE = ['Home', 'Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
+const BUYER_WIDE = ['Home', 'Cards', SHOW, 'Watching', 'Deals', 'Collection'];
 const SELLER = ['Sell', 'Inventory', 'Booths', 'Deals', 'Cards'];
-const WITHOUT_SHOP = ['Sell', 'Deals', 'Booths', 'Watching', 'Cards'];
+const WITHOUT_SHOP = ['Sell', 'Deals', SHOW, 'Watching', 'Cards'];
 
 /** A phone has room for five. A computer also has the deals of whoever buys, and the collection of whoever sells. */
-function withMore(page: Page, five: string[]): string[] {
+function withMore(page: Page, five: (string | RegExp)[]): (string | RegExp)[] {
   if ((page.viewportSize()?.width ?? 0) < 900 || five === STRANGER) return five;
   return five === BUYER ? BUYER_WIDE : [...five, 'Collection'];
 }
@@ -45,7 +47,7 @@ async function isBuyer(page: Page): Promise<void> {
   await expect(chip(page)).toHaveText('Buyer');
   await expect(entries(page)).toHaveText(withMore(page, BUYER));
 }
-async function isSeller(page: Page, menuIs = SELLER): Promise<void> {
+async function isSeller(page: Page, menuIs: (string | RegExp)[] = SELLER): Promise<void> {
   await expect(chip(page)).toHaveText('Seller');
   await expect(entries(page)).toHaveText(withMore(page, menuIs));
 }
@@ -252,9 +254,9 @@ test('the side is also in the account, for a page that has no chip on a phone', 
   await isBuyer(page);
   await page.goto('/account');
   await expect(row).toHaveText('Buying or sellingBuyer');
-  // The menu has the booths of a show now. No other page has the same name.
-  const booths = page.getByRole('link', { name: 'Booths', exact: true });
-  await expect(booths.filter({ visible: true })).toHaveAttribute('href', '/shows');
+  // The menu has the show now, and no page of it is called like their own booths.
+  await expect(menu(page).getByRole('link', { name: 'Show' })).toHaveAttribute('href', '/shows');
+  await expect(page.getByRole('link', { name: 'Booths', exact: true })).toHaveCount(0);
   const own = page.getByRole('main').getByRole('link', { name: 'My booths', exact: true });
   await expect(own).toHaveAttribute('href', '/seller/tables');
   await page.setViewportSize({ width: 1_440, height: 900 });

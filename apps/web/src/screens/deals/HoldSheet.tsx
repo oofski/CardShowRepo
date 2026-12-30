@@ -10,7 +10,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { useMe } from '../../person.tsx';
 import { money } from '../../text/money.ts';
-import { tableText } from '../../text/place.ts';
+import { tableParts, tableText } from '../../text/place.ts';
 import type { CardLook } from './YesSheet.tsx';
 
 interface HoldSheetProps {
@@ -42,7 +42,9 @@ function Held({ offer, card, onEnd }: Pick<HoldSheetProps, 'card' | 'onEnd'> & {
   const { id, other, booth, amountCents, hold, threadId, canWrite } = offer;
   const table = booth?.tableNumber ? tableText(booth.tableNumber) : undefined;
   // "Booth 7" in two sizes. A place with a name, such as Lobby, has only one.
-  const [, word, number] = /^(Booths?) (.+)$/.exec(table ?? '') ?? [undefined, '', table];
+  const { word, number } = booth?.tableNumber
+    ? tableParts(booth.tableNumber)
+    : { word: '', number: undefined };
   const price = money(amountCents);
   const letters = Math.max(price.length, number?.length ?? 0, 3);
   return (

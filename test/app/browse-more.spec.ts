@@ -439,7 +439,7 @@ test('every page fits a small phone, a computer and a large text', async ({ peop
     [`/cards?seller=${seller.handle}`, '1 card'],
     [`/items/${id}`, 'Certificate number'],
     [`/cards/${listing.card?.id}`, '1 copy'],
-    [`/shows/${seller.showId}`, 'Sellers who use this app'],
+    [`/shows/${seller.showId}`, 'All booths'],
     [`/booths/${listing.booths[0]?.id}`, 'at this booth'],
     [`/sellers/${seller.handle}`, 'No ratings yet'],
     ['/watching', '$1,289,999.50'],

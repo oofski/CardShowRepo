@@ -37,6 +37,7 @@ import { type Services, ServicesContext, useServices } from './services.tsx';
 import { afterSignUp } from './side.ts';
 import { tidy, watchPerson } from './tidy.ts';
 import { hasUnsaved } from './unsaved.ts';
+import './often.ts';
 import { setLeave, stopTesting, type Testing, testing, write } from './world.ts';
 
 interface AppProps {

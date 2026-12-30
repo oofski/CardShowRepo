@@ -79,7 +79,7 @@ const workersAre = (page: Page, states: Awaited<ReturnType<typeof workersOf>>) =
 const LATER = '/_next/static/chunks/later.wasm';
 /** Goes to another screen without loading the page. */
 async function goOn(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Booths' }).first().click();
+  await page.getByRole('link', { name: 'Show' }).first().click();
   await expect(page).toHaveURL(/\/shows$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }

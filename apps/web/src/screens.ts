@@ -76,8 +76,15 @@ export const SCREENS: readonly ScreenEntry[] = [
     () => import('./screens/browse/box-market.tsx'),
     'cards',
   ),
-  at('/shows', 'anyone', 'Booths', () => import('./screens/browse/booths.tsx'), 'booths'),
-  at('/shows/{id}', 'anyone', 'Show', () => import('./screens/browse/booths.tsx'), 'booths'),
+  at('/shows', 'anyone', 'Show', () => import('./screens/show/show.tsx'), 'booths'),
+  at('/shows/{id}', 'anyone', 'Show', () => import('./screens/show/show.tsx'), 'booths'),
+  at(
+    '/shows/{id}/scan',
+    'anyone',
+    'Scan a booth',
+    () => import('./screens/show/scan-booth.tsx'),
+    'booths',
+  ),
   at('/booths/{id}', 'anyone', 'Booth', () => import('./screens/browse/booth.tsx'), 'booths'),
   at('/sellers/{id}', 'anyone', 'Seller', () => import('./screens/browse/seller.tsx'), 'cards'),
   // Not "sold online": the address also opens while nobody can pay online.

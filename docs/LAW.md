@@ -137,6 +137,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | For sellers a copy of what they have for sale, for the owner with what they have paid for it, and the names of buyers who have a card on hold | Until the sign-out | `apps/web/src/offline/copy.ts` |
 | Messages that somebody has begun to write | Until they are sent, or the sign-out | `apps/web/src/screens/deals/conversation.tsx` |
 | What was sent and has no clear answer yet, with its text. So that nothing goes out twice | It counts for an hour, and goes at the sign-out at the latest | `apps/web/src/api/unanswered.ts` |
+| Which booths of a show somebody has seen, and where they got a card. For the last three shows. It goes nowhere, and we never hear of it (D79) | Until the sign-out | `apps/web/src/screens/show/marks.ts` |
 | The address of this phone for news | Until the sign-out | `apps/web/src/offline/push.ts` |
 | The email address or phone number that was typed at the sign-in, and what the person wanted to do, such as an offer | It counts for half an hour, and goes when somebody has signed in or the app looks for it again | `apps/web/src/auth/steps.ts` |
 | Only for our team: a number made at random that belongs to a sign-in with Microsoft which has begun | It counts for ten minutes, and goes when they are back, open that page again or close the tab | `apps/web/src/auth/microsoft.ts` |

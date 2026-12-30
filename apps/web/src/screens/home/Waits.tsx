@@ -4,7 +4,6 @@ import { type ReactNode, useState } from 'react';
 import { now } from '../../api/clock.ts';
 import type { Listing, Offer, Waiting } from '../../api/schema.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
-import { later } from '../../later.ts';
 import { Button } from '../../parts/Button.tsx';
 import { fromWidth } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
@@ -16,16 +15,13 @@ import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { amountText, offerState, saleState, totalOf } from '../../text/states.ts';
+import { AnswerSheets, type Opened } from '../deals/AnswerSheets.tsx';
 import { useAnswers, useHandOver } from '../deals/answers.ts';
 import type { CardLook } from '../deals/YesSheet.tsx';
 import { aboutText, numberOf } from './moves.ts';
 import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
 import { listWaits, numberIn, restText, shortTitle, type Wait } from './waits.ts';
-
-const useSheets = later(() => import('../deals/answer-parts.ts'));
-/** Only for an offer online. It has the form for a payment card. */
-const useBuySheet = later(() => import('../deals/AcceptSheet.tsx'));
 
 /** From here on there are three columns, as in home.css. */
 export const useHasColumns = fromWidth('80rem');
@@ -50,20 +46,12 @@ interface WaitsProps {
 export function Waits({ by, data, known }: WaitsProps) {
   const payments = usePayments();
   const hasColumns = useHasColumns();
-  const [open, setOpen] = useState<{ what: Sheet; offer: Offer; card: CardLook }>();
-  const sheets = useSheets(open !== undefined);
-  const buy = useBuySheet(open?.what === 'buy');
+  const [open, setOpen] = useState<Opened>();
   const waits = listWaits(data, now(), payments).slice(
     0,
     hasColumns ? IN_VIEW.computer : IN_VIEW.phone,
   );
   const [first, ...others] = waits;
-  const close = () => setOpen(undefined);
-  const at = (what: Sheet) => (open?.what === what ? open.offer : undefined);
-  /** As it is by now. One that is not in the list any more has ended, or the other side has answered it. */
-  const latest = data.offers.find(({ id }) => id === open?.offer.id);
-  const isOver = latest === undefined || !latest.isYourTurn;
-  const current = open && (latest ?? { ...open.offer, isYourTurn: false });
   const line = { known, onEnd: by.reload, onOpen: setOpen };
   return (
     <>
@@ -87,40 +75,16 @@ export function Waits({ by, data, known }: WaitsProps) {
           <Icon name="forward" />
         </Link>
       )}
-      {open && sheets && (
-        <>
-          <sheets.YesSheet
-            offer={at('yes')}
-            isOver={isOver}
-            card={open.card}
-            onCounter={() => setOpen({ ...open, what: 'counter' })}
-            onClose={close}
-          />
-          <sheets.HoldSheet offer={at('hold')} card={open.card} onEnd={by.reload} onClose={close} />
-          {current && (
-            <sheets.CounterSheet
-              offer={current}
-              priceCents={current.askingPriceCents}
-              isOpen={open.what === 'counter'}
-              onClose={close}
-            />
-          )}
-        </>
-      )}
-      {buy && current && (
-        <buy.AcceptSheet offer={current} isOpen={open?.what === 'buy'} onClose={close} />
-      )}
+      <AnswerSheets open={open} offers={data.offers} onOpen={setOpen} onEnd={by.reload} />
     </>
   );
 }
-
-type Sheet = 'yes' | 'counter' | 'buy' | 'hold';
 
 interface LineProps {
   wait: Wait;
   known: WaitsProps['known'];
   onEnd: () => void;
-  onOpen: (open: { what: Sheet; offer: Offer; card: CardLook }) => void;
+  onOpen: (open: Opened) => void;
 }
 
 /** Large: when it ends, which card, one sentence, and the one button of the page that is solid. */
@@ -344,7 +308,7 @@ function Answer({ wait, card, isMain = false, onOpen }: AnswerProps) {
       break;
   }
   const { offer } = wait;
-  const opens = (what: Sheet) => ({ onTap: () => onOpen({ what, offer, card }) });
+  const opens = (what: Opened['what']) => ({ onTap: () => onOpen({ what, offer, card }) });
   if (wait.kind === 'hold') return button('Show the seller', opens('hold'));
   if (wait.kind === 'shown' && offer.threadId !== null && offer.canWrite) {
     return button('Message', { href: `/deals/messages/${offer.threadId}` });

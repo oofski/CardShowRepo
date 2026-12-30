@@ -779,6 +779,7 @@ export async function addEverything(people: People, online?: World) {
     '/cards/{id}': { id: item?.card?.id ?? '', says: card.player },
     '/boxes/{id}': { id: box?.sealedProduct?.id ?? '', says: boxName },
     '/shows/{id}': { id: showId, says: 'Northside Cards' },
+    '/shows/{id}/scan': { id: showId, says: 'Open the camera' },
     '/shows/{id}/manage': { id: showId, says: 'Northside Cards' },
     '/booths/{id}': { id: booths[0]?.id ?? '', says: 'Booth 214' },
     '/sellers/{id}': { id: handle, says: 'Northside Cards' },
