@@ -97,6 +97,16 @@ export function cardName({ card, sealedProduct, slab, serial }: Nameable): CardN
   return { ...lines, spoken: join([line1, line2, line3, gradeText(slab)], ', ') };
 }
 
+/** 2023 Donruss Optic Preview Pink #311: what stands below the player on a page that is about one card. */
+export function cardLine(what: Nameable): string {
+  const { card } = what;
+  if (!card) return cardName(what).line2;
+  const { brand, setName, year, insertName, variation, parallel, cardNumber } = card;
+  const set = setName === brand ? '' : setName;
+  const number = cardNumber && `#${cardNumber}`;
+  return join([year, brand, set, insertName, variation, parallel, number], ' ');
+}
+
 /** PSA 10. Undefined for a card without a slab. */
 export const gradeText = (slab: Nameable['slab']): string | undefined =>
   slab ? join([slab.grader, slab.grade ?? ''], ' ') : undefined;

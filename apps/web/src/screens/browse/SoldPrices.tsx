@@ -12,7 +12,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useServices } from '../../services.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
-import { dayText } from '../../text/times.ts';
+import { soldDay } from '../../text/times.ts';
 import type { HistoryOf } from './SalesHistory.tsx';
 
 // Only for what was sold here. Most people never open it, and most cards have no sale.
@@ -134,9 +134,6 @@ function Sales({ sales, count, days }: Pick<Comps, 'sales' | 'count' | 'days'>) 
     </>
   );
 }
-
-/** It is only a day, so it is the same one on every clock: noon of that day where the phone is. */
-export const soldDay = (day: string): string => dayText(`${day}T12:00`);
 
 /** The ways to other sites, and what to look for there. The name of a site stands beside its link, see routes/market.ts. */
 export function SoldLinks({ words, sites }: Comps['elsewhere']) {

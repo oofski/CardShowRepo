@@ -1,0 +1,591 @@
+/* The page of one card, for a seller. Three forms: a phone, the card beside its words, and from 1280 px on three columns.
+   These widths are in rem, so with letters twice as large the page takes the form with fewer columns. */
+
+/* The name, the way back and the search for a slab stand on the page itself there, so the line above it has only what
+   waits to be sent. */
+@media (min-width: 900px) {
+  .frame:has(.market) > .top .top-row {
+    min-height: 0;
+    padding-block: 0;
+  }
+}
+.market-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+.market-link .icon {
+  width: 22px;
+  height: 22px;
+}
+.top-end .market-link {
+  padding-right: 10px;
+}
+.market-back {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--s4);
+}
+.market-back .icon {
+  margin-left: -6px; /* the arrow has air at its left */
+}
+
+/* The card. A photo that is not cut out has the width of a raw card and small corners. On a low phone it is smaller: the
+   main button and what belongs to it stand in the first view, or nobody sees an offer that runs out. */
+.market-card {
+  display: block;
+  width: clamp(112px, (100svh - 541px) * 0.7, 212px);
+  max-width: 100%;
+  margin: 0 auto;
+}
+.market-card img {
+  width: 100%;
+  aspect-ratio: auto 7 / 10; /* its room is there before the photo is */
+  border-radius: 8px;
+}
+.market-card .none {
+  aspect-ratio: 7 / 10;
+  border-radius: 8px;
+}
+.market-card:has(.market-number) {
+  container-type: inline-size;
+  width: 100%;
+}
+.market-number {
+  color: var(--ink-2);
+  font-size: min(3rem, 100cqi / (var(--letters) * 0.62));
+  font-weight: var(--weight-price);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin-left: -3px; /* as the large prices */
+}
+.market-card .muted {
+  font-size: var(--text-s);
+}
+.market-name {
+  margin-top: var(--s4);
+  overflow-wrap: anywhere;
+}
+
+/* The grades. On a phone four stand beside each other, each with its price below it. */
+.market-grades {
+  margin-top: var(--s2);
+}
+.market-grades .detail {
+  color: var(--ink-2);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.market-grades :is([aria-pressed='true']) .detail {
+  color: inherit;
+  font-weight: inherit;
+}
+.market-grades .chip {
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .market-grades .chips.wrap.plain {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(4.25rem, 25%), 1fr));
+    margin: 0;
+  }
+  .market-grades .chips.plain .chip {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 2px 0 10px;
+    line-height: 1.38;
+  }
+  .market-grades .chips.plain .chip[aria-pressed='true']::after {
+    inset: auto auto 3px 0;
+    width: 28px;
+  }
+}
+
+/* The large numbers: thin, and with as much room as there is. */
+.market-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s4);
+  margin-top: var(--s4);
+}
+.market-prices > div {
+  flex: 1 0 auto;
+}
+.market-prices dt {
+  color: var(--ink-2);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
+.market-prices dd {
+  font-size: min(var(--price-page), 12.5vw);
+  font-weight: var(--weight-price);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.market-prices .up,
+.market-price.up {
+  color: var(--green);
+}
+.market-prices.long dd {
+  font-size: min(1.75rem, 8vw);
+}
+
+/* While it is on its way only a word says so, after a while. */
+.market-does .shapes {
+  display: none;
+}
+/* What to do now, what has to be known for it, and then the rest. On a phone the rest is only words. */
+.market-does {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  align-content: flex-start;
+  column-gap: var(--s5);
+  min-height: 7.5rem;
+  margin-top: var(--s4);
+}
+.market-does > .main {
+  flex: 1 0 100%;
+}
+.market-know {
+  flex: 1 0 100%;
+  margin: var(--s2) 0 var(--s1);
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+/* What waits for another grade, and what a buyer has not answered yet. */
+.market-also {
+  flex: 1 0 100%;
+}
+.market-also .button {
+  margin: 0;
+  padding: 6px 0;
+  text-align: left;
+}
+.market-quiet {
+  font-weight: 600;
+  text-decoration: none;
+}
+.market-problems,
+.market-refused {
+  flex: 1 0 100%;
+}
+.market-refused {
+  margin-top: var(--s2);
+}
+.market-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s4);
+  color: var(--red-ink);
+}
+@media (max-width: 639px) {
+  .market-does > .button.second {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+  }
+  .market-does > .button.quiet {
+    margin-right: 0;
+  }
+}
+
+/* Everything below it. Room keeps two parts apart, and no line. */
+.market-below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px var(--s6);
+  margin-top: 48px;
+}
+.market-below > * {
+  min-width: 0;
+}
+.market-list div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+  padding: 9px 0;
+}
+.market-list {
+  margin-top: var(--s2);
+}
+.market-list dt {
+  color: var(--ink-2);
+}
+.market-list dd {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.market-rest {
+  margin-top: var(--s3);
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.market-lead {
+  margin-top: var(--s2);
+}
+.market-lead + .market-rows {
+  margin-top: 0;
+}
+
+/* Who, how much, and what one can do. All rows of a list share the columns, so prices stand below each other. */
+.market-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  margin-top: var(--s2);
+}
+.market-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 64px;
+  padding: var(--s2) 0;
+}
+.market-who {
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.market-who b {
+  display: block;
+  font-size: var(--text-name);
+}
+.market-who small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.market-price {
+  grid-column: 2;
+  padding-left: var(--s4);
+  font-size: var(--price-line);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-align: right;
+  white-space: nowrap;
+}
+/* A tap anywhere in the row does it. */
+.market-act {
+  display: inline-flex;
+  grid-column: 3;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 0 0 20px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.market-act::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.market-act:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+.market-act:focus-visible::after {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.market-act .icon {
+  width: 20px;
+  height: 20px;
+}
+.market-row.mine :is(b, .market-price) {
+  color: var(--blue);
+}
+@media (hover: hover) {
+  .market-link:hover,
+  .market-quiet:hover,
+  .market-row:hover .market-act {
+    color: var(--blue-deep);
+  }
+}
+/* With large letters on a phone the price and the word for it go below the name, which would break in every word. */
+.market-below > section {
+  container-type: inline-size;
+}
+@container (max-width: 15rem) {
+  .market-who {
+    grid-column: 1 / -1;
+  }
+  .market-price {
+    grid-column: 1;
+    padding-left: 0;
+    text-align: left;
+  }
+  .market-act {
+    grid-column: 2 / -1;
+  }
+}
+
+/* Sold prices. All in the drawing is laid out in way.ts, which counts on this height. */
+.market-chart {
+  min-height: 19rem;
+}
+.market-chart-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s4);
+}
+.market-chart-top .chips {
+  flex: 1 0 auto;
+}
+.market-move {
+  font-weight: 600;
+}
+.market-way {
+  min-height: 15.25rem;
+  margin-top: var(--s1);
+}
+.market-room {
+  position: relative;
+  height: 15.25rem;
+}
+.market-room svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.market-room text {
+  fill: var(--ink-2);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.market-axis {
+  stroke: var(--line);
+}
+.market-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.market-rule {
+  stroke: var(--blue);
+}
+.market-dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2.5px;
+}
+/* A white edge keeps the words apart from a line behind them. */
+.market-room .market-say {
+  fill: var(--ink);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+/* One for each day, for the keys and a screen reader. It shows only while somebody is there. */
+.market-day {
+  fill: transparent;
+  outline: 0;
+}
+.market-day:focus-visible {
+  fill: var(--blue);
+  stroke: var(--surface);
+  stroke-width: 2.5px;
+  box-shadow: none;
+}
+
+/* On a phone the lists come before the numbers. */
+@media (max-width: 639px) {
+  .market-chart-top .chips {
+    flex-basis: 100%;
+  }
+  .market-facts {
+    order: 1;
+  }
+  .market-trades {
+    order: 2;
+  }
+  .market-trades ~ * {
+    order: 3;
+  }
+}
+
+@media (min-width: 640px) {
+  .market {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: var(--s6);
+  }
+  .market-back {
+    grid-column: 1 / -1;
+  }
+  .market-card,
+  .market-card:has(.market-number) {
+    grid-area: 1 / 1 / 7 / 2;
+    align-self: start;
+    width: 100%;
+    margin: 0;
+  }
+  .market-back ~ .market-card {
+    grid-row: 2 / 7;
+  }
+  .market > :not(.market-card, .market-back) {
+    grid-column: 2;
+  }
+  .market-name {
+    margin-top: 0;
+  }
+  .market-does {
+    justify-content: flex-start;
+  }
+  .market-does > .main {
+    flex: none;
+  }
+  /* The words stand below all of the buttons. */
+  .market-know,
+  .market-also,
+  .market-problems {
+    order: 1;
+  }
+  .market-does > .button {
+    min-height: var(--tap-main);
+  }
+  .market-does > .button.quiet {
+    margin: 0;
+    padding: 6px 0;
+  }
+  .market-does {
+    column-gap: var(--s3);
+  }
+  .market-below {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .market-chart,
+  .market-facts {
+    grid-column: 1 / -1;
+  }
+  /* Beside the chart it needs no heading that one sees. */
+  .market-chart-top .chips.wrap.plain {
+    flex: none;
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 80rem) {
+  .market {
+    --price-page: 4.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto auto 1fr auto;
+    column-gap: 56px;
+    padding-top: 28px;
+  }
+  .market-back,
+  .market > :not(.market-card, .market-back) {
+    grid-column: 2 / -1;
+  }
+  .market-back {
+    margin-top: -10px;
+  }
+  .market-back ~ .market-card {
+    grid-row: 1 / 7;
+    max-width: 310px;
+  }
+  .market-number {
+    font-size: min(4.5rem, 100cqi / (var(--letters) * 0.62));
+  }
+  .market-prices {
+    align-self: center;
+    gap: var(--s3) 56px;
+    margin: 0;
+    padding: 20px 0;
+  }
+  /* A third of the line for each, also when there are only two. */
+  .market-prices > div {
+    flex: none;
+    min-width: calc((100% - 2 * 56px) / 3);
+  }
+  .market-prices dd {
+    margin-left: -3px; /* a large $ has air at its left */
+  }
+  .market-prices.long dd {
+    font-size: 3rem;
+  }
+  .market-does {
+    column-gap: 20px;
+    min-height: 6rem;
+    margin-top: 0;
+  }
+  .market-does > .button:not(.quiet) {
+    padding-inline: 28px;
+  }
+  .market-below {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 72px 56px;
+    margin-top: 56px;
+  }
+  .market-chart {
+    grid-column: 1 / 3;
+  }
+  .market-facts {
+    grid-column: 3;
+  }
+  /* It belongs to the sales, and stands below them when the two lists take the other columns. */
+  .market-trades + .market-elsewhere:nth-child(6) {
+    grid-column: 3;
+    margin-top: -16px;
+  }
+  .market-facts h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .market-facts .market-list {
+    margin: 0;
+  }
+  .market-facts .market-list div {
+    padding: 14px 0;
+  }
+}
+@media (min-width: 80rem) and (max-width: 87.4375rem) {
+  .market,
+  .market-below {
+    column-gap: var(--s6);
+  }
+}
+@media (forced-colors: active) {
+  .market-line,
+  .market-axis {
+    stroke: CanvasText;
+  }
+  .market-dot {
+    fill: CanvasText;
+  }
+}

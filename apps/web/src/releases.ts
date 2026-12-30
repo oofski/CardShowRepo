@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.35',
+    date: '2026-12-30',
+    points: [
+      'Sellers have a new page for each card: the lowest price, your own price, and who else has it at which booth.',
+      'Offers that wait for you are there too. Accept one or change your price right on the page.',
+    ],
+  },
+  {
     version: '1.0.34',
     date: '2026-12-30',
     points: [
@@ -103,14 +111,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
       'Under Sell, the two scans are large areas that are easy to hit.',
       'Team says what the owner and the staff may do.',
-    ],
-  },
-  {
-    version: '1.0.23',
-    date: '2026-12-29',
-    points: [
-      'Joining the waitlist is quicker: your email, and a phone number if you like.',
-      'The form is in the middle of the page, with "18+ only" below the button.',
     ],
   },
 ];

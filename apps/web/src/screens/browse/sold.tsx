@@ -10,7 +10,7 @@ import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
-import { soldDay } from './SoldPrices.tsx';
+import { soldDay } from '../../text/times.ts';
 
 /** What was sold online lately, by all sellers. Without payments there is no such thing, and no word about it. */
 export default function Sold() {

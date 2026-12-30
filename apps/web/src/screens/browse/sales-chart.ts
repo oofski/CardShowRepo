@@ -13,7 +13,7 @@ import {
 export const RADIUS = 4;
 /** Between a dot and the sides of the drawing, for the ring around the one that somebody looks at. */
 const RING = 5;
-/** A line through fewer dots would show a way that the price never went. */
+/** A line through fewer days would show a way that the price never went. */
 const LINE_FROM = 5;
 const DAY = 86_400_000;
 
@@ -29,8 +29,32 @@ export interface Dot {
 export interface SalesDrawing extends AxisLines {
   /** One for each sale, in the same order. */
   dots: Dot[];
-  /** The line through all of them. Empty for a few sales. */
+  /** The line through the highest sale of each day. Empty for a few days. */
   path: string;
+}
+
+/** All that was paid on one day, the highest price first. */
+export interface SoldDay {
+  soldOn: string;
+  prices: number[];
+}
+
+/**
+ * The days with a sale, in the order of `sales`. Nobody knows which of one day was first, so the line takes the highest, as
+ * the last sale does (D63). Then somebody has paid each price on it, and it does not go up and down within a day.
+ */
+export function daysOf(sales: readonly Sale[]): SoldDay[] {
+  const days = new Map<string, number[]>();
+  for (const { soldOn, totalCents } of sales) {
+    days.set(soldOn, [...(days.get(soldOn) ?? []), totalCents]);
+  }
+  return Array.from(days, ([soldOn, prices]) => ({ soldOn, prices: prices.sort((a, b) => b - a) }));
+}
+
+/** Through these places, the oldest first. */
+export function pathOf(dots: readonly Dot[]): string {
+  const n = (value: number) => Math.round(value * 100) / 100;
+  return dots.length < LINE_FROM ? '' : `M${dots.map(({ x, y }) => `${n(x)} ${n(y)}`).join('L')}`;
 }
 
 /** `sales`: the oldest first. `from` and `to`: the first and the last day of the range, which both have a place. */
@@ -59,7 +83,10 @@ export function drawSales(
   const xOf = (day: string) => first + ((last - first) * indexOf(day)) / Math.max(indexOf(to), 1);
 
   const dots = sales.map(({ soldOn, totalCents }) => ({ x: xOf(soldOn), y: yOf(totalCents) }));
-  const n = (value: number) => Math.round(value * 100) / 100;
+  const highest = daysOf(sales).map(({ soldOn, prices }) => ({
+    x: xOf(soldOn),
+    y: yOf(prices[0] ?? 0),
+  }));
   return {
     left,
     right,
@@ -69,7 +96,7 @@ export function drawSales(
       { y: yOf(end), text: whole },
     ],
     dots,
-    path: dots.length < LINE_FROM ? '' : `M${dots.map(({ x, y }) => `${n(x)} ${n(y)}`).join('L')}`,
+    path: pathOf(highest),
   };
 }
 

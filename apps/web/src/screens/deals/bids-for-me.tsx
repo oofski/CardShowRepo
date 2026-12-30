@@ -1,13 +1,8 @@
 'use client';
 import './deals.css';
 
-import { useState } from 'react';
-
-import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { BidForSeller } from '../../api/schema.ts';
 import { useList } from '../../api/use-answer.ts';
-import { useSend } from '../../api/use-send.ts';
-import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
@@ -16,11 +11,12 @@ import { More } from '../../parts/More.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { usePayments, useShop } from '../../person.tsx';
-import { go, Link } from '../../router.tsx';
+import { Link } from '../../router.tsx';
+import { copyName } from '../../text/copy-name.ts';
 import { money } from '../../text/money.ts';
 import { copyProblem } from '../../text/states.ts';
-import { useIsHere } from '../../here.ts';
 import { PaymentsOff } from './PaymentsOff.tsx';
+import { useSellToBid } from './sell-to-bid.ts';
 
 export default function BidsForMe() {
   const payments = usePayments();
@@ -30,51 +26,9 @@ export default function BidsForMe() {
 
 type Copy = BidForSeller['items'][number];
 
-/** What tells one copy from the next one. */
-const copyName = ({ certNumber, serial, priceCents }: Copy): string =>
-  [
-    certNumber && `No. ${certNumber}`,
-    serial,
-    priceCents === null ? 'no price' : `you ask ${money(priceCents)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
 function Bids({ sellerId }: { sellerId: string }) {
   const bids = useList('GET /v1/seller/bids', { query: { sellerId } });
-  const accept = useSend('POST /v1/bids/{bidId}/accept', {
-    refresh: [...ABOUT_SALES, 'GET /v1/items'],
-  });
-
-  const [tapped, setTapped] = useState<BidForSeller>();
-  const isHere = useIsHere();
-
-  async function sell(bid: BidForSeller) {
-    const copies = bid.items.filter(({ refusal }) => refusal === null);
-    const itemId =
-      copies.length > 1
-        ? await choose({
-            title: 'Which one do you sell?',
-            options: copies.map((copy) => ({ value: copy.id, label: copyName(copy) })),
-          })
-        : copies[0]?.id;
-    if (itemId === undefined) return;
-    const amount = money(bid.amountCents);
-    const isSure = await ask({
-      title: `Sell for ${amount}?`,
-      text:
-        'You see who it is, and the card is theirs once it is paid. You pay for shipping. If you do not sell it to ' +
-        'them, it counts against you. When that happens too often, you cannot take bids for a while.',
-      yes: `Sell for ${amount}`,
-      no: 'Not now',
-    });
-    if (!isSure) return;
-    setTapped(bid);
-    const { answer } = await accept.send({ path: { bidId: bid.id }, body: { itemId } });
-    if (answer !== undefined && isHere.current) {
-      go(answer.sale ? `/deals/sales/${answer.sale.id}` : `/deals/offers/${answer.id}`);
-    }
-  }
+  const { sell, accept, tapped } = useSellToBid();
   return (
     <Frame title="Bids for my cards" back="/inventory">
       <div className="stack narrow">

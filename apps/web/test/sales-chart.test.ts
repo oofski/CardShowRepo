@@ -79,18 +79,31 @@ describe('the chart with the sales', () => {
     }
   });
 
-  it('has a line from five sales on, through each of them', () => {
+  it('has a line from five days on, through the highest sale of each day', () => {
     for (const count of [0, 1, 4]) expect(draw(some(count)).path).toBe('');
     for (const count of [5, 500]) {
-      const { path, dots } = draw(some(count));
+      const sales = some(count);
+      const { path, dots } = draw(sales);
       const corners = cornersOf(path);
-      expect(corners).toHaveLength(count);
+      const days = [...new Set(sales.map(({ soldOn }) => soldOn))];
+      expect(days.length).toBeGreaterThanOrEqual(5);
+      expect(corners).toHaveLength(days.length);
       expect(path.match(/M/g)).toHaveLength(1);
       for (const [index, { x, y }] of corners.entries()) {
-        expect(x).toBeCloseTo(dots[index]?.x ?? NaN, 1);
-        expect(y).toBeCloseTo(dots[index]?.y ?? NaN, 1);
+        const ofDay = dots.filter((_, at) => sales[at]?.soldOn === days[index]);
+        expect(x).toBeCloseTo(ofDay[0]?.x ?? NaN, 1);
+        expect(y).toBeCloseTo(Math.min(...ofDay.map((dot) => dot.y)), 1); // the highest one
       }
     }
+  });
+
+  it('has no line for five sales of fewer days, and never one that goes up and down within a day', () => {
+    const of = (...days: number[]) =>
+      draw(days.map((day, index) => ({ soldOn: dayOf(day), totalCents: 9_000 + index * 100 })));
+    expect(of(1, 1, 2, 3, 4).path).toBe('');
+    const xs = cornersOf(of(1, 1, 2, 3, 4, 4, 5).path).map(({ x }) => x);
+    expect(xs).toHaveLength(5);
+    expect(new Set(xs).size).toBe(5);
   });
 
   it('puts a sale where its day and its price are', () => {

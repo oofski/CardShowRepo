@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.35 (2026-12-30)
+
+- Sellers have a new page for each card: the lowest price, your own price, and who else has it at which booth.
+- Offers that wait for you are there too. Accept one or change your price right on the page.
+
 ## 1.0.34 (2026-12-30)
 
 - When a light covers a part of your card, the app now says so above the picture, with a button to fix it.

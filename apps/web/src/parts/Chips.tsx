@@ -4,6 +4,8 @@ import { Icon, type IconName } from './icons.tsx';
 
 export interface Chip {
   label: string;
+  /** Beside it in lighter letters, such as a price. */
+  detail?: string | undefined;
   icon?: IconName;
   /** Left out for a button that only opens something, such as Filters. */
   isOn?: boolean;
@@ -32,6 +34,7 @@ export function Chips({ label, chips, isWrapped = false, isPlain = false }: Chip
           <>
             {chip.icon && <Icon name={chip.icon} />}
             {chip.label}
+            {chip.detail !== undefined && <span className="detail"> {chip.detail}</span>}
           </>
         );
         if (chip.href !== undefined) {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { cleanTableNumber } from '@app/domain';
 import { expect, test } from 'vitest';
 
-import { cardName } from '../src/text/card-name.ts';
+import { cardLine, cardName } from '../src/text/card-name.ts';
 import { money, moneyProblem, plainMoney, priceText, readMoney } from '../src/text/money.ts';
 import { placeText, tableText } from '../src/text/place.ts';
 import {
@@ -135,6 +135,10 @@ test('writes the name of a card in three lines, and never "base"', () => {
     cardName({ card: { ...card, brand: 'Topps', setName: 'Topps', cardNumber: '' } }).line2,
   ).toBe('2024-25 Topps');
   expect(cardName({ card: { ...card, player: 'Luka Dončić' } }).line1).toBe('Luka Dončić');
+  expect(cardLine({ card: special })).toBe(
+    '2024-25 Panini Prizm Fireworks Image Variation Gold #12',
+  );
+  expect(cardLine({ card })).toBe('2024-25 Panini Prizm #12');
 });
 
 test('and of a box, and of a slab that nobody has named yet', () => {
@@ -143,6 +147,7 @@ test('and of a box, and of a slab that nobody has named yet', () => {
     line1: 'Topps Chrome',
     line2: '2025 · Hobby box',
   });
+  expect(cardLine({ sealedProduct: box })).toBe('2025 · Hobby box');
   expect(cardName({ sealedProduct: { ...box, name: 'Topps Chrome' } }).line1).toBe('Topps Chrome');
   const slab = { grader: 'PSA', certNumber: '12345678', grade: null };
   expect(cardName({ card: null, sealedProduct: null, slab }).line1).toBe('PSA 12345678');
