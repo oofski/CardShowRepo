@@ -148,7 +148,20 @@ async function finishIndexBuilds(boss: PgBoss, errors: unknown[]): Promise<void>
   }
 }
 
-function connectionOptions(database: DatabaseConfig) {
+/** For a database where little happens, and whose connections somebody else needs more (D73). */
+export interface QueueOptions {
+  /** What the connections are called in pg_stat_activity. */
+  applicationName?: string;
+  connections?: number;
+  /** How long a queue that had nothing to do waits until it asks again. It is 2 seconds without this. */
+  secondsBetween?: (queue: QueueName) => number;
+}
+
+/**
+ * pg-boss has connections of its own, which do not ask where they are (DatabaseConfig.mustBe). So whoever starts one has to
+ * have asked something over a pool before.
+ */
+function connectionOptions(database: DatabaseConfig, applicationName: string | undefined) {
   // pg-boss passes query_timeout on to its pool, but its types do not list it. Without it a connection
   // that goes silent stops a queue for good, and nothing in the log says so.
   const options: ConstructorOptions & { query_timeout: number } = {
@@ -157,6 +170,7 @@ function connectionOptions(database: DatabaseConfig) {
     query_timeout: 60_000, // longer than pg-boss's own maintenance
     migrate: false,
     openTelemetry: { enabled: false },
+    ...(applicationName !== undefined && { application_name: applicationName }),
   };
   return options;
 }
@@ -201,11 +215,20 @@ export interface QueueWorker {
 export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
+  {
+    applicationName,
+    // More make nothing faster, and a small database has few connections to give.
+    connections = 2,
+    secondsBetween,
+  }: QueueOptions = {},
 ): Promise<QueueWorker> {
-  // More make nothing faster, and a small database has few connections to give. A third one waits for news of new jobs.
-  // So each queue is only asked every 30 seconds in case one was missed, and not every two: that alone would be 13 GB a
-  // month from a database that nobody uses, and the free plan of Supabase has 5.
-  const boss = new PgBoss({ ...connectionOptions(database), max: 2, useListenNotify: true });
+  // A connection more waits for news of new jobs. So each queue is only asked every 30 seconds in case one was missed, and
+  // not every two: that alone would be 13 GB a month from a database that nobody uses, and the free plan of Supabase has 5.
+  const boss = new PgBoss({
+    ...connectionOptions(database, applicationName),
+    max: connections,
+    useListenNotify: true,
+  });
   boss.on('error', (event) => hooks.onQueueError(codeOf(event)));
   // The data of a warning can hold the values of a query.
   boss.on('warning', ({ data }) => {
@@ -218,7 +241,12 @@ export async function startQueueWorker(
     async handle(queue, run, atOnce = 1) {
       type Payload = JobPayloads[typeof queue];
       // Without the second option it waits two seconds after every job, however many there are.
-      const options = { batchSize: 1, burstWhenBatchFull: true, localConcurrency: atOnce };
+      const options = {
+        batchSize: 1,
+        burstWhenBatchFull: true,
+        localConcurrency: atOnce,
+        ...(secondsBetween !== undefined && { pollingIntervalSeconds: secondsBetween(queue) }),
+      };
       await boss.work(queue, options, async (jobs: Job<Payload>[]) => {
         for (const job of jobs) {
           try {
@@ -262,12 +290,13 @@ export interface JobSender {
 export function createJobSender(
   database: DatabaseConfig,
   onQueueError: (code: string) => void,
+  { applicationName }: Pick<QueueOptions, 'applicationName'> = {},
 ): JobSender {
   let running: Promise<PgBoss> | undefined;
 
   async function start(): Promise<PgBoss> {
     const boss = new PgBoss({
-      ...connectionOptions(database),
+      ...connectionOptions(database, applicationName),
       max: 1,
       supervise: false,
       schedule: false,

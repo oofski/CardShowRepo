@@ -30,7 +30,7 @@ export {
 export { updateVerificationLevel, USER_LOCK } from './levels.ts';
 export { takeCall } from './grader-calls.ts';
 export { findDatabaseProblems } from './grants.ts';
-export { createSchemaCheck, runMigrations } from './migrate.ts';
+export { createSchemaCheck, makeDatabase, runMigrations } from './migrate.ts';
 export { tell } from './news.ts';
 export {
   createDatabase,
@@ -38,6 +38,7 @@ export {
   createReadinessCheck,
   type Database,
   isDatabaseBusy,
+  isDatabaseMissing,
   type PoolOptions,
   type Queryable,
   type Transaction,
@@ -83,6 +84,7 @@ export {
   shipments,
   shows,
   subscriptions,
+  testPairs,
   threads,
   users,
   waitlist,
@@ -97,6 +99,7 @@ export {
   type JobPayloads,
   type JobSender,
   type QueueName,
+  type QueueOptions,
   type QueueWorker,
   startQueueWorker,
 } from './queue.ts';

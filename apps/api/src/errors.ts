@@ -91,6 +91,12 @@ export function signInRequired(details?: Problem[]): HttpError {
 /** For a good token whose owner has signed out on all phones. Only this one tells the app to forget the sign-in. */
 export const signedOut = () => signInRequired([{ path: '/authorization', issue: 'signed_out' }]);
 
+/**
+ * The test world is not for this person, or not any more (D73). It never says which. Not a 401: the app takes that for an end
+ * of its own sign-in.
+ */
+export const testingOver = () => new HttpError(403, 'testing_over', 'Testing has ended');
+
 /** For something new. What has begun goes on to its end while payments are off. */
 export function paymentsOff(): HttpError {
   return new HttpError(409, 'payments_off', 'Paying online is not possible at the moment');

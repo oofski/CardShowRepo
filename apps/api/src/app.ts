@@ -5,7 +5,12 @@ import swaggerUi from '@fastify/swagger-ui';
 import type { BusinessConfig, ClientAddress, GateSize } from '@app/config';
 import { createDatabase, type JobSender, type Queryable } from '@app/db';
 import type { AuthProvider, GraderProvider, PaymentProvider, PhotoStorage } from '@app/providers';
-import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import {
+  fastify,
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyRequest,
+} from 'fastify';
 import {
   jsonSchemaTransform,
   jsonSchemaTransformObject,
@@ -36,6 +41,7 @@ import { noticeRoutes } from './routes/notices.ts';
 import { notificationRoutes } from './routes/notifications.ts';
 import { wantRoutes } from './routes/wants.ts';
 import { adminSellerRoutes } from './routes/admin-sellers.ts';
+import { adminTestingRoutes } from './routes/admin-testing.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { boothRoutes } from './routes/booths.ts';
 import { cardRoutes } from './routes/cards.ts';
@@ -66,6 +72,9 @@ import { subscriptionRoutes } from './routes/subscriptions.ts';
 import { teamRoutes } from './routes/team.ts';
 import { waitlistRoutes } from './routes/waitlist.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
+import { createTestAuth } from './test-world/auth.ts';
+import { openDoor, testerOf } from './test-world/door.ts';
+import type { TestWorld } from './test-world/world.ts';
 
 /** Behind so many others whoever reads is better served by coming again. */
 const MOST_WAITING = 100;
@@ -102,6 +111,13 @@ export interface AppDependencies {
   appOrigin: string;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
+  /** The second world, for admins who test (D73). Without it there is no testing mode. */
+  testWorld?: TestWorld | undefined;
+}
+
+/** What the routes need. In the test world `auth` gets something else than the token of the request. */
+interface RouteDependencies extends AppDependencies {
+  tokenOf?: ((req: FastifyRequest) => string | undefined) | undefined;
 }
 
 /** Builds the app without listening. The order matters: plugins inherit only what is set before them. */
@@ -142,7 +158,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.14.0', // from here on it can only grow, see contract.ts
+        version: '1.15.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -170,11 +186,63 @@ export async function buildApp(deps: AppDependencies) {
     reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n'),
   );
   await app.register(v1Routes, { ...deps, prefix: '/v1' });
+  const { testWorld } = deps;
+  if (testWorld !== undefined) {
+    await app.register((scope) => testRoutes(scope, deps, testWorld), {
+      prefix: '/v1/testing/:person',
+    });
+  }
   return app;
 }
 
+/**
+ * The same routes a second time, on the test world (D73). `person` in the address is the test person whom the admin is.
+ *
+ * Every dependency stands here by itself. Never write "...deps": whatever somebody adds for the real world next year, such
+ * as a service that writes to people, would come along without a word.
+ */
+async function testRoutes(
+  app: FastifyInstance,
+  deps: AppDependencies,
+  { pool, storage, jobs, payments }: TestWorld,
+): Promise<void> {
+  // Shared by the door and the routes, so that testing uses up nothing of what somebody may do as themselves.
+  const limiter = createLimiter();
+  openDoor(app, {
+    pool: deps.pool,
+    auth: deps.auth,
+    payments: deps.payments,
+    adminsNeedSecondFactor: deps.adminsNeedSecondFactor,
+    limiter,
+    limits: deps.limits,
+    networkFor: createNetworkReader(deps),
+    isBusy: () => isBusy(deps.pool),
+  });
+  await app.register(v1Routes, {
+    logger: deps.logger,
+    reportError: () => {}, // for what a person has to look at, and nobody has to here. A failure is reported all the same
+    isDatabaseReady: () => Promise.resolve(true), // only /ready asks, which is not in here
+    serveDocs: false,
+    pool,
+    auth: createTestAuth(pool),
+    tokenOf: testerOf,
+    payments,
+    storage,
+    jobs,
+    adminsNeedSecondFactor: true, // nobody is an admin here, and nobody has one
+    limits: deps.limits,
+    limiter,
+    clientAddress: deps.clientAddress,
+    isLocal: deps.isLocal,
+    appOrigin: deps.appOrigin,
+  });
+}
+
+const isBusy = (pool: Pool): boolean =>
+  pool.waitingCount >= MOST_WAITING || process.memoryUsage().arrayBuffers >= MOST_UNREAD_BYTES;
+
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
-async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
+async function v1Routes(app: FastifyInstance, deps: RouteDependencies): Promise<void> {
   const { pool, auth, payments, storage, jobs, reportError, adminsNeedSecondFactor } = deps;
   const { graders = [] } = deps;
   const photos = { pool, storage, jobs, reportError };
@@ -190,8 +258,8 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
     limits: deps.limits,
     networkFor,
     payments,
-    isBusy: () =>
-      pool.waitingCount >= MOST_WAITING || process.memoryUsage().arrayBuffers >= MOST_UNREAD_BYTES,
+    isBusy: () => isBusy(pool),
+    tokenOf: deps.tokenOf,
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
@@ -234,6 +302,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
     adminsNeedSecondFactor,
     teamEmailDomain: deps.teamEmailDomain,
   });
+  await app.register(adminTestingRoutes, { pool, testWorld: deps.testWorld });
   await app.register(adminDashboardRoutes, { pool, healthPool: deps.healthPool ?? pool });
   await app.register(adminReportRoutes, photos);
   await app.register(adminItemRoutes, photos);

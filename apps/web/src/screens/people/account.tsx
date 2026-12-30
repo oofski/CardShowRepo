@@ -14,6 +14,7 @@ import { useMe, usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { VERSION } from '../../version.ts';
+import { stopTesting, testing } from '../../world.ts';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal, NewTerms } from './Legal.tsx';
 import { PhoneNews } from './PhoneNews.tsx';
@@ -29,11 +30,13 @@ export default function Account() {
   if (me === undefined) return null; // the app lets nobody in without an account
   const { sellers, isAdmin } = me;
   const own = sellers.find(({ role }) => role === 'owner');
+  // Their sign-in, its email and its phone number are those of the admin, and so is the news on this phone.
+  const isTesting = testing() !== undefined;
   return (
     <Frame title="Your account" back="/cards">
       <div className="narrow stack">
         <PersonLine person={me} />
-        <Unconfirmed me={me} />
+        {!isTesting && <Unconfirmed me={me} />}
         <NewTerms />
         {isOtherWaiting && (
           <Note
@@ -77,7 +80,7 @@ export default function Account() {
         )}
         <section className="stack tight">
           <h2>This phone</h2>
-          <PhoneNews />
+          {!isTesting && <PhoneNews />}
           <InstallRow />
         </section>
         <section className="stack tight">
@@ -97,8 +100,14 @@ export default function Account() {
           <Legal />
         </section>
         <section className="stack tight">
-          <SignOut />
-          <SignOutEverywhere />
+          {isTesting ? (
+            <Button onTap={() => stopTesting()}>Stop testing</Button>
+          ) : (
+            <>
+              <SignOut />
+              <SignOutEverywhere />
+            </>
+          )}
         </section>
         <p className="muted">
           {appName}, version {VERSION} ({release.slice(0, 7)}).{' '}

@@ -21,6 +21,7 @@
   --red-tint: #fdecec;
   --blue-ink: #1e40af;
   --blue-tint: #e8eefc;
+  --violet: #6d28d9; /* the test world, and nothing else. White on it is 7.1 to 1 */
 
   /* rem, so that a larger text on the phone makes all of it larger */
   --text-s: 0.8125rem; /* 13: badges and the second line */

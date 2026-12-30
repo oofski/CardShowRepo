@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { forgetAnswers } from '../src/forget-answers.ts';
 import {
-  forgetAnswers,
   readCopied,
   readMe,
   readOwn,

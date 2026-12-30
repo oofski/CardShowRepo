@@ -1,61 +1,12 @@
 import type { Call } from './api/call.ts';
 import { repeat } from './api/repeat.ts';
 import type { Auth } from './auth/session.ts';
-import { endSignIn, forgetSignIn } from './auth/steps.ts';
-import { forgetOthers } from './kept.ts';
 import type { Entry } from './offline/entries.ts';
-import { forgetSent, readUnsent, sendNow } from './offline/waiting.ts';
+import { readUnsent, sendNow } from './offline/waiting.ts';
 import { choose } from './parts/ask.tsx';
-import { run } from './run.ts';
 import { within } from './within.ts';
 
-/** Whose things may be on this phone. It is written before the first of them and deleted after the last. */
-const OWNER = 'owner';
-
-/** Both come when there is something to forget. The first page of a stranger does without them. */
-const loadCopy = () => import('./offline/copy.ts');
 const loadPush = () => import('./offline/push.ts');
-
-/** Deletes everything of anybody else than this person. What waits and is not sent stays, and only they can send it. */
-export async function tidy(userId: string | undefined): Promise<void> {
-  const owner = localStorage.getItem(OWNER);
-  if (owner !== null && owner !== userId) {
-    forgetOthers(userId);
-    const work = [
-      loadPush().then(({ stopPush }) => stopPush()),
-      loadCopy().then(({ forgetCopy }) => forgetCopy(userId)),
-      forgetSent(userId),
-    ];
-    const results = await Promise.allSettled(work.map((one) => within(5_000, one)));
-    // The name of the owner stays, so the next start of the app tries again.
-    if (results.some(({ status }) => status === 'rejected')) return;
-    localStorage.removeItem(OWNER);
-  }
-  if (userId !== undefined) localStorage.setItem(OWNER, userId);
-}
-
-/**
- * Notices when somebody else is signed in, or nobody any more, whether this tab, another one or the server has ended
- * it. The page then starts anew, so that nothing of the person is left in its memory.
- */
-export function watchPerson(auth: Auth): () => void {
-  let known = auth.read()?.userId;
-  return auth.subscribe(() => {
-    const userId = auth.read()?.userId;
-    if (userId === known) return;
-    const isNew = known === undefined;
-    known = userId;
-    if (isNew) {
-      endSignIn();
-      run(() => tidy(userId));
-      return;
-    }
-    forgetSignIn();
-    // '' is the same page once more: at its door our team signs out to use another account.
-    const go = () => location.replace(location.pathname === '/portal' ? '' : '/cards');
-    run(() => tidy(userId).finally(go));
-  });
-}
 
 /**
  * Signs out, after a question when something waits. false: the person stays. 'global' ends the sign-in on all phones,
@@ -74,7 +25,7 @@ export async function leave(
     await within(3_000, drop).catch(() => {});
     await within(3_000, auth.endSession()).catch(() => {});
   }
-  auth.forget(); // watchPerson() does the rest, here and in every other tab
+  auth.forget(); // watchPerson() in tidy.ts does the rest, here and in every other tab
   return true;
 }
 

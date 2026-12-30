@@ -80,6 +80,7 @@ export {
   type PhotoWarning,
   type Point,
   type StudioSettings,
+  TEST_FOLDER,
   uploadKey,
   whiteKey,
 } from './photos.ts';

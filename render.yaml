@@ -11,6 +11,9 @@ envVarGroups:
         value: staging
       - key: PAYMENTS
         value: 'off'
+      # A second database in the same Postgres, in which our own team tries the app (docs/RUNBOOK.md, Testing mode).
+      - key: TESTING_DATABASE
+        value: testing
       # Everybody from the internet comes through Cloudflare, which writes this header itself and refuses whoever brings
       # one along. Only our own services at Render can reach the API without it, and they could write anything there.
       - key: CLIENT_ADDRESS

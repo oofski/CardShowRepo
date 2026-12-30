@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { type BusinessConfig, businessConfig, type Limit, type LimitedRoute } from '@app/config';
+import {
+  type BusinessConfig,
+  businessConfig,
+  type DatabaseConfig,
+  type Limit,
+  type LimitedRoute,
+} from '@app/config';
 import {
   addresses,
   bids,
@@ -45,6 +51,7 @@ import { type Mock, vi } from 'vitest';
 import { type AppDependencies, buildApp } from '../src/app.ts';
 import { loadTitle } from '../src/deals.ts';
 import type { ReportError } from '../src/errors.ts';
+import { openTestWorld, type TestWorld } from '../src/test-world/world.ts';
 import { UndeclaredRefusals } from './undeclared-refusals.ts';
 
 export interface Person extends FakeAuthUser {
@@ -68,6 +75,8 @@ export interface TestApi {
   /** For what only a person at the database may do, such as making somebody an admin. */
   asOwner: Database;
   database: TestDatabase;
+  /** Only with withTestWorld. two-worlds.ts has the helpers for it. */
+  testWorld: { database: TestDatabase; opened: TestWorld } | undefined;
   reportError: Mock<ReportError>;
   call: (
     who: FakeAuthUser | Person | undefined,
@@ -164,74 +173,15 @@ export const LOCAL = {
   appOrigin: APP_ORIGIN,
 } as const;
 
-/** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
-export async function startTestApi(
-  databaseServerUrl: string,
-  {
-    adminsNeedSecondFactor = false,
-    connections = 5,
-    logs,
-    ...surroundings
-  }: {
-    adminsNeedSecondFactor?: boolean;
-    connections?: number;
-    /** Gets every line that the API logs, as in production. */
-    logs?: string[];
-  } & Partial<
-    Pick<
-      AppDependencies,
-      'limits' | 'limiter' | 'clientAddress' | 'isLocal' | 'graders' | 'teamEmailDomain'
-    >
-  > = {},
-): Promise<TestApi> {
-  const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
-  const database = await createTestDatabase(databaseServerUrl);
-  const pool = createPool(
-    { ...database.config, poolMax: connections },
-    { applicationName: 'test', onConnectionError: () => {} },
-  );
-  const db = createDatabase(pool);
-  const ownerPool = createPool(
-    { ...database.owner, poolMax: 3 },
-    { applicationName: 'owner', onConnectionError: () => {} },
-  );
-  const asOwner = createDatabase(ownerPool);
-  const reportError = vi.fn<ReportError>();
-  const payments = createFakePayments();
-  const grader = createFakeGrader('PSA');
-  const photoStorage = createSupabaseStorage({
-    url: storage.url,
-    secretKey: 'sb_secret_test',
-    maxBytes: businessConfig.photos.uploadBytes,
-  });
-  await photoStorage.prepare();
-  const jobs = createJobSender(database.config, () => {});
-  const refusals = new UndeclaredRefusals();
-  const app = await buildApp({
-    ...LOCAL,
-    graders: [grader.provider],
-    ...surroundings,
-    logger: createLogger(
-      { service: 'api', level: logs === undefined ? 'info' : 'trace', rawErrorMessages: false },
-      {
-        write: (line) => {
-          logs?.push(line);
-          refusals.read(line);
-        },
-      },
-    ),
-    reportError,
-    isDatabaseReady: () => Promise.resolve(true),
-    serveDocs: false,
-    pool,
-    auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
-    payments: payments.provider,
-    storage: photoStorage,
-    jobs,
-    adminsNeedSecondFactor,
-  });
-  await app.ready();
+type Adders = Pick<TestApi, Extract<keyof TestApi, `add${string}`> | 'holdItem' | 'datesOf'>;
 
+/** What the tests put into one database, without the checks of a request. */
+export function createAdders({
+  app,
+  auth,
+  db,
+  asOwner,
+}: Pick<TestApi, 'app' | 'auth' | 'db' | 'asOwner'>): Adders {
   const addCard: TestApi['addCard'] = async (values) => {
     const id = randomUUID();
     const card = {
@@ -399,26 +349,6 @@ export async function startTestApi(
     addOnlineSale(itemId, { state: 'completed', paymentState: 'paid_out', ...values });
 
   return {
-    app,
-    auth,
-    storage,
-    photoStorage,
-    payments,
-    grader,
-    db,
-    asOwner,
-    database,
-    reportError,
-    call: async (who, method, url, body) => {
-      const headers: Record<string, string> = {};
-      if (who !== undefined) {
-        const token = ('token' in who && who.token) || (await auth.tokenFor(who));
-        headers['authorization'] = `Bearer ${token}`;
-      }
-      if (typeof body === 'string' || Buffer.isBuffer(body)) headers['content-type'] = 'text/csv';
-      const options: InjectOptions = { method, url, headers };
-      return app.inject(body === undefined ? options : { ...options, payload: body });
-    },
     addPerson,
     addSeller: async (owner, values) => {
       const id = randomUUID();
@@ -491,11 +421,128 @@ export async function startTestApi(
       const response = await app.inject({ method: 'GET', url: `/v1/shows/${showId}` });
       return response.json<{ days: { date: string }[] }>().days.map((day) => day.date);
     },
+  };
+}
+
+/** As the settings give it to the services: with the name that each connection asks for (D73). */
+export const asTestWorld = ({ config }: Pick<TestDatabase, 'config'>): DatabaseConfig => ({
+  ...config,
+  poolMax: 2,
+  mustBe: new URL(config.url).pathname.slice(1),
+});
+
+/** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
+export async function startTestApi(
+  databaseServerUrl: string,
+  {
+    adminsNeedSecondFactor = false,
+    connections = 5,
+    withTestWorld = false,
+    logs,
+    ...surroundings
+  }: {
+    adminsNeedSecondFactor?: boolean;
+    connections?: number;
+    /** Next to the real one, on a database of its own (D73). */
+    withTestWorld?: boolean;
+    /** Gets every line that the API logs, as in production. */
+    logs?: string[];
+  } & Partial<
+    Pick<
+      AppDependencies,
+      'limits' | 'limiter' | 'clientAddress' | 'isLocal' | 'graders' | 'pushKey' | 'teamEmailDomain'
+    >
+  > = {},
+): Promise<TestApi> {
+  const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
+  const database = await createTestDatabase(databaseServerUrl);
+  const pool = createPool(
+    { ...database.config, poolMax: connections },
+    { applicationName: 'test', onConnectionError: () => {} },
+  );
+  const db = createDatabase(pool);
+  const ownerPool = createPool(
+    { ...database.owner, poolMax: 3 },
+    { applicationName: 'owner', onConnectionError: () => {} },
+  );
+  const asOwner = createDatabase(ownerPool);
+  const reportError = vi.fn<ReportError>();
+  const payments = createFakePayments();
+  const grader = createFakeGrader('PSA');
+  const photoStorage = createSupabaseStorage({
+    url: storage.url,
+    secretKey: 'sb_secret_test',
+    maxBytes: businessConfig.photos.uploadBytes,
+  });
+  await photoStorage.prepare();
+  const jobs = createJobSender(database.config, () => {});
+  const refusals = new UndeclaredRefusals();
+  const testDatabase = withTestWorld ? await createTestDatabase(databaseServerUrl) : undefined;
+  const testWorld = testDatabase && {
+    database: testDatabase,
+    opened: openTestWorld({
+      database: asTestWorld(testDatabase),
+      storage: photoStorage,
+      appUrl: APP_ORIGIN,
+      logger: { warn: () => {}, error: () => {} },
+    }),
+  };
+  const app = await buildApp({
+    ...LOCAL,
+    graders: [grader.provider],
+    ...surroundings,
+    logger: createLogger(
+      { service: 'api', level: logs === undefined ? 'info' : 'trace', rawErrorMessages: false },
+      {
+        write: (line) => {
+          logs?.push(line);
+          refusals.read(line);
+        },
+      },
+    ),
+    reportError,
+    isDatabaseReady: () => Promise.resolve(true),
+    serveDocs: false,
+    pool,
+    auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
+    payments: payments.provider,
+    storage: photoStorage,
+    jobs,
+    adminsNeedSecondFactor,
+    testWorld: testWorld?.opened,
+  });
+  await app.ready();
+
+  return {
+    ...createAdders({ app, auth, db, asOwner }),
+    app,
+    auth,
+    storage,
+    photoStorage,
+    payments,
+    grader,
+    db,
+    asOwner,
+    database,
+    testWorld,
+    reportError,
+    call: async (who, method, url, body) => {
+      const headers: Record<string, string> = {};
+      if (who !== undefined) {
+        const token = ('token' in who && who.token) || (await auth.tokenFor(who));
+        headers['authorization'] = `Bearer ${token}`;
+      }
+      if (typeof body === 'string' || Buffer.isBuffer(body)) headers['content-type'] = 'text/csv';
+      const options: InjectOptions = { method, url, headers };
+      return app.inject(body === undefined ? options : { ...options, payload: body });
+    },
     close: async () => {
       await app.close();
       await jobs.stop();
+      await testWorld?.opened.stop();
       await pool.end();
       await ownerPool.end();
+      await testDatabase?.drop();
       await database.drop();
       await auth.close();
       await storage.close();

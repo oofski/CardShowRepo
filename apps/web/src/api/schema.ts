@@ -1987,6 +1987,21 @@ answer: {
 team: (TeamMember)[];
 };
 };
+/** See whether there is a testing mode */
+'GET /v1/admin/testing': {
+input: {};
+answer: {
+isOn: boolean;
+};
+};
+/** Start testing */
+'POST /v1/admin/testing': {
+input: {};
+answer: {
+buyer: TestPerson;
+seller: TestPerson;
+};
+};
 /** See how the business does */
 'GET /v1/admin/business': {
 input: {query: {
@@ -4385,6 +4400,15 @@ hasSecondStep: boolean;
 /** Microsoft knows this account by its email. false: once they are taken off, they can still join with another account and a work email, until their account at Microsoft is closed */
 isFromMicrosoft: boolean;
 isYou: boolean;
+};
+
+export type TestPerson = {
+/** Goes into the address: /v1/testing/{id}/me in place of /v1/me */
+id: string;
+handle: string;
+displayName: string;
+/** Made up. For an invite to the team of a shop */
+email: string;
 };
 
 export type Thread = {

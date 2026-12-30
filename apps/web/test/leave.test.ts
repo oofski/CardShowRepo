@@ -2,11 +2,12 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { ApiError, type Call, createCall } from '../src/api/call.ts';
 import type { Auth } from '../src/auth/session.ts';
-import { leave, tidy } from '../src/leave.ts';
+import { leave } from '../src/leave.ts';
 import { forgetCopy } from '../src/offline/copy.ts';
 import { dropDevice, stopPush } from '../src/offline/push.ts';
 import { readUnsent, sendNow } from '../src/offline/waiting.ts';
 import { choose } from '../src/parts/ask.tsx';
+import { tidy } from '../src/tidy.ts';
 import { pretendBrowser } from './browser.ts';
 import { saleOf } from './parts/examples.ts';
 
@@ -206,4 +207,71 @@ test('what could not be deleted is deleted at the next start', async () => {
 
   await tidy('kim');
   expect(kept['owner']).toBe('kim');
+});
+
+test('the next start as oneself takes everything of the test world away, and nothing else', async () => {
+  const own = { ...KEPT, session: '{"userId":"sam"}', 'phone:ahead': '5' };
+  const kept = pretendBrowser({
+    ...own,
+    'testing-owner': 'b',
+    'testing-settings': '{}',
+    'testing-phone:show': '"test"',
+    'testing-u:b:draft': '"$12"',
+  });
+  const tab = pretendBrowser({ 'testing-passed-on': 'PSA 1', microsoft: 'x' });
+  vi.stubGlobal('localStorage', kept);
+  vi.stubGlobal('sessionStorage', tab);
+  const deleted: string[] = [];
+  vi.stubGlobal('indexedDB', {
+    deleteDatabase: (name: string) => {
+      deleted.push(name);
+      const request: { onsuccess?: () => void } = {};
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    },
+  });
+  await tidy('sam');
+  expect(kept).toEqual(own);
+  expect(tab).toEqual({ microsoft: 'x' });
+  expect(deleted.toSorted()).toEqual(['testing-copy', 'testing-waiting']);
+  expect(did).toEqual([]);
+  deleted.length = 0;
+  await tidy('sam');
+  expect(deleted).toEqual([]);
+});
+
+test('the app opens without the file that takes the test world away', async () => {
+  const kept = pretendBrowser({ 'testing-owner': 'b', testing: '{}', owner: 'sam' });
+  vi.resetModules();
+  vi.doMock('../src/offline/room.ts', () => {
+    throw new Error('No connection');
+  });
+  const { tidy: tidyAlone } = await import('../src/tidy.ts');
+  await expect(tidyAlone('sam')).resolves.toBe(true);
+  expect(kept['testing-owner']).toBe('b'); // the next start tries again
+  vi.doUnmock('../src/offline/room.ts');
+});
+
+test('while testing only the room is tidied, and the phone stays on the real news', async () => {
+  const own = { ...KEPT, session: '{"userId":"sam"}' };
+  const testing = JSON.stringify({
+    by: 'sam',
+    side: 'seller',
+    buyer: 'b',
+    seller: 's',
+    since: Date.now(),
+  });
+  const kept = pretendBrowser({
+    ...own,
+    testing,
+    'testing-owner': 'b',
+    'testing-u:b:draft': '"$12"',
+    'testing-u:s:draft': '"$13"',
+  });
+  vi.stubGlobal('location', { hash: '' });
+  vi.resetModules();
+  const { tidy: tidyRoom } = await import('../src/tidy.ts');
+  await tidyRoom('s');
+  expect(kept).toEqual({ ...own, testing, 'testing-owner': 's', 'testing-u:s:draft': '"$13"' });
+  expect(did).toContain('empty the copy');
 });

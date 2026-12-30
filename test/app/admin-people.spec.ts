@@ -167,7 +167,7 @@ test('the dashboard shows who is new, and leads to everybody', async ({ people }
   const [asked, waiting] = [await showPeople(page, 60), await showWaiting(page, 60)];
   await page.goto('/admin');
   const titles = page.getByRole('heading', { level: 2 });
-  await expect(titles).toHaveText(['Business', 'People', 'Operations', 'Changes']);
+  await expect(titles).toHaveText(['Business', 'Testing mode', 'People', 'Operations', 'Changes']);
 
   const list = section(page, 'Waitlist');
   await expect(list).toContainText('60 people');

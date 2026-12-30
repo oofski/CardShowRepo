@@ -8,6 +8,7 @@ import {
   findOwnerProblem,
   giveAppPassword,
   giveTestShow,
+  makeDatabase,
   type Refusal,
   refusalOf,
   runMigrations,
@@ -107,6 +108,18 @@ await part('2 of 5: the password of the app', async () => {
   problems.push(...(await findDatabaseProblems(pool)).map((one) => `Database: ${one}`));
   await pool.end();
 });
+// The test world of the team (D73). Without it nobody can test, and everything else works, so nothing stops here.
+const testWorld = config.testWorld?.migrateDatabase;
+if (testWorld?.mustBe !== undefined) {
+  try {
+    await makeDatabase(owner, testWorld.mustBe);
+    await runMigrations(testWorld);
+    say('The test world is there.');
+  } catch (error) {
+    logger.error({ err: error }, 'no test world');
+    say('The test world is NOT there, so nobody can use testing mode. Everything else goes on.');
+  }
+}
 await part(
   '3 of 5: the place for the photos',
   async () => {

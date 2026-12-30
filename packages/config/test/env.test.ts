@@ -235,6 +235,45 @@ describe('loadConfig', () => {
     expect(loadConfig(set).teamEmailDomain).toBe('dealt.example');
   });
 
+  it('makes the address of the test world from the present ones, and only the name is another', () => {
+    expect(loadConfig(PRODUCTION).testWorld).toBeUndefined();
+    expect(loadConfig({ ...PRODUCTION, TESTING_DATABASE: '' }).testWorld).toBeUndefined();
+    const owner = 'postgres://postgres:hunter3@db.example.com:5432/app';
+    const set = { ...PRODUCTION, MIGRATE_DATABASE_URL: owner, TESTING_DATABASE: 'testing' };
+    const { testWorld, database, migrateDatabase } = loadConfig(set);
+    const others = { mustBe: 'testing', poolMax: 2 };
+    expect(testWorld).toEqual({
+      database: {
+        ...database,
+        ...others,
+        url: 'postgres://app:hunter2@db.example.com:5432/testing',
+      },
+      migrateDatabase: {
+        ...migrateDatabase,
+        ...others,
+        url: 'postgres://postgres:hunter3@db.example.com:5432/testing',
+      },
+    });
+    expect(database).not.toHaveProperty('mustBe');
+    // On a developer's machine there is no other owner.
+    const local = loadConfig({ ...LOCAL, TESTING_DATABASE: 'testing' }).testWorld;
+    expect(local?.migrateDatabase.url).toBe('postgres://postgres:postgres@127.0.0.1:54329/testing');
+  });
+
+  it.each([
+    ['of the services', { DATABASE_URL: 'postgres://app:x@db.example.com:5432/dealt' }],
+    ['written another way', { DATABASE_URL: 'postgres://app:x@db.example.com:5432/%64ealt' }],
+    ['of the migration', { MIGRATE_DATABASE_URL: 'postgres://app:x@db.example.com:5432/dealt' }],
+    // Without a name Postgres takes that of the user.
+    ['that nobody has written', { DATABASE_URL: 'postgres://dealt:x@db.example.com:5432' }],
+    ['that nobody has written', { DATABASE_URL: 'postgres://dealt:x@db.example.com:5432/' }],
+  ])('refuses the real database as the test world: the name %s', (_name, addresses) => {
+    const problems = problemsIn({ ...PRODUCTION, ...addresses, TESTING_DATABASE: 'dealt' });
+    expect(problems).toContain('TESTING_DATABASE: is the real database');
+    expect(problems).not.toContain('dealt');
+    expect(problemsIn({ ...PRODUCTION, ...addresses, TESTING_DATABASE: 'testing' })).toBe('');
+  });
+
   it('lists every problem at once', () => {
     const problems = problemsIn({ API_PORT: 'http' });
     expect(problems).toContain('APP_ENV: required');
@@ -259,6 +298,23 @@ describe('loadConfig', () => {
         'de\u0430lt.example',
       ],
       ['dealt.example', 'mail.dealt-cards.example'],
+    ],
+    [
+      'TESTING_DATABASE',
+      [
+        'postgres',
+        'template0',
+        'template1',
+        'Testing',
+        'test-world',
+        'test world',
+        'testing/app',
+        'testing?host=x',
+        '"testing"',
+        '%74',
+        'a'.repeat(64), // Postgres would cut it, and it would be another one
+      ],
+      ['testing', 'test_world_2', '2', 'a'.repeat(63)],
     ],
     ['LOG_LEVEL', ['verbose', 'INFO'], ['debug', 'silent']],
     [

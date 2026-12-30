@@ -8,6 +8,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { Link } from '../../router.tsx';
 import { tableText } from '../../text/place.ts';
 import { countText, TILES } from './filters.ts';
@@ -29,12 +30,12 @@ export default function Booth({ id }: { id: string }) {
   if (error?.status === 404 || error?.status === 400) {
     return (
       <Frame title="Booth" back="/shows">
-        <Empty text="This booth is not here any more. The show can be over, or the seller has left.">
+        <NotHere text="This booth is not here any more. The show can be over, or the seller has left.">
           <Button kind="main" href="/shows">
             All booths
           </Button>
           <Button href="/cards">All cards</Button>
-        </Empty>
+        </NotHere>
       </Frame>
     );
   }

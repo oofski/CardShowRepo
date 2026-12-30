@@ -12,6 +12,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { cameBack } from '../../router.tsx';
 import { tableText } from '../../text/place.ts';
@@ -63,9 +64,9 @@ function OneShow({ id }: { id: string }) {
   if (one.error?.status === 404 || one.error?.status === 400) {
     return (
       <Frame title="Show" back="/shows">
-        <Empty text="We do not find this show.">
+        <NotHere text="We do not find this show.">
           <Button href="/shows">All shows</Button>
-        </Empty>
+        </NotHere>
       </Frame>
     );
   }

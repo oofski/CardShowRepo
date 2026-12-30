@@ -119,7 +119,7 @@ try {
   );
   match(
     await setUp(),
-    /It has it\.[^]*There are 2, and 0 of them are new\. Repaired: 0\.\nThe test show is there\.\nREADY\. /,
+    /It has it\.\nThe test world is there\.[^]*There are 2, and 0 of them are new\. Repaired: 0\.\nThe test show is there\.\nREADY\. /,
   );
   ok(!first.includes(password));
 
@@ -143,6 +143,12 @@ try {
   const items = await Promise.all([addSlab(seller), addSlab(seller), addSlab(seller)]);
   for (const { itemId } of items) strictEqual((await openPhoto(seller, itemId)).length, 3);
   await waitFor('/status is fine', async () => (await statusOf(`${api}/status`)) === 200, 100);
+
+  say('The test world of the team');
+  doesNotMatch(await logsOf('dealt-cards-worker'), /The test world has no worker/);
+  const beats = async () =>
+    /"world":"testing"[^\n]*heartbeat/.test(await logsOf('dealt-cards-worker'));
+  await waitFor('the worker of the test world', beats, 150);
 
   say('The website, and what a stranger sees');
   strictEqual(await statusOf(`${web}/cards`), 200);
