@@ -9,6 +9,7 @@ export {
   settleBids,
 } from './bids.ts';
 export { allowsOffers, isInShownCollection } from './collections.ts';
+export { countPeople } from './counts.ts';
 export {
   closeOffers,
   endHold,
@@ -57,6 +58,7 @@ export {
   itemImports,
   itemPhotos,
   items,
+  itemWatchers,
   listings,
   messages,
   moneyMoves,
@@ -81,6 +83,7 @@ export {
   threads,
   users,
   waitlist,
+  wantedCards,
   wantItems,
   wantMatches,
   webhookEvents,

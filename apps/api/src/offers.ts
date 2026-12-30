@@ -33,6 +33,7 @@ import {
 import type { PaymentProvider } from '@app/providers';
 import {
   and,
+  asc,
   desc,
   eq,
   gt,
@@ -753,11 +754,16 @@ export async function findDeals(
   return { offerIds: rows.map(({ id }) => id), waiting, paymentProblems, waitingSales, next };
 }
 
+/** An accepted offer whose hold nobody has ended. The clock can have. */
+const isHolding = and(
+  eq(offers.status, 'accepted'), // always so, and only with it Postgres can use the indexes of offers
+  isNull(reservations.releasedAt),
+);
+
 /** What still runs: open offers, and accepted ones whose hold has not ended. See isHeld for the second part. */
 function findPending(db: Reader, where: SQL | undefined) {
   const holds = and(
-    eq(offers.status, 'accepted'), // always so, and only with it Postgres can use the indexes of offers
-    isNull(reservations.releasedAt),
+    isHolding,
     or(isNull(reservations.expiresAt), gt(reservations.expiresAt, sql`now()`)),
   );
   return unionAll(
@@ -768,4 +774,83 @@ function findPending(db: Reader, where: SQL | undefined) {
       .innerJoin(offers, eq(offers.id, reservations.offerId))
       .where(and(where, holds)),
   );
+}
+
+/** Offers and holds, by their end. The number is of all of them, also of those that are not in the ids. */
+interface Waiting {
+  offerIds: string[];
+  count: number;
+}
+
+/**
+ * What waits for somebody as a buyer and for their own collection, what of theirs waits for others, and how many offers
+ * wait in the shops that they work for. Together they have every open offer that findDeals() counts, and each one once.
+ *
+ * A purchase that is being paid waits for nobody. One whose payment has failed waits for the buyer.
+ */
+export async function findWaiting(
+  db: Reader,
+  account: LoadedAccount,
+  collectionId: string | undefined,
+  { offers: most, theirs: mostTheirs }: { offers: number; theirs: number },
+): Promise<{ yours: Waiting; theirs: Waiting; inShop: number }> {
+  const isBuyer = eq(offers.buyerId, account.id);
+  // Whoever has a shop keeps the collection in it. Everything else there is about the shop.
+  const isCollector = collectionId !== undefined && collectionId === account.collector?.sellerId;
+  const isOfCollection =
+    collectionId === undefined
+      ? sql`false`
+      : and(eq(offers.sellerId, collectionId), isCollector ? undefined : offers.inCollection);
+  const isOwn = or(isBuyer, and(isOfCollection, not(isBuyer)));
+  const isTheirTurn = sql`${offers.madeBy} = case when ${isBuyer} then 'seller' else 'buyer' end`;
+  const byEnd = async (found: SQL, limit: number): Promise<Waiting> => {
+    const { rows } = await db.execute<{ id: string; count: number }>(
+      sql`select id, (count(*) over ())::int as count from (${found}) found order by ends, id limit ${limit}`,
+    );
+    return { offerIds: rows.map(({ id }) => id), count: rows[0]?.count ?? 0 };
+  };
+  const openOnes = (turn: SQL) => sql`
+    select ${offers.id}, ${offers.expiresAt} as ends from ${offers} where ${and(isOwn, isOpen, turn)}`;
+  const isUnpaid = and(isBuyer, eq(sales.paymentState, 'failed'));
+  const holds = sql`
+    select ${offers.id}, coalesce(${reservations.expiresAt}, ${sales.dueAt}) as ends
+    from ${reservations} join ${offers} on ${offers.id} = ${reservations.offerId}
+    left join ${sales} on ${sales.offerId} = ${offers.id} and ${sales.channel} = 'online'
+    where ${and(isOwn, isHolding, or(gt(reservations.expiresAt, sql`now()`), isUnpaid))}`;
+  const yours = await byEnd(sql`${openOnes(isTheirTurn)} union all ${holds}`, most);
+  const theirs = await byEnd(openOnes(sql`not ${isTheirTurn}`), mostTheirs);
+  const shopIds = account.memberships.map(({ sellerId }) => sellerId);
+  const inShop =
+    shopIds.length === 0
+      ? 0
+      : await db.$count(
+          offers,
+          and(
+            inArray(offers.sellerId, shopIds),
+            not(isBuyer),
+            sql`not coalesce(${isOfCollection}, false)`,
+            isOpen,
+            eq(offers.madeBy, 'buyer'),
+          ),
+        );
+  return { yours, theirs, inShop };
+}
+
+/** What is on hold for somebody at a booth now, the one that ends first on top. They cannot have many: each was an offer. */
+export async function findHoldsOf(db: Reader, buyerId: string): Promise<string[]> {
+  const found = await db
+    .select({ id: offers.id })
+    .from(reservations)
+    .innerJoin(offers, eq(offers.id, reservations.offerId))
+    .where(
+      and(
+        eq(offers.buyerId, buyerId),
+        eq(offers.channel, 'booth'),
+        eq(offers.inCollection, false),
+        isHolding,
+        gt(reservations.expiresAt, sql`now()`),
+      ),
+    )
+    .orderBy(asc(reservations.expiresAt), asc(offers.id));
+  return found.map(({ id }) => id);
 }

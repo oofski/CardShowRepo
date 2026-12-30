@@ -47,6 +47,7 @@ const list = async (query: string, values: unknown[] = []): Promise<string[]> =>
 /** What to ask every route that anyone may use. A new one fails the first test until it has a row here. */
 const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
   'GET /v1/cards': () => ['/cards', '/cards?q=trout+update&limit=2'],
+  'GET /v1/cards/wanted': () => ['/cards/wanted', '/cards/wanted?sport=baseball'],
   'GET /v1/cards/{cardId}': ({ cardIds }) => cardIds.map((id) => `/cards/${id}`),
   'GET /v1/cards/{cardId}/market': ({ cardIds }) => cardIds.map((id) => `/cards/${id}/market`),
   'GET /v1/boxes/{boxId}/market': ({ boxId }) => [`/boxes/${boxId}/market`],

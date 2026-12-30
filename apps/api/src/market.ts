@@ -2,6 +2,7 @@ import {
   bids,
   bidsShownAt,
   type Database,
+  isBidPublic,
   isHeld,
   items,
   publicSales,
@@ -9,9 +10,10 @@ import {
   users,
 } from '@app/db';
 import { compareSlabs, type Slab } from '@app/domain';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQLWrapper } from 'drizzle-orm';
 
 import { summarizeSales } from './comps.ts';
+import { buyers } from './contacts.ts';
 import { listing } from './listings.ts';
 import { loadPublicBids } from './public-bids.ts';
 import { slabOf } from './slabs.ts';
@@ -23,6 +25,7 @@ type Product = { cardId: string } | { sealedProductId: string };
 export const copiesInMarket = (db: Pick<Database, 'select'>) =>
   db
     .select({
+      itemId: items.id,
       cardId: items.cardId,
       sealedProductId: items.sealedProductId,
       grader: items.grader,
@@ -103,4 +106,83 @@ async function loadAsks(db: Reader, product: Product) {
     count,
     lowestCents,
   }));
+}
+
+/** A card in one grade, where null is one without a slab, or a box. */
+export type Copies = { cardId: string; slab: Slab | null } | { sealedProductId: string };
+
+export interface Offered {
+  /** That somebody can buy now: with a price, and not on hold. */
+  copies: number;
+  lowestCents: number | null;
+  /** The copy with that price. */
+  cheapestId: string | null;
+  highestBidCents: number | null;
+}
+
+const copiesName = (one: Copies) =>
+  'cardId' in one ? `${one.cardId} ${nameOf(one.slab)}` : one.sealedProductId;
+
+/**
+ * What somebody can buy of each of these now, and what is bid for it, for a list. All in one query, by the rules of
+ * loadMarket(), and like that the same for everybody.
+ */
+export async function loadOffered(
+  db: Pick<Database, 'select' | 'execute'>,
+  wanted: readonly Copies[],
+): Promise<(one: Copies) => Offered> {
+  const all = new Map(wanted.map((one) => [copiesName(one), one]));
+  const column = (read: (one: Copies) => string | null | undefined) =>
+    sql.param([...all.values()].map((one) => read(one) ?? null));
+  const slabIn = (one: Copies) => ('cardId' in one ? one.slab : null);
+  const copy = copiesInMarket(db);
+  const isIt = (
+    cardId: SQLWrapper,
+    boxId: SQLWrapper,
+    grader: SQLWrapper,
+    grade: SQLWrapper,
+  ) => sql`(
+    (${cardId} = asked.card_id and (${grader}, ${grade}) is not distinct from (asked.grader, asked.grade))
+    or ${boxId} = asked.box_id)`;
+  const { rows } =
+    all.size === 0
+      ? { rows: [] }
+      : await db.execute<{
+          name: string;
+          copies: number;
+          lowest_cents: number | null;
+          cheapest_id: string | null;
+          highest_bid_cents: number | null;
+        }>(sql`
+    with asked as (
+      select * from unnest(${sql.param([...all.keys()])}::text[],
+        ${column((one) => ('cardId' in one ? one.cardId : null))}::uuid[],
+        ${column((one) => ('cardId' in one ? null : one.sealedProductId))}::uuid[],
+        ${column((one) => slabIn(one)?.grader)}::text[], ${column((one) => slabIn(one)?.grade)}::text[]
+      ) as asked (name, card_id, box_id, grader, grade)
+    ), offered as (
+      select asked.name, count(*)::int as copies, min(${copy.priceCents}) as lowest_cents,
+        (array_agg(${copy.itemId} order by ${copy.priceCents}, ${copy.itemId}))[1] as cheapest_id
+      from asked join ${copy} on ${isIt(copy.cardId, copy.sealedProductId, copy.grader, copy.grade)}
+      where ${copy.priceCents} is not null and not ${copy.isHeld}
+      group by asked.name
+    ), bid as (
+      select asked.name, max(${bids.amountCents}) as highest_bid_cents
+      from asked join ${bids} on ${isIt(bids.cardId, bids.sealedProductId, bids.grader, bids.grade)}
+      join ${users} ${buyers} on ${buyers.id} = ${bids.buyerId}
+      where ${isBidPublic(buyers.status)}
+      group by asked.name
+    )
+    select name, coalesce(copies, 0) as copies, lowest_cents, cheapest_id, highest_bid_cents
+    from asked left join offered using (name) left join bid using (name)`);
+  const found = new Map(rows.map((row) => [row.name, row]));
+  return (one) => {
+    const row = found.get(copiesName(one));
+    return {
+      copies: row?.copies ?? 0,
+      lowestCents: row?.lowest_cents ?? null,
+      cheapestId: row?.cheapest_id ?? null,
+      highestBidCents: row?.highest_bid_cents ?? null,
+    };
+  };
 }

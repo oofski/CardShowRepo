@@ -1814,6 +1814,8 @@ next: string | null;
 'GET /v1/follows': {
 input: {query: {
 what: 'items' | 'sellers' | 'shows';
+sort?: 'newest' | 'moved' | undefined;
+market?: 'true' | undefined;
 after?: string | undefined;
 limit?: number | undefined;
 };};
@@ -1823,8 +1825,12 @@ id: string;
 since: string;
 /** What the item was when you followed it */
 itemTitle: string | null;
+/** Of an item: what it cost when you followed it, or the first price that it got after that. It never changes, so "Up from" and "Down from" compare listing.price.cents with it. null = it has had no price yet, or the listing is another card or another grade than the one that you followed (itemTitle), or you follow it since before version 1.16.0 and it was lost: then say nothing */
+firstPriceCents: number | null;
 /** Of an item, as it is now. null = it is not for sale any more */
 listing: Listing | null;
+/** Only when you ask for it. null = the item is not for sale any more, so nobody can say of what it is a copy */
+market?: FollowedMarket | null;
 seller: PublicSeller | null;
 show: Show | null;
 })[];
@@ -1853,6 +1859,27 @@ input: {path: {
 followId: string;
 };};
 answer: null;
+};
+/** Show what waits for you */
+'GET /v1/me/waiting': {
+input: {};
+answer: Waiting;
+};
+/** List what you look for at a show */
+'GET /v1/shows/{showId}/mine': {
+input: {path: {
+showId: string;
+};};
+answer: ShowList;
+};
+/** List what people want */
+'GET /v1/cards/wanted': {
+input: {query?: {
+sport?: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other' | undefined;
+};};
+answer: {
+cards: (WantedCard)[];
+};
 };
 /** Read what we have decided about you */
 'GET /v1/me/notices': {
@@ -3269,6 +3296,15 @@ sellerHandle: string | null;
 showId: string | null;
 };
 
+export type FollowedMarket = {
+/** How many copies of the same card in the same grade somebody can buy now, with this one: with a price and not on hold. So it can be 0, and less than asks.count of GET /cards/{id}/market */
+copies: number;
+/** The lowest price of these. null = there is none, or it is a card without a slab: nobody knows in which condition the others are */
+lowestCents: number | null;
+/** As of the last full hour. null = nobody bids, and always for a card without a slab */
+highestBidCents: number | null;
+};
+
 export type Item = {
 id: string;
 sellerId: string;
@@ -3313,6 +3349,8 @@ at: string;
 /** Only the owner can, and once: POST /me/notices/{noticeId}/answer */
 canAnswer: boolean;
 } | null;
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
+watchers?: number;
 version: number;
 createdAt: string;
 updatedAt: string;
@@ -3415,6 +3453,8 @@ currency: 'USD';
 ships: boolean;
 /** Another buyer has it reserved */
 isOnHold: boolean;
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
+watchers?: number;
 seller: PublicSeller;
 /** Where it is or will be, the next show first. A next_show item only has several when these shows overlap, and then only the seller knows where it is */
 booths: ({
@@ -3486,6 +3526,8 @@ currency: 'USD';
 ships: boolean;
 /** Another buyer has it reserved */
 isOnHold: boolean;
+/** How many people watch it: "12 people are watching". Only from 3 on, and missing below that, and everywhere as long as we have not told people that we count: then say nothing. Without the shop and those who work there, and only people with a confirmed email address and phone. It is counted once a day, at midnight in UTC, so it does not change when somebody follows the item now. An item that becomes another card, or gets another grade, begins anew */
+watchers?: number;
 seller: {
 handle: string;
 displayName: string;
@@ -3771,6 +3813,22 @@ isActive: boolean;
 expiresAt: string | null;
 endedBecause: 'expired' | 'cancelled_by_buyer' | 'cancelled_by_seller' | 'sold' | 'sold_to_other' | 'payment_failed' | null;
 } | null;
+/** Where the item is now, so where the two meet. Only at a booth, and only while the offer is open or the item is on hold for the buyer. null = it is not at a show that is on (any more), or the seller is at two shows now and only they know at which one it is: ask them */
+booth: {
+id: string;
+/** null = not known yet */
+tableNumber: string | null;
+/** false = only the seller says so */
+isConfirmed: boolean;
+show: {
+id: string;
+name: string;
+startsAt: string;
+endsAt: string;
+/** America/Chicago */
+timeZone: string;
+};
+} | null;
 /** You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale */
 canBeDone: boolean;
 /** What came of it: online from the moment when it was accepted, and at the booth when the buyer has bought it with this offer. Then it does not matter how the hold ended */
@@ -3843,6 +3901,22 @@ isActive: boolean;
 /** null = until it is paid */
 expiresAt: string | null;
 endedBecause: 'expired' | 'cancelled_by_buyer' | 'cancelled_by_seller' | 'sold' | 'sold_to_other' | 'payment_failed' | null;
+} | null;
+/** Where the item is now, so where the two meet. Only at a booth, and only while the offer is open or the item is on hold for the buyer. null = it is not at a show that is on (any more), or the seller is at two shows now and only they know at which one it is: ask them */
+booth: {
+id: string;
+/** null = not known yet */
+tableNumber: string | null;
+/** false = only the seller says so */
+isConfirmed: boolean;
+show: {
+id: string;
+name: string;
+startsAt: string;
+endsAt: string;
+/** America/Chicago */
+timeZone: string;
+};
 } | null;
 /** You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale */
 canBeDone: boolean;
@@ -4358,6 +4432,22 @@ isCancelled: boolean;
 boothCount: number;
 };
 
+export type ShowList = {
+/** By the number of the booth, those without a number last, at most 200. Each item once, also when they both follow it and look for it. What is on hold is missing, also for them: see holds */
+cards: ({
+/** null = they do not follow it */
+followId: string | null;
+/** Which entries of their want list it fits. Empty = they only follow it */
+wantIds: (string)[];
+/** The most that they would pay by these entries: "Want list, up to". null = any price, or no entry fits */
+maxPriceCents: number | null;
+/** With all booths where it is. The one at this show has the show of the request */
+listing: Listing;
+})[];
+/** What is on hold for them at this show, the one that ends first on top. When its seller is at two shows now, only GET /me/waiting has it, without a booth */
+holds: (Offer)[];
+};
+
 export type Sitemap = {
 cards: (string)[];
 boxes: (string)[];
@@ -4429,6 +4519,45 @@ isBlockedByYou: boolean;
 lastMessage: Message | null;
 };
 
+export type Waiting = {
+/** The number for the menu: all that waits for this person as a buyer and for their own collection. The offers and holds in offers, the purchases in sales and the conversations in threads, also those that are not in the lists */
+count: number;
+/** At most 20, the one that ends first on top: by expiresAt while it is open, by hold.expiresAt after that, by sale.payBy for a payment. As a buyer: offers that the seller has countered, what is on hold for them at a booth or from a collection, and purchases whose payment has failed (sale.problem). For cards of their own collection: offers to answer, and cards on hold for somebody else (canBeDone). A purchase that is being paid is not in it, and nothing about a shop */
+offers: (Offer)[];
+/** Purchases where they have to do something: a card to send back. At most 20, and none as long as nobody can pay online */
+sales: (Sale)[];
+/** Conversations with messages that they have not read, the last one first, at most 20: as a buyer, and about cards of their own collection. A conversation is read with POST /notifications/read and its id as about */
+threads: ({
+id: string;
+/** null for the buyer when the item is not public any more, or canWrite is false */
+itemId: string | null;
+/** What the item was when the conversation began */
+about: string;
+/** Which side you are on */
+you: 'buyer' | 'seller';
+/** The other side: the seller, or the buyer */
+other: PublicSeller;
+/** false = neither side can write or make offers any more. Nobody learns why */
+canWrite: boolean;
+/** Your side has blocked the other one */
+isBlockedByYou: boolean;
+/** null = there is only an offer so far */
+lastMessage: Message | null;
+/** How many messages they have not read. lastMessage is the last one */
+unread: number;
+})[];
+/** Their own open offers, that wait for the other side: as a buyer, and what they have countered for a card of their collection. Not in count */
+theirs: {
+count: number;
+/** The 5 that end first */
+offers: (Offer)[];
+};
+/** Only how much waits in the shops that they own or work for: offers to answer, sales with something to do, and conversations with unread messages. Not in count, and 0 without a shop */
+inShop: number;
+/** All shows that are on now. When none is on, only the next one. A cancelled one never */
+shows: (Show)[];
+};
+
 export type WaitingDispute = {
 id: string;
 saleId: string;
@@ -4489,4 +4618,19 @@ count: number;
 lowestPriceCents: number | null;
 };
 createdAt: string;
+};
+
+export type WantedCard = {
+/** At least so many different people look for this card in this grade, or for any copy of it: show "10+". It is never exact, only the step that they have reached (10+, 15+, 20+, 30+, 50+ and so on), and a card that fewer than 10 people look for is not in the list. Only people with a confirmed email address and phone, and the people behind one shop count as one, and none who sell this card. Never who, and never what they would pay */
+wantedBy: number;
+/** The cheapest copy that somebody can buy now, with its photo. Its card and slab are those that people want. A heart follows this copy */
+listing: Listing;
+/** What this copy costs, so the lowest price in this grade */
+lowestCents: number;
+/** In this grade, as of the last full hour. null = nobody bids, or it has no slab */
+highestBidCents: number | null;
+/** Online, in this grade: today and the 29 days before, in UTC. Missing below 10 */
+soldIn30Days?: number;
+/** How the price has moved, in hundredths of a percent: 840 is +8.4%. It compares the middle of what was paid in these 30 days with the middle of the 30 days before, by the newest sale of each seller. Missing with fewer than 5 sellers in one of the two, and always without a slab */
+priceChangeBps?: number;
 };

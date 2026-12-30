@@ -175,6 +175,50 @@ export const businessConfigSchema = z.strictObject({
     }),
   wants: z.strictObject({ perPerson: z.int().positive() }),
   follows: z.strictObject({ perPerson: z.int().positive() }),
+  /** "What people want" (D76). Never who, and never what they would pay. */
+  wanted: z.strictObject({
+    /**
+     * The day on which the app has told people that we count, in UTC. Only what they add after that day counts, because
+     * until then they read that nobody sees their list. null = the app has not said it yet, and nothing is counted.
+     */
+    since: z.iso.date().nullable(),
+    /**
+     * What shows is the highest of these that the number of people reaches, so that nobody sees one of them come or go.
+     * Below the first one nothing shows: at a booth, the only person who looks for a card is the one who stands there.
+     */
+    steps: z
+      .array(z.int().min(10))
+      .min(1)
+      .refine((steps) => steps.every((step, at) => at === 0 || step > (steps[at - 1] ?? 0)), {
+        message: 'Each step has to be higher than the one before',
+      }),
+    /** At most so many, and with fewer than `fromCards` it is no list. */
+    cards: z.int().positive(),
+    fromCards: z.int().positive(),
+    /** Sales, and the change of the price, are about so many days: today and the days before, in UTC. The API says 30. */
+    days: z.literal(30),
+    /** With fewer sales in these days their number does not show. */
+    fromSales: z.int().positive(),
+    /** So many different sellers in these days and in as many before, or the price has no change. */
+    changeFromSellers: z.int().positive(),
+  }),
+  /** How many people watch an item (D76). Never who. */
+  watchers: z.strictObject({
+    /** As `wanted.since`, for a heart. null = no item says how many watch it. */
+    since: z.iso.date().nullable(),
+    /**
+     * With fewer nothing shows. Not below 3: whoever is one of 2 would know that the number is about one other person.
+     */
+    from: z.int().min(3),
+  }),
+  /** The first page of the app, what waits for somebody. The numbers next to it are always about all of them. */
+  home: z.strictObject({
+    offers: z.int().positive(),
+    sales: z.int().positive(),
+    threads: z.int().positive(),
+    /** Of what waits for somebody else. */
+    theirs: z.int().positive(),
+  }),
   notifications: z.strictObject({
     /** Phones that get news while the app is closed. With one more, the one that was silent for longest goes. */
     devicesPerPerson: z.int().positive(),
@@ -288,6 +332,8 @@ export const businessConfigSchema = z.strictObject({
   shows: z.strictObject({
     /** More is probably a mistake: a show that comes every month is a show of its own each time. */
     maxDays: z.int().positive(),
+    /** Of the own list, by booth. Nobody walks to more tables than this. */
+    cardsToWalkTo: z.int().positive(),
   }),
   /** The page of the waitlist says how long. More would break that promise for those who are on it already. */
   waitlist: z.strictObject({ keepDays: z.int().positive() }),
@@ -437,6 +483,20 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   },
   wants: { perPerson: 500 },
   follows: { perPerson: 500 },
+  wanted: {
+    since: '2026-12-30', // the day on which the app has said it, see D76
+    steps: [10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 1_000, 2_000, 5_000],
+    cards: 24,
+    fromCards: 5,
+    days: 30,
+    fromSales: 10,
+    changeFromSellers: 5,
+  },
+  watchers: {
+    since: '2026-12-30', // the same
+    from: 3,
+  },
+  home: { offers: 20, sales: 20, threads: 20, theirs: 5 },
   notifications: {
     devicesPerPerson: 10,
     keepDays: 90,
@@ -489,7 +549,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     importColumns: 300,
   },
   collections: { cards: 1_000 },
-  shows: { maxDays: 14 },
+  shows: { maxDays: 14, cardsToWalkTo: 200 },
   waitlist: { keepDays: 365 },
   search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
   website: {

@@ -42,6 +42,7 @@ export const PUBLIC: Record<string, string> = {
   'GET /v1/shows/{showId} path showId': EVERY_SHOW,
   'GET /v1/shows/{showId}/booths path showId': EVERY_SHOW,
   'POST /v1/shows/{showId}/booths path showId': EVERY_SHOW,
+  'GET /v1/shows/{showId}/mine path showId': EVERY_SHOW,
   'POST /v1/items/{itemId}/mark-sold body showId': EVERY_SHOW,
   'GET /v1/sales query showId': EVERY_SHOW,
   'GET /v1/seller/pnl query showId': EVERY_SHOW,

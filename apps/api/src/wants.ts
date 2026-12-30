@@ -2,6 +2,8 @@ import { businessConfig } from '@app/config';
 import {
   cards,
   type Database,
+  items,
+  mayHearOf,
   offeredItems,
   publicBooths,
   type Transaction,
@@ -18,7 +20,19 @@ import {
   isSamePlayer,
   type WantCopy,
 } from '@app/domain';
-import { and, desc, eq, inArray, isNull, not, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  type Column,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  not,
+  or,
+  type SQL,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 
 import {
   againIfJoined,
@@ -250,9 +264,6 @@ export async function listWants(db: Reader, userId: string, { after, limit }: Pa
   };
 }
 
-/** At a show nobody walks to more tables than this. */
-const MOST_AT_A_SHOW = 200;
-
 export interface MatchFilter extends Page {
   /** Only what fits this one. */
   wantId?: string | undefined;
@@ -270,23 +281,21 @@ export async function listMatches(
   { wantId, showId, after, limit }: MatchFilter,
 ) {
   const { db } = view;
-  const wants = await readWants(
-    db,
-    wantId === undefined ? eq(wantItems.userId, userId) : isWantOf(userId, wantId),
-  );
-  if (wantId !== undefined && wants.length === 0) throw noSuchWant();
-  const wantIds = wants.filter((want) => want.cardId !== null).map((want) => want.id);
-  const offered = offeredItems(db, inArray(wantItems.id, wantIds));
+  const isTheirs = wantId === undefined ? eq(wantItems.userId, userId) : isWantOf(userId, wantId);
+  if (wantId !== undefined && (await db.$count(wantItems, isTheirs)) === 0) throw noSuchWant();
   const { rows, next } =
     showId === undefined
-      ? await findNewest(db, offered, { after, limit })
-      : { rows: await findAtShow(db, offered, showId), next: null };
-  const listings = await loadTiles(
+      ? await findNewest(db, isTheirs, { after, limit })
+      : {
+          rows: await findWantedAt(db, isTheirs, await loadTables(db, userId, showId)),
+          next: null,
+        };
+  const tiles = await loadTiles(
     view,
     rows.map(({ id }) => id),
   );
   return {
-    matches: listings.flatMap((found) => {
+    matches: tiles.flatMap((found) => {
       const match = rows.find(({ id }) => id === found.id);
       return match === undefined
         ? []
@@ -311,7 +320,10 @@ function columnsOf({ wantId, itemId, since: couldKnow }: Offered) {
 const isTold = ({ wantId, itemId }: Offered) =>
   and(eq(wantMatches.wantId, wantId), eq(wantMatches.itemId, itemId));
 
-async function findNewest(db: Reader, offered: Offered, { after, limit }: Page) {
+async function findNewest(db: Reader, which: SQL | undefined, { after, limit }: Page) {
+  const wants = (await readWants(db, which)).filter((want) => want.cardId !== null);
+  const wantIds = wants.map((want) => want.id);
+  const offered = offeredItems(db, inArray(wantItems.id, wantIds));
   const columns = columnsOf(offered);
   const { since, id } = columns;
   const found = await db
@@ -334,31 +346,103 @@ function readCursor(cursor: string): SQL {
   return sql`(timestamptz 'epoch' + ${microseconds}::bigint * interval '1 microsecond', ${id}::uuid)`;
 }
 
-async function findAtShow(db: Reader, offered: Offered, showId: string) {
+/** The booths of a show for one person: only those of sellers of whom they may hear. */
+export interface Tables {
+  /** Whether this is one of the sellers. */
+  isOfOne: (sellerId: SQLWrapper) => SQL;
+  /** For a query with a listing: whether it is at one of these. */
+  isThere: SQL | undefined;
+  /** The order of a walk from table to table, and all items of one seller together. */
+  placeOf: (sellerId: SQLWrapper) => SQL<number>;
+}
+
+export async function loadTables(db: Reader, userId: string, showId: string): Promise<Tables> {
   await loadShow(db, showId); // 404 for a show that does not exist
   // The booths in a query of their own. Postgres has not counted those of a new show yet, takes them for one and
   // then goes through all of them again for each item that fits. That took longer than a request may.
   const { sellerId, isNext, tableNumber } = publicBooths;
-  const tables = await db
+  const found = await db
     .select({ sellerId, isNext, tableNumber })
     .from(publicBooths)
-    .where(eq(publicBooths.showId, showId));
-  const tableOf = new Map(tables.map((table) => [table.sellerId, table.tableNumber]));
-  const isOf = (some: typeof tables) =>
-    inArray(
-      listing.sellerId,
-      some.map((table) => table.sellerId),
-    );
-  const found = await db
-    .select({ ...columnsOf(offered), sellerId: listing.sellerId })
-    .from(offered)
-    .innerJoin(listing, eq(listing.itemId, offered.itemId))
-    .leftJoin(wantMatches, isTold(offered))
+    .innerJoin(users, eq(users.id, userId))
+    .where(and(eq(publicBooths.showId, showId), mayHearOf(users.id, sellerId)));
+  const tables = found.toSorted(
+    (a, b) => compareTables(a.tableNumber, b.tableNumber) || (a.sellerId < b.sellerId ? -1 : 1),
+  );
+  const idsOf = (some: typeof tables) => sql.param(some.map((table) => table.sellerId));
+  const isOf = (some: typeof tables) => (id: SQLWrapper) =>
+    sql`${id} = any(${idsOf(some)}::uuid[])`;
+  const isNextOne = isOf(tables.filter((table) => table.isNext));
+  return {
+    isOfOne: isOf(tables),
     // The rule of isAtBooth.
-    .where(and(isOf(tables), or(isOf(tables.filter((table) => table.isNext)), not(isForNextShow))))
-    .groupBy(offered.itemId, listing.sellerId);
-  return found
-    .map((match) => ({ ...match, table: tableOf.get(match.sellerId) ?? null }))
-    .toSorted((a, b) => compareTables(a.table, b.table) || (a.id < b.id ? -1 : 1))
-    .slice(0, MOST_AT_A_SHOW);
+    isThere: and(
+      isOf(tables)(listing.sellerId),
+      or(isNextOne(listing.sellerId), not(isForNextShow)),
+    ),
+    placeOf: (id) => sql<number>`array_position(${idsOf(tables)}::uuid[], ${id})`,
+  };
+}
+
+/** The first ones of a walk. The items of one seller stand together, by their id. */
+export const walkAlong = <T extends { id: string; place: number }>(found: readonly T[]): T[] =>
+  found
+    .toSorted((a, b) => a.place - b.place || (a.id < b.id ? -1 : 1))
+    .slice(0, businessConfig.shows.cardsToWalkTo);
+
+/** What fits the wants of somebody there, by booth, with the most that they would pay for it. */
+export async function findWantedAt(
+  db: Reader,
+  which: SQL | undefined,
+  { isOfOne, isThere, placeOf }: Tables,
+) {
+  // First what is there of these cards, step by step and as lists. As joins Postgres goes through the whole catalog and all
+  // that these sellers have, because it does not know that somebody has 500 wants and a card has a hundred copies.
+  const isIn = (column: Column, list: SQLWrapper) => sql`${column} = any(array(${list}))`;
+  const keys = db.select({ key: wantItems.productKey }).from(wantItems).where(which);
+  const cardIds = db
+    .select({ id: cards.id })
+    .from(cards)
+    .where(and(isIn(cards.identityKey, keys), isNull(cards.sellerId)));
+  const copies = await db
+    .select({ id: items.id })
+    .from(items)
+    .innerJoin(listing, eq(listing.itemId, items.id))
+    .where(and(isIn(items.cardId, cardIds), isOfOne(items.sellerId), isThere));
+  // As values, and on this column: then it is quick from whichever end Postgres begins. For somebody whose wants it has not
+  // counted yet, it begins with those, and looked through the whole list for each copy.
+  const itemIds = sql.param(copies.map(({ id }) => id));
+  const isThis = and(which, sql`${items.id} = any(${itemIds}::uuid[])`);
+  const offered = offeredItems(db, isThis, sql`true`); // the booths are only of sellers of whom they may hear
+  const rows = await db
+    .select({
+      id: offered.itemId,
+      place: placeOf(offered.sellerId),
+      wantId: offered.wantId,
+      wantedPlayer: offered.wantedPlayer,
+      player: offered.player,
+      maxPriceCents: offered.maxPriceCents,
+      since: sql<Date>`coalesce(${wantMatches.createdAt}, ${offered.since})`.mapWith(
+        wantMatches.createdAt,
+      ),
+    })
+    .from(offered)
+    .leftJoin(wantMatches, isTold(offered));
+  // A number with a mistake is the card of somebody else.
+  const right = rows.filter(
+    (row) => row.player === row.wantedPlayer || isSamePlayer(row, { player: row.wantedPlayer }),
+  );
+  const found = [...Map.groupBy(right, ({ id }) => id)].flatMap(([id, fits]) => {
+    const [first] = fits;
+    if (first === undefined) return [];
+    const most = Math.max(...fits.map((fit) => fit.maxPriceCents ?? Infinity));
+    return {
+      id,
+      place: first.place,
+      wantIds: fits.map((fit) => fit.wantId).toSorted(),
+      since: new Date(Math.max(...fits.map((fit) => fit.since.getTime()))),
+      maxPriceCents: most === Infinity ? null : most,
+    };
+  });
+  return walkAlong(found);
 }

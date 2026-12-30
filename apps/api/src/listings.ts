@@ -1,8 +1,10 @@
+import { businessConfig } from '@app/config';
 import {
   cards,
   type Database,
   isHeld,
   items,
+  itemWatchers,
   listings,
   publicBooths,
   sealedProducts,
@@ -11,7 +13,7 @@ import {
   users,
 } from '@app/db';
 import type { Visibility } from '@app/domain';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { ViewDependencies } from './deal-views.ts';
@@ -42,6 +44,15 @@ export const isForNextShow = sql`${listing.words} @@ '''=next_show'''`;
 export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
   and (not ${isForNextShow} or ${publicBooths.isNext})`;
 
+/** What stands next to a booth. */
+const boothShow = {
+  id: shows.id,
+  name: shows.name,
+  startsAt: shows.startsAt,
+  endsAt: shows.endsAt,
+  timeZone: shows.timeZone,
+};
+
 /**
  * What everyone may see of these items, in the same order. It reads the real tables and not what the search
  * found, so an item that was taken down a moment ago is missing.
@@ -65,6 +76,39 @@ export async function loadTiles(
     photo: fronts.find((photo) => photo.itemId === tile.id) ?? null,
   }));
 }
+
+/**
+ * Where the seller of each of these items is with it at this moment, at a show that is on. For the two sides of a deal:
+ * the rule is that of isAtBooth, but it asks the item and not the listing. A hold goes on when we take an item down, and
+ * where the two meet stays the same.
+ */
+export async function loadBoothsNow(db: Reader, itemIds: readonly string[]) {
+  if (itemIds.length === 0) return [];
+  return db
+    .select({
+      itemId: items.id,
+      booth: {
+        id: publicBooths.id,
+        tableNumber: publicBooths.tableNumber,
+        isConfirmed: publicBooths.isConfirmed,
+      },
+      show: boothShow,
+    })
+    .from(items)
+    .innerJoin(
+      publicBooths,
+      and(
+        eq(publicBooths.sellerId, items.sellerId),
+        or(ne(items.visibility, 'next_show'), publicBooths.isNext),
+      ),
+    )
+    .innerJoin(shows, eq(shows.id, publicBooths.showId))
+    .where(and(inArray(items.id, [...itemIds]), lte(publicBooths.startsAt, sql`now()`)));
+}
+
+/** How many people watch it, for an answer. Nothing as soon as it is switched off, and not only after the next count (D76). */
+export const sayWatchers = (people: number | null) =>
+  people === null || businessConfig.watchers.since === null ? {} : { watchers: people };
 
 /** The page of one listing. The same answer for everything that is not public, whatever the reason. */
 export async function loadListing(db: Reader, itemId: string) {
@@ -101,6 +145,7 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
       currency: items.currency,
       ships: sql<boolean>`${items.visibility} = 'live' and ${items.ships} and ${users.verificationLevel} >= ${SHIPS_FROM_LEVEL}`,
       isOnHold: isHeld,
+      watchers: itemWatchers.people,
       seller: { handle: users.handle, displayName: users.displayName },
       ownerId: users.id,
       card: {
@@ -131,19 +176,14 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
         tableNumber: publicBooths.tableNumber,
         isConfirmed: publicBooths.isConfirmed,
       },
-      show: {
-        id: shows.id,
-        name: shows.name,
-        startsAt: shows.startsAt,
-        endsAt: shows.endsAt,
-        timeZone: shows.timeZone,
-      },
+      show: boothShow,
     })
     .from(items)
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
     .leftJoin(cards, eq(cards.id, items.cardId))
     .leftJoin(sealedProducts, eq(sealedProducts.id, items.sealedProductId))
+    .leftJoin(itemWatchers, eq(itemWatchers.itemId, items.id))
     .leftJoin(listing, eq(listing.itemId, items.id))
     .leftJoin(publicBooths, isAtBooth)
     .leftJoin(shows, eq(shows.id, publicBooths.showId))
@@ -163,10 +203,11 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
   return itemIds.flatMap((itemId) => {
     const found = rows.filter((row) => row.id === itemId); // one for each booth
     if (found[0] === undefined) return [];
-    const { grader, grade, priceCents, booth: _booth, show: _show, ...row } = found[0];
+    const { grader, grade, priceCents, watchers, booth: _booth, show: _show, ...row } = found[0];
     return [
       {
         ...row,
+        ...sayWatchers(watchers),
         slab: grader === null ? null : { grader, grade },
         price: { state: priceState(row.visibility, priceCents), cents: priceCents },
         booths: found.flatMap(({ booth, show }) => (booth && show ? [{ ...booth, show }] : [])),
