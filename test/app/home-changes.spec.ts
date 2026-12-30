@@ -138,7 +138,9 @@ test('whoever watches the one card that is on hold for them sees the price that 
   );
   // What runs out is large, and what is only watched is a line.
   await expect(favorites(page)).toHaveText(/^Rui HachimuraPSA 8, Booth 7\$22On hold for you/);
-  await expect(page.locator('main')).not.toContainText(/watching|\$24/);
+  // Not in all of the page: the same card of another seller can be new, for its own $24.
+  await expect(favorites(page)).not.toContainText(/watching|\$24/);
+  await expect(waits(page)).not.toContainText(/watching|\$24/);
   await expect(solid(page)).toHaveCount(1);
   for (const width of [320, 768, 1_440]) {
     await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
