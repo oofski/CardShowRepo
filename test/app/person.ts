@@ -806,7 +806,11 @@ export async function addEverything(people: People, online?: World) {
     '/cards/{id}': { id: item?.card?.id ?? '', says: card.player },
     '/boxes/{id}': { id: box?.sealedProduct?.id ?? '', says: boxName },
     '/shows/{id}': { id: showId, says: 'Northside Cards' },
-    '/shows/{id}/scan': { id: showId, says: 'Open the camera' },
+    // Not "Open the camera": to the browser each look of a test into the page is a tap, and after a tap the camera opens by itself.
+    '/shows/{id}/scan': {
+      id: showId,
+      says: 'Hold the code on the sign of the booth in the frame.',
+    },
     '/shows/{id}/manage': { id: showId, says: 'Northside Cards' },
     '/booths/{id}': { id: booths[0]?.id ?? '', says: 'Booth 214' },
     '/sellers/{id}': { id: handle, says: 'Northside Cards' },
