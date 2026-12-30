@@ -256,6 +256,9 @@ for (const width of [390, 1_200])
       ['show', `/shows/${showId}`, later, 'button.heart-top', [booths]],
     ] as const) {
       const letGo = await openBare(page, path, text);
+      // When another test has a show at the same time, the page asks at which one somebody is. It has no button that comes with
+      // the app, and nothing to ask about one of them.
+      const isSeveral = name === 'shows' && (await page.locator('.show-which').count()) > 0;
       const before = await lookAt(page);
       const title = await page.title();
       await waitLong(page);
@@ -266,7 +269,9 @@ for (const width of [390, 1_200])
       const settings = page.waitForResponse('**/v1/settings');
       const start = await page.evaluate(() => performance.now());
       letGo();
-      await expect(page.locator(ready).first()).toBeVisible();
+      // The app asks for its settings once it has drawn the page.
+      if (isSeveral) await settings;
+      else await expect(page.locator(ready).first()).toBeVisible();
       const after = await lookAt(page);
       await takePicture(page, `public-${name}-after`);
       // Only below the copies the app has something more, which it loads when somebody opens it.
@@ -278,7 +283,7 @@ for (const width of [390, 1_200])
       expect(await readSnippet(page), name).not.toMatch(ONLY_TODAY);
       // All other questions of a new page go out together with this one, so there are none.
       await settings;
-      expect(asked.toSorted(), name).toEqual(['GET /v1/settings', ...asks]);
+      expect(asked.toSorted(), name).toEqual(['GET /v1/settings', ...(isSeveral ? [] : asks)]);
       expect(title).toMatch(/ · Dealt Cards$/);
       await expect(page).toHaveTitle(title);
       const moved = await page.evaluate(
