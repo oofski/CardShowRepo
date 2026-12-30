@@ -13,6 +13,29 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.35',
+    date: '2026-12-30',
+    points: [
+      'Sellers have a new page for each card: the lowest price, your own price, and who else has it at which booth.',
+      'Offers that wait for you are there too. Accept one or change your price right on the page.',
+    ],
+  },
+  {
+    version: '1.0.34',
+    date: '2026-12-30',
+    points: [
+      'When a light covers a part of your card, the app now says so above the picture, with a button to fix it.',
+    ],
+  },
+  {
+    version: '1.0.33',
+    date: '2026-12-30',
+    points: [
+      'A card shows how many people are watching it, from 3 people on. Never who.',
+      'The want list says what others can see: how many people look for a card, from 10 people on. Never who.',
+    ],
+  },
+  {
     version: '1.0.32',
     date: '2026-12-30',
     points: [
@@ -89,26 +112,5 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'Under Sell, the two scans are large areas that are easy to hit.',
       'Team says what the owner and the staff may do.',
     ],
-  },
-  {
-    version: '1.0.23',
-    date: '2026-12-29',
-    points: [
-      'Joining the waitlist is quicker: your email, and a phone number if you like.',
-      'The form is in the middle of the page, with "18+ only" below the button.',
-    ],
-  },
-  {
-    version: '1.0.22',
-    date: '2026-12-29',
-    points: [
-      'The website has less small print.',
-      'A small repair: whoever works in a shop always reads whose collection a card leaves.',
-    ],
-  },
-  {
-    version: '1.0.21',
-    date: '2026-12-29',
-    points: ['The app asks our server for less while you search, so it uses less of your data.'],
   },
 ];

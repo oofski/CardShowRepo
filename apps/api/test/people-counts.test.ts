@@ -1,4 +1,4 @@
-import { type BusinessConfig, businessConfig } from '@app/config';
+import { businessConfig } from '@app/config';
 import {
   blocks,
   cards,
@@ -24,18 +24,22 @@ let api: TestApi;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
 });
-beforeEach(() => removeAll(api));
+beforeEach(async () => {
+  switchTo(SINCE);
+  await removeAll(api);
+});
 afterAll(() => api.close());
 
 const dayBefore = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
 const NOON_OF = (day: string) => new Date(`${day}T12:00:00Z`);
 const SINCE = dayBefore(10);
-const wantedSince = (since: string | null): Pick<BusinessConfig, 'wanted' | 'watchers'> => ({
-  ...businessConfig,
-  wanted: { ...businessConfig.wanted, since },
-});
+/** For the job and for the API, which read it both. */
+function switchTo(since: string | null) {
+  Object.assign(businessConfig.wanted, { since });
+  Object.assign(businessConfig.watchers, { since });
+}
 /** The job of the full hour. */
-const count = (rules = wantedSince(SINCE)) => api.db.transaction((tx) => countPeople(tx, rules));
+const count = () => api.db.transaction((tx) => countPeople(tx));
 
 interface Wanted {
   wantedBy: number;
@@ -111,9 +115,20 @@ describe('what people want', () => {
   it('is empty as long as the app has not said that we count, and nothing is kept', async () => {
     const { cardId } = await addTrout();
     await want(cardId, await people(20));
-    await count(businessConfig);
-    expect(businessConfig.wanted.since).toBeNull();
+    switchTo(null);
+    await count();
     expect([await wanted(), await api.db.select().from(wantedCards)]).toEqual([[], []]);
+  });
+
+  it('is empty as soon as it is switched off, also when the job does not run any more', async () => {
+    const { cardId } = await addTrout();
+    await want(cardId, await people(20));
+    await count();
+    expect(await trout()).toBe(20);
+    switchTo(null);
+    expect([await wanted(), await wanted('?sport=baseball')]).toEqual([[], []]);
+    await count();
+    expect(await api.db.select().from(wantedCards)).toEqual([]);
   });
 
   it('never counts what somebody added before that day was over', async () => {
@@ -385,9 +400,19 @@ describe('who watches an item', () => {
       expect(response.statusCode).toBe(201);
     }
   };
+  const forget = async (person: Person | undefined) => {
+    const [heart] = (await read('/follows/ids', person))['follows'] as { id: string }[];
+    expect((await api.call(person, 'DELETE', `/v1/follows/${heart?.id}`)).statusCode).toBe(204);
+  };
   const read = async (path: string, who?: Person) =>
     (await api.call(who, 'GET', `/v1${path}`)).json<Record<string, unknown>>();
   const watchersOf = async (itemId: string) => (await read(`/listings/${itemId}`))['watchers'];
+  /** The first full hour of the next day: what was today is yesterday now. */
+  const countNextDay = async () => {
+    await api.db.execute(sql`update app.item_watchers set counted_on = counted_on - 1`);
+    await api.db.execute(sql`update app.follows set created_at = created_at - interval '1 day'`);
+    await count();
+  };
 
   async function addWatched() {
     const shop = await addShop();
@@ -399,12 +424,11 @@ describe('who watches an item', () => {
     const { itemId, owner, sellerId } = await addWatched();
     const crowd = await people(3);
     await follow(crowd.slice(0, 2), itemId);
-    await count();
+    await countNextDay();
     expect(Object.keys(await read(`/listings/${itemId}`))).not.toContain('watchers');
     expect(await api.db.select().from(itemWatchers)).toEqual([]); // not even we know that there are two
     await follow(crowd.slice(2), itemId);
-    expect(await watchersOf(itemId)).toBeUndefined(); // not before the full hour
-    await count();
+    await countNextDay();
     const watched = [{ id: itemId, watchers: 3 }];
     expect(await read(`/listings/${itemId}`)).toMatchObject({ watchers: 3 });
     expect(await read('/listings')).toMatchObject({ listings: watched });
@@ -415,17 +439,70 @@ describe('who watches an item', () => {
     expect(await read(`/items?sellerId=${sellerId}`, owner)).toMatchObject({ items: watched });
   });
 
+  it('changes once a day, so a shop cannot put one more next to who stood there in that hour', async () => {
+    const { itemId } = await addWatched();
+    const crowd = await people(6);
+    await follow(crowd.slice(0, 4), itemId);
+    await count();
+    expect(await watchersOf(itemId)).toBeUndefined(); // from the day after on
+    await countNextDay();
+    expect(await watchersOf(itemId)).toBe(4);
+    await forget(crowd[0]);
+    await count(); // the next full hour
+    expect(await watchersOf(itemId)).toBe(4);
+    await follow(crowd.slice(4), itemId);
+    await count();
+    expect(await watchersOf(itemId)).toBe(4);
+    await countNextDay();
+    expect(await watchersOf(itemId)).toBe(5);
+  });
+
   it('does not say when one of them has gone, and says nothing below three', async () => {
     const { itemId } = await addWatched();
     const crowd = await people(3);
     await follow(crowd, itemId);
-    await count();
-    const mine = await read('/follows/ids', crowd[0]);
-    const [heart] = mine['follows'] as { id: string }[];
-    expect((await api.call(crowd[0], 'DELETE', `/v1/follows/${heart?.id}`)).statusCode).toBe(204);
+    await countNextDay();
+    await forget(crowd[0]);
     expect(await watchersOf(itemId)).toBe(3);
     await count();
+    expect(await watchersOf(itemId)).toBe(3);
+    await countNextDay();
     expect(await watchersOf(itemId)).toBeUndefined();
+  });
+
+  it('never counts a heart from before the app has said it, or from that day', async () => {
+    const { itemId } = await addWatched();
+    const crowd = await people(6);
+    await follow(crowd, itemId);
+    const tapped = (who: readonly Person[], createdAt: Date) =>
+      api.db
+        .update(follows)
+        .set({ createdAt, updatedAt: new Date() })
+        .where(
+          inArray(
+            follows.userId,
+            who.map(({ id }) => id),
+          ),
+        );
+    await tapped(crowd.slice(0, 2), NOON_OF(dayBefore(40)));
+    await tapped(crowd.slice(2, 4), NOON_OF(SINCE));
+    await tapped(crowd.slice(4), NOON_OF(dayBefore(9)));
+    await count();
+    expect(await watchersOf(itemId)).toBeUndefined(); // 2 of 6
+    await tapped(crowd.slice(3, 4), NOON_OF(dayBefore(1)));
+    await count();
+    expect(await watchersOf(itemId)).toBe(3);
+  });
+
+  it('says nothing as soon as it is switched off, and keeps nothing then', async () => {
+    const { itemId, owner } = await addWatched();
+    await follow(await people(3), itemId);
+    await countNextDay();
+    switchTo(null);
+    const pages = [await read(`/listings/${itemId}`), await read(`/items/${itemId}`, owner)];
+    expect(pages.map((page) => 'watchers' in page)).toEqual([false, false]);
+    await count();
+    expect(await api.db.select().from(itemWatchers)).toEqual([]);
   });
 
   it('leaves out the shop, its team, whoever is not confirmed, locked out or on our team', async () => {
@@ -451,10 +528,10 @@ describe('who watches an item', () => {
       );
     const own = { userId: owner.id, itemId, itemTitle: 'A card', itemSellerId: sellerId };
     await api.db.insert(follows).values(own); // no request can do this
-    await count();
+    await countNextDay();
     expect(await watchersOf(itemId)).toBeUndefined();
     await follow(await people(1), itemId);
-    await count();
+    await countNextDay();
     expect(await watchersOf(itemId)).toBe(3);
   });
 
@@ -463,7 +540,7 @@ describe('who watches an item', () => {
     const crowd = await people(3);
     await follow(crowd, itemId);
     await api.db.insert(blocks).values({ blockerId: crowd[0]?.id ?? '', blockedId: owner.id });
-    await count();
+    await countNextDay();
     expect(await watchersOf(itemId)).toBe(3);
   });
 });

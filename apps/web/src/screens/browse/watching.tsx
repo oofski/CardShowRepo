@@ -57,6 +57,9 @@ export default function Watching() {
   );
 }
 
+/** Only hearts from after these words went online count (D76, `watchers.since`). */
+const WHO_WATCHES = 'Everybody sees how many people watch a card, never who.';
+
 const WHAT = { cards: 'items', sellers: 'sellers', shows: 'shows' } as const;
 const EMPTY = {
   cards: 'Tap the heart of a card, and it is here. We tell you when it gets cheaper.',
@@ -70,9 +73,18 @@ function Followed({ tab }: { tab: keyof typeof WHAT }) {
     <Loaded by={list} shapes={tab === 'cards' ? 'tiles' : 'rows'}>
       {(pages) => {
         const follows = pages.flatMap((page) => page.follows);
-        if (follows.length === 0) return <Empty text={EMPTY[tab]} />;
+        const words = tab === 'cards' && <p className="muted">{WHO_WATCHES}</p>;
+        if (follows.length === 0) {
+          return (
+            <div className="stack">
+              {words}
+              <Empty text={EMPTY[tab]} />
+            </div>
+          );
+        }
         return (
           <div className="stack">
+            {words}
             {tab === 'cards' ? <Cards follows={follows} /> : <Rows follows={follows} />}
             <More list={list} />
           </div>

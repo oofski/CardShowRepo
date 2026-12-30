@@ -1,5 +1,5 @@
 {
-  "id": "8bf2d559-feb9-4faa-b6a8-b115d8a07034",
+  "id": "ccc31ca8-5ba2-45f9-b673-40d41bea69d1",
   "prevId": "1c136776-06f7-47f9-8867-baa2e944ff09",
   "version": "7",
   "dialect": "postgresql",
@@ -2061,6 +2061,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "known_as_other": {
+          "name": "known_as_other",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "known_as_teaser": {
           "name": "known_as_teaser",
           "type": "boolean",
@@ -2590,6 +2597,12 @@
         "people": {
           "name": "people",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counted_on": {
+          "name": "counted_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": true
         }

@@ -32,6 +32,27 @@ test('a light on the card is taken away with a second photo, and buyers get what
   await pick(await photoOf({}, [0.5, 0.5]));
   const covered = sheet.getByText(/^A light covers a part of the card, in the middle\./);
   await expect(covered).toBeVisible();
+  // It is read before the picture and without scrolling, also on an iPhone with the bars of the browser.
+  const fix = button(sheet, 'Fix it with a second photo');
+  const full = page.viewportSize() ?? { width: 390, height: 844 };
+  for (const size of [
+    { width: 393, height: 659 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(size);
+    await check(page);
+    const [said, way, picture, bar] = await Promise.all(
+      [covered, fix, sheet.locator('.studio'), sheet.locator('.fit-bar')].map(async (one) => {
+        const { y = -1, height = 0 } = (await one.first().boundingBox()) ?? {};
+        return { top: y, bottom: y + height };
+      }),
+    );
+    expect(said?.top, `${size.width}`).toBeGreaterThan(0);
+    expect(way?.bottom, `${size.width}`).toBeLessThanOrEqual(bar?.top ?? 0);
+    expect(way?.bottom, `${size.width}`).toBeLessThanOrEqual(picture?.top ?? 0);
+  }
+  await takePicture(page, 'light-on-card-small');
+  await page.setViewportSize(full);
   await check(page);
   await takePicture(page, 'light-on-card');
 

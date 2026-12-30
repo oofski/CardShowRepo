@@ -23,7 +23,7 @@ import { AskForNews } from '../people/AskForNews.tsx';
 import { TILES } from './filters.ts';
 import { useTheShow } from './the-show.ts';
 import { Tiles } from './Tiles.tsx';
-import { WantSheet } from './WantSheet.tsx';
+import { WantSheet, WHO_SEES } from './WantSheet.tsx';
 
 type Want = Answer<'GET /v1/wants'>['wants'][number];
 
@@ -45,7 +45,7 @@ function WantList() {
   return (
     <div className="stack">
       <div className="line">
-        <p className="muted">Nobody sees your list.</p>
+        <p className="muted">{WHO_SEES}</p>
         <Button icon="plus" kind="second" onTap={() => setAdding(true)}>
           Add a card
         </Button>

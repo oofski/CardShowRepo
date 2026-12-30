@@ -195,9 +195,9 @@ export interface FollowFilter extends Page {
 /**
  * How far the price is from what it was when they began to follow the item, up or down, as a part of that. By the price
  * that everybody sees: a teaser has none, and neither has what is not for sale any more or belongs to somebody who is
- * suspended.
+ * suspended. What is another card by now has not moved.
  */
-const move = sql`case when ${owners.status} = 'active'
+const move = sql`case when ${owners.status} = 'active' and not ${follows.knownAsOther}
   then abs(${listing.priceCents} - ${follows.firstPriceCents})::float8 / greatest(${follows.firstPriceCents}, 1) end`;
 
 /** A page of one kind, the newest first. Nothing of a seller whom they have blocked. */
@@ -217,6 +217,7 @@ export async function listFollows(
       itemId: follows.itemId,
       itemTitle: follows.itemTitle,
       firstPriceCents: follows.firstPriceCents,
+      knownAsOther: follows.knownAsOther,
       seller: { handle: owners.handle, displayName: owners.displayName },
       show: publicShow,
     })
@@ -253,7 +254,8 @@ export async function listFollows(
         id: follow.id,
         since: follow.since,
         itemTitle: follow.itemTitle,
-        firstPriceCents: follow.firstPriceCents,
+        // Of another card than the listing. Without a listing it is still about the title, and must not tell of a change.
+        firstPriceCents: follow.knownAsOther && tile !== undefined ? null : follow.firstPriceCents,
         listing: tile ?? null,
         ...(offered !== undefined && {
           market: tile === undefined ? null : marketOf(offered, tile),
