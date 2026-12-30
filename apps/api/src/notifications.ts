@@ -191,6 +191,38 @@ export async function countNews(db: Reader, account: Account) {
   return { unread: Math.min(found.length, COUNT_UP_TO), isMore: found.length > COUNT_UP_TO };
 }
 
+/**
+ * Conversations with messages that somebody has not read, the last one first, and how many of them. inShop: it is about
+ * something that a shop sells, where they work. What is about a card of their own collection is not: an offer for
+ * such a card has begun each of these conversations.
+ */
+export async function findUnread(
+  db: Reader,
+  account: Account,
+  collectionId: string | undefined,
+): Promise<{ threadId: string; count: number; inShop: boolean }[]> {
+  const isShop = inArray(
+    notifications.sellerId,
+    account.memberships.map(({ sellerId }) => sellerId),
+  );
+  const isOfCollection =
+    collectionId === undefined
+      ? sql`false`
+      : sql`(${eq(notifications.sellerId, collectionId)} and exists (
+          select from ${offers} where ${offers.itemId} = ${threads.itemId}
+            and ${offers.buyerId} = ${threads.buyerId} and ${offers.inCollection}))`;
+  return db
+    .select({
+      threadId: notifications.refId,
+      count: notifications.count,
+      inShop: sql<boolean>`(${isShop} and not ${isOfCollection}) is true`,
+    })
+    .from(notifications)
+    .innerJoin(threads, eq(threads.id, notifications.refId))
+    .where(and(isYours(account), isUnread, eq(notifications.kind, 'message_received')))
+    .orderBy(desc(notifications.happenedAt), desc(notifications.id));
+}
+
 export type ReadNews =
   | { seen: { id: string; count: number }[] }
   | { about: string }

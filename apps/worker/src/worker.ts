@@ -18,6 +18,7 @@ import type { Pool } from 'pg';
 
 import { registerBidJobs } from './bids.ts';
 import { checkCerts, findRefusal } from './certs.ts';
+import { registerCountJobs } from './counts.ts';
 import { registerEvidenceJobs } from './evidence.ts';
 import { registerFollowJobs } from './follows.ts';
 import { registerNewsJobs } from './news.ts';
@@ -149,6 +150,7 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await registerBidJobs(worker, news);
   await registerWantJobs(worker, news);
   await registerFollowJobs(worker, news);
+  await registerCountJobs(worker, news);
   await registerNewsJobs(worker, news);
   await registerReportJobs(worker, news);
 

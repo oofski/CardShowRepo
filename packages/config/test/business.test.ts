@@ -33,6 +33,11 @@ describe('business config', () => {
     ['a bar with sold cards of no day', withChange((c) => (c.feed.bar.days = 0))],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['more pages than a sitemap can have', withChange((c) => (c.website.sitemapCards = 41_001))],
+    ['a number that shows one person', withChange((c) => (c.watchers.from = 2))],
+    ['a number of nine who want a card', withChange((c) => (c.wanted.steps = [9, 20]))],
+    ['steps that go down', withChange((c) => (c.wanted.steps = [20, 10]))],
+    ['no step', withChange((c) => (c.wanted.steps = []))],
+    ['a day that is none', withChange((c) => (c.wanted.since = 'today'))],
     ['answers of PSA, which the table refuses', { ...businessConfig, graderAnswersKept: ['PSA'] }],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {

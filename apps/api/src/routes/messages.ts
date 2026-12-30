@@ -38,7 +38,7 @@ const messageSchema = z
   })
   .meta({ id: 'Message' });
 
-const threadSchema = z
+export const threadSchema = z
   .object({
     id: idSchema,
     itemId: idSchema

@@ -308,6 +308,7 @@ This does not go back:
 - A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`. The same with `team_joined` of migration 0021, which only admins have. It has the line `-- contract:`, but a way back works. Whoever has joined the team stays on it, and is taken off with SQL then ([Accounts](#accounts)).
 - Collections of people without a shop. For a version from before migration 0017 each of them is a small shop: they see an inventory, and could publish a card. Nothing gets public by itself, and the pages of collections are not there. After the next deploy it is as before. A card that somebody has published meanwhile stays for sale without a shop. `select a.id from app.seller_accounts a where not a.is_shop and exists (select from app.items i where i.seller_id = a.id and i.visibility <> 'private');` finds them. Set `is_shop = true` there, because they wanted one.
 - Offers for cards of a collection (migration 0018). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before takes such an offer for one at the booth: an owner without a shop does not see theirs, a yes holds for 30 minutes, and any change of the card ends the open ones. The clock ends all the others. No money can move.
+- What an item cost at first (migration 0023). It has the line `-- contract:`, but its rule is only about a new column, so a way back works. A version from before saves a heart without its first price, and that one stays empty for good. The numbers of the full hour stand still until the next deploy, and nobody sees them meanwhile.
 - The rule about answers of PSA (migration 0019). It has the line `-- contract:`, but no version has a grader connected, so none writes there and a way back works.
 
 Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
@@ -1551,11 +1552,13 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   | `bids.tell` | every 5 minutes | Tells sellers of new bids for cards that they have, once everyone sees these |
   | `listings.changed` | after a change | Tells who looks for a card, or follows it. When it has failed for good, the next change of the price sends it again |
   | `follows.tell` | minute 41 | Tells who follows a seller of new cards |
+  | `people.count` | the full hour | Counts how many people watch an item, and how many want a card (D76). It writes both anew each time. When it has failed, the numbers of the hour before stay |
   | `reports.find` | minute 17 | Looks for the same certificate twice, and for photos of other slabs |
   | `news.send` | every minute | Sends news to phones, ten at a time. When a service does not answer, once more after two seconds. When it is away, the rest waits for the next run. Without `PUSH_PRIVATE_KEY` it only ticks the news off |
   | `push.hello` | when a phone is new | Sends "This phone gets your news now", so its owner sees that it works |
   | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71), and phones where nobody has opened the app for as long |
 
+- **Switch on "What people want" (D76):** only together with the version of the app that says that we count. Set `wanted.since` in `packages/config/src/business.ts` to the day on which it goes online, in UTC. What people add after that day counts, so the list needs some days to fill, and until then it is empty. It has to say `null` again if that version is taken back.
 - **Add a service for emails or text messages (Q41):** write an adapter for `TextNotifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
 
 ## News does not reach a phone

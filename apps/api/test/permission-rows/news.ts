@@ -74,6 +74,11 @@ export const rows: Record<string, Route> = {
 
   'GET /v1/follows': { query: '?what=items', expected: accounts(200) },
   'GET /v1/follows/ids': { expected: accounts(200) },
+  'GET /v1/me/waiting': { params: addNews, expected: accounts(200) },
+  'GET /v1/shows/{showId}/mine': {
+    params: async ({ showId }) => ({ showId }),
+    expected: accounts(200),
+  },
   'POST /v1/follows': {
     body: async ({ api, sellerId }) => ({
       itemId: await api.addItem(sellerId, { visibility: 'live' }),

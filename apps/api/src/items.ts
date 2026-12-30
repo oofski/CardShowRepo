@@ -9,6 +9,7 @@ import {
   type Database,
   isInShownCollection,
   items,
+  itemWatchers,
   type JobSender,
   lockItem,
   lockItems,
@@ -634,6 +635,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
       handedOverOfferId,
       lookup: certLookups,
       notice: notices,
+      watchers: itemWatchers.people,
       microseconds: microsecondsOf(items.createdAt),
     })
     .from(items)
@@ -644,6 +646,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
       and(eq(certLookups.grader, items.grader), eq(certLookups.certNumber, items.certNumber)),
     )
     .leftJoin(notices, and(eq(notices.itemId, items.id), isRemovalNotice))
+    .leftJoin(itemWatchers, eq(itemWatchers.itemId, items.id))
     .where(where)
     .orderBy(sql`${items.createdAt} desc`, sql`${items.id} desc`)
     .limit(limit);
@@ -673,6 +676,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
             },
       flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
       removal: removalOf(item, row.notice, isOwner),
+      ...(row.watchers !== null && { watchers: row.watchers }),
       microseconds: row.microseconds,
     }),
   );

@@ -17,10 +17,12 @@ import { buyers, hasBlocked, owners } from './contacts.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { loadTitle } from './deals.ts';
 import { HttpError } from './errors.ts';
-import { loadTiles } from './listings.ts';
+import { listing, loadTiles } from './listings.ts';
+import { type Copies, loadOffered } from './market.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { loadShow, publicShow, withLocalDays } from './shows.ts';
+import { slabOf } from './slabs.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
@@ -38,6 +40,7 @@ type What = Pick<
   | 'itemTitle'
   | 'itemSellerId'
   | 'lowPriceCents'
+  | 'firstPriceCents'
   | 'knownAsTeaser'
   | 'sellerId'
   | 'showId'
@@ -99,9 +102,11 @@ async function readTarget(tx: Transaction, account: Account, target: Target): Pr
     const itemTitle = await loadTitle(tx, itemId);
     if (listed === undefined || itemTitle === undefined) throw noSuchListing();
     const { sellerId: itemSellerId, visibility } = item;
-    const { priceCents: lowPriceCents } = listed;
+    // None for a teaser. It gets both from the job that tells of its first price.
+    const { priceCents } = listed;
+    const prices = { lowPriceCents: priceCents, firstPriceCents: priceCents };
     const knownAsTeaser = visibility === 'teaser';
-    return { itemId, itemTitle, itemSellerId, lowPriceCents, knownAsTeaser };
+    return { itemId, itemTitle, itemSellerId, ...prices, knownAsTeaser };
   }
   if (sellerHandle !== undefined) {
     const [seller] = await tx
@@ -177,14 +182,33 @@ const isKind: Record<Followed, SQL | undefined> = {
   shows: isNotNull(follows.showId),
 };
 
+export const FOLLOW_SORTS = ['newest', 'moved'] as const;
+
+export interface FollowFilter extends Page {
+  what: Followed;
+  /** moved: the largest change of the price since they follow it first. Only for items, and only the first page. */
+  sort?: (typeof FOLLOW_SORTS)[number] | undefined;
+  /** Adds what else is for sale of the same card. */
+  market?: boolean | undefined;
+}
+
+/**
+ * How far the price is from what it was when they began to follow the item, up or down, as a part of that. By the price
+ * that everybody sees: a teaser has none, and neither has what is not for sale any more or belongs to somebody who is
+ * suspended.
+ */
+const move = sql`case when ${owners.status} = 'active'
+  then abs(${listing.priceCents} - ${follows.firstPriceCents})::float8 / greatest(${follows.firstPriceCents}, 1) end`;
+
 /** A page of one kind, the newest first. Nothing of a seller whom they have blocked. */
 export async function listFollows(
-  view: ViewDependencies & { db: Reader },
+  view: ViewDependencies & { db: Reader & Pick<Database, 'execute'> },
   userId: string,
-  { what, after, limit }: Page & { what: Followed },
+  { what, after, limit, sort = 'newest', market = false }: FollowFilter,
 ) {
   const { db } = view;
   const { id, createdAt } = follows;
+  const isByMove = sort === 'moved';
   const found = await db
     .select({
       id,
@@ -192,6 +216,7 @@ export async function listFollows(
       microseconds: microsecondsOf(createdAt),
       itemId: follows.itemId,
       itemTitle: follows.itemTitle,
+      firstPriceCents: follows.firstPriceCents,
       seller: { handle: owners.handle, displayName: owners.displayName },
       show: publicShow,
     })
@@ -203,6 +228,7 @@ export async function listFollows(
     )
     .leftJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(shows, eq(shows.id, follows.showId))
+    .leftJoin(listing, eq(listing.itemId, follows.itemId))
     .where(
       and(
         eq(follows.userId, userId),
@@ -211,22 +237,49 @@ export async function listFollows(
         comesAfter(createdAt, id, after),
       ),
     )
-    .orderBy(desc(createdAt), desc(id))
+    .orderBy(...(isByMove ? [sql`${move} desc nulls last`] : []), desc(createdAt), desc(id))
     .limit(limit + 1);
   const { rows, next } = cutPage(found, limit, (follow) => follow);
   const tiles = await loadTiles(
     view,
     rows.flatMap(({ itemId }) => itemId ?? []),
   );
+  const tileOf = new Map(tiles.map((tile) => [tile.id, tile]));
+  const offered = market ? await loadOffered(db, tiles.flatMap(copiesOf)) : undefined;
   return {
-    follows: rows.map(({ itemId, seller, show, ...follow }) => ({
-      id: follow.id,
-      since: follow.since,
-      itemTitle: follow.itemTitle,
-      listing: tiles.find((tile) => tile.id === itemId) ?? null,
-      seller: what === 'sellers' ? seller : null,
-      show: show === null ? null : withLocalDays(show),
-    })),
-    next,
+    follows: rows.map(({ itemId, seller, show, ...follow }) => {
+      const tile = itemId === null ? undefined : tileOf.get(itemId);
+      return {
+        id: follow.id,
+        since: follow.since,
+        itemTitle: follow.itemTitle,
+        firstPriceCents: follow.firstPriceCents,
+        listing: tile ?? null,
+        ...(offered !== undefined && {
+          market: tile === undefined ? null : marketOf(offered, tile),
+        }),
+        seller: what === 'sellers' ? seller : null,
+        show: show === null ? null : withLocalDays(show),
+      };
+    }),
+    next: isByMove ? null : next,
   };
+}
+
+type Tile = Awaited<ReturnType<typeof loadTiles>>[number];
+
+/** What else is the same thing as this listing. Nothing for a slab without a grade, which nobody can publish today. */
+function copiesOf({ card, sealedProduct, slab }: Tile): Copies[] {
+  if (sealedProduct !== null) return [{ sealedProductId: sealedProduct.id }];
+  if (card === null || (slab !== null && slab.grade === null)) return [];
+  return [{ cardId: card.id, slab: slab && slabOf(slab) }];
+}
+
+function marketOf(offered: Awaited<ReturnType<typeof loadOffered>>, tile: Tile) {
+  const [copies] = copiesOf(tile);
+  if (copies === undefined) return null;
+  const { cheapestId: _cheapestId, ...now } = offered(copies);
+  // Nobody knows in which condition the others are, so their price says nothing about this one.
+  const isRaw = 'cardId' in copies && copies.slab === null;
+  return isRaw ? { ...now, lowestCents: null } : now;
 }

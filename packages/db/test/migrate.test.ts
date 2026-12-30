@@ -162,6 +162,31 @@ it('0012 knows who waits for a teaser, and takes the lonely "#" out of the names
   await old.drop();
 });
 
+it('0023 knows what an item cost at first, but only where nobody has had news of another price', async () => {
+  const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
+  await migrateUpTo(22, old.owner.url);
+  await old.query(`
+    with owner as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+        values (gen_random_uuid(), 'the_owner', 'O', 18, now()) returning id),
+      seller as (insert into app.seller_accounts (owner_user_id) select id from owner returning id)
+    insert into app.follows (user_id, item_id, item_seller_id, item_title, low_price_cents, updated_at)
+      select owner.id, gen_random_uuid(), seller.id, title, cents, now() + later from owner, seller, (values
+        ('as it was', 500, interval '0'), ('Ask me', null, interval '0'), ('cheaper since', 400, interval '1 day')
+      ) one (title, cents, later);
+    insert into app.follows (user_id, seller_id, told_until)
+      select u.id, a.id, now() from app.users u, app.seller_accounts a`);
+  await runMigrations(old.owner);
+  expect(
+    await old.query('select item_title, first_price_cents from app.follows order by item_title'),
+  ).toEqual([
+    { item_title: 'as it was', first_price_cents: 500 },
+    { item_title: 'Ask me', first_price_cents: null },
+    { item_title: 'cheaper since', first_price_cents: null },
+    { item_title: null, first_price_cents: null },
+  ]);
+  await old.drop();
+});
+
 it('0021 remembers who was taken off the team before', async () => {
   const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
   await migrateUpTo(20, old.owner.url);

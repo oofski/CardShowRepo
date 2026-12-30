@@ -34,7 +34,8 @@ import { z } from 'zod';
 
 import { answersFor, type LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
-import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { boothSchema, centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { loadBoothsNow } from './listings.ts';
 import { LINK_TIME } from './photo-links.ts';
 import { loadPublicPhotos } from './photos.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
@@ -107,6 +108,13 @@ export const offerSchema = z
       })
       .nullable()
       .describe('Only of an accepted offer. The item is held for the buyer while it is active'),
+    booth: boothSchema
+      .nullable()
+      .describe(
+        'Where the item is now, so where the two meet. Only at a booth, and only while the offer is open or the item is on ' +
+          'hold for the buyer. null = it is not at a show that is on (any more), or the seller is at two shows now and ' +
+          'only they know at which one it is: ask them',
+      ),
     canBeDone: z
       .boolean()
       .describe(
@@ -264,6 +272,10 @@ export async function loadOffers(
       const hasIt = inCollection && hold?.endedBecause === 'sold';
       const seesItem = isSeller || row.isListed || row.isBought || hold?.isActive === true || hasIt;
       const isLate = hold?.endedBecause === 'expired' && row.isFree;
+      const isMeeting =
+        offer.channel === 'booth' &&
+        !inCollection &&
+        (status === 'open' || hold?.isActive === true);
       const view = {
         id: offer.id,
         you,
@@ -302,16 +314,29 @@ export async function loadOffers(
         canWrite: !row.isClosed,
         createdAt: offer.createdAt,
       };
-      return [offer.id, { view, pictured: seesItem ? offer.itemId : null }] as const;
+      const pictured = seesItem ? offer.itemId : null;
+      return [offer.id, { view, pictured, meetsFor: isMeeting ? pictured : null }] as const;
     }),
   );
   const shown = [...known.values()].flatMap(({ pictured }) => pictured ?? []);
   const photos = await loadThumbnails({ db, storage, onUnavailable }, shown);
+  const booths = Map.groupBy(
+    await loadBoothsNow(
+      db,
+      [...known.values()].flatMap(({ meetsFor }) => meetsFor ?? []),
+    ),
+    ({ itemId }) => itemId,
+  );
+  const boothFor = (itemId: string | null) => {
+    const [place, other] = itemId === null ? [] : (booths.get(itemId) ?? []);
+    return place === undefined || other !== undefined ? null : { ...place.booth, show: place.show };
+  };
   return offerIds.flatMap((id) => {
     const found = known.get(id);
     if (found === undefined) return [];
-    const { view, pictured } = found;
-    return [{ ...view, photo: pictured === null ? null : (photos.get(pictured) ?? null) }];
+    const { view, pictured, meetsFor } = found;
+    const photo = pictured === null ? null : (photos.get(pictured) ?? null);
+    return [{ ...view, photo, booth: boothFor(meetsFor) }];
   });
 }
 
