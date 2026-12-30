@@ -9,6 +9,7 @@ import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
+import { usePayments } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import type { Side } from '../../side.ts';
 import { mayGo, startTesting } from '../../start-testing.ts';
@@ -25,6 +26,8 @@ export function TestingMode() {
   const mode = useAnswer('GET /v1/admin/testing', {});
   const start = useSend('POST /v1/admin/testing');
   const [side, setSide] = useState<Side>();
+  /** While nobody can pay online, no page says a word about it. */
+  const missing = usePayments() ? 'Paying, shipping, bids and reports to us' : 'Reports to us';
   const unsent = useWaiting().filter(({ state }) => state !== 'done');
 
   const be = async (next: Side) => {
@@ -77,9 +80,8 @@ export function TestingMode() {
             )}
             <p className="muted">
               Your team shares one test world. It has only a few example cards. Type in any other
-              card yourself. Paying, shipping, bids and reports to us are not in it yet. The website
-              and its waitlist stay the real ones. On a second phone or computer you can be the
-              other one at the same time.
+              card yourself. {missing} are not in it yet. The website and its waitlist stay the real
+              ones. On a second phone or computer you can be the other one at the same time.
             </p>
           </div>
         ) : (
