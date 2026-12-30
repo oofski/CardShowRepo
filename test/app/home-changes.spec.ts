@@ -194,7 +194,10 @@ test('at the other of two shows no booth of the first one is taken for one of th
   await other.goto('/home');
   await expect(favorites(other)).toHaveCount(4);
   await expect(favorites(other).first().locator('dl')).toContainText('Booth 14');
-  await expect(other.locator('main')).not.toContainText('Lakeport Card Show');
+  // Not in all of the page: its last line says which show is on.
+  await expect(other.locator('.home-favorites')).not.toContainText('Lakeport Card Show');
+  await expect(waits(other).nth(1)).toContainText('On hold at Booth 7');
+  await expect(waits(other).nth(1)).not.toContainText('Lakeport Card Show');
 });
 
 // ---- An answer in a full hall ----
