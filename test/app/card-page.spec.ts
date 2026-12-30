@@ -390,6 +390,49 @@ test('the details name the sport and the certificate number, with dark words on 
   await expect(details.getByRole('term')).toHaveText(['Grade', 'Certificate number']);
 });
 
+test('three people who watch show as a number and never as who, and one or two show nothing', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  const buyer = await people.addPerson();
+  const page = await buyer.open(`/items/${id}`);
+  const price = page.getByRole('main').locator('.price-line');
+  const watching = page.getByText(/watching/);
+  await expect(price).toBeVisible();
+  await expect(watching).toHaveCount(0);
+
+  // The number of the last full hour, as the job writes it. It never keeps one below 3.
+  await world.query('insert into app.item_watchers (item_id, people) values ($1, 12)', [id]);
+  await page.reload();
+  await expect(watching).toHaveText('12 people are watching');
+  const [money, number] = [await placeOf(price), await placeOf(watching)];
+  expect(number.top).toBeGreaterThanOrEqual(money.bottom);
+  expect(number.top - money.bottom).toBeLessThan(24);
+  await check(page);
+  await takePicture(page, 'card-watching');
+
+  // The shop reads the same on its own card.
+  const own = await seller.open(`/items/${id}`);
+  await expect(own.getByText('12 people are watching')).toBeVisible();
+});
+
+test('the want list says that we show how many want a card, and never who', async ({ people }) => {
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/watching?tab=wants');
+  const words = 'Nobody sees who looks for a card. We only show how many, from 10 people on.';
+  await expect(page.getByText(words)).toBeVisible();
+  await check(page);
+  await takePicture(page, 'want-list-words');
+
+  // And before somebody saves a card there.
+  const { id } = await people.addItem(await people.addSeller());
+  const card = await buyer.open(`/items/${id}`);
+  await button(card, 'Add price alert').click();
+  await expect(card.getByRole('dialog').getByText(words)).toBeVisible();
+});
+
 test('while nobody can pay online there is one price and no word about bids', async ({
   people,
   page,
