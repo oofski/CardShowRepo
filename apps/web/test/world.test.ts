@@ -317,7 +317,7 @@ test('starting, switching and stopping open a new page, and other tabs notice ea
 
   const next = await openPage();
   next.startTesting({ ...record, side: 'seller' });
-  expect(went.at(-1)).toBe('/inventory');
+  expect(went.at(-1)).toBe('/home');
   expect(next.auth.read()?.userId).toBe(BUYER);
 
   const last = await openPage('/inventory');

@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.41',
+    date: '2026-12-30',
+    points: [
+      'Sellers now have their own Home: your booth, today’s sales, the offers that wait for you and your last 7 days.',
+      '“Sold at booth” is right there, and finds the card with a scan or by its name.',
+    ],
+  },
+  {
     version: '1.0.40',
     date: '2026-12-30',
     points: [
@@ -92,14 +100,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'Our own team can try the whole app as a test buyer or a test seller, with example cards and a show that is always on.',
       'Nobody else sees any of it.',
-    ],
-  },
-  {
-    version: '1.0.29',
-    date: '2026-12-29',
-    points: [
-      'Our team has its own door: open /portal and sign in with Microsoft and your work email.',
-      'The dashboard shows who is on your team, and you can take somebody off.',
     ],
   },
 ];

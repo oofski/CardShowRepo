@@ -45,13 +45,14 @@ const isStillTesting = (page: Page, who: 'buyer' | 'seller') =>
   expect(bar(page)).toContainText(`Testing as a ${who}`);
 async function isTesting(page: Page, who: 'buyer' | 'seller'): Promise<void> {
   await isStillTesting(page, who);
-  await expect(page).toHaveURL(who === 'buyer' ? '/home' : '/inventory');
+  await expect(page).toHaveURL('/home');
   const main = page.getByRole('main');
   // Every admin of this run has a shop there, so nobody knows which cards come first for a buyer. Only that one leads to it.
+  // A seller has offers there, or the own cards once all of them are answered (D81).
   const card =
     who === 'buyer'
       ? main.locator('a[href^="/items/"]')
-      : main.getByRole('link', { name: /Mickey Mantle/ });
+      : main.locator('.desk :is(a[href^="/deals/offers/"], a[href^="/inventory/"])');
   await expect(card.first()).toBeVisible();
 }
 /** The cards of the own test shop. All tests in here share the test world, as our team does, and each admin has one. */
@@ -71,6 +72,11 @@ async function be(page: Page, who: 'buyer' | 'seller'): Promise<void> {
     .getByRole('button', { name: `Be the ${who}` })
     .click();
   await isTesting(page, who);
+}
+/** All cards of the test shop. */
+async function openInventory(page: Page): Promise<void> {
+  await page.goto('/inventory');
+  await expect(rowOf(page, 'Mickey Mantle')).toBeVisible();
 }
 async function isOneself(page: Page): Promise<void> {
   await expect(box(page)).toBeVisible();
@@ -297,7 +303,8 @@ test('nobody has to do anything first: neighbors, offers, hearts and a want list
   });
   await finds('/shows', async () => {
     for (const name of ['Paper Heron Cards', 'Tin Lantern Cards', 'Night Ferry Cards']) {
-      await expect(main.getByText(name)).toBeVisible(now);
+      // Beside the list of all booths, in what the buyer looks for too.
+      await expect(main.getByText(name).first()).toBeVisible(now);
     }
   });
 
@@ -422,6 +429,7 @@ test('nothing of the one is on the phone of the other, and the own things are as
   // What a card has cost is on the phone of a seller. It is that of the example shop.
   await expect.poll(() => strayed(['"costCents":3800'])).not.toEqual([]);
   // And the card that only the shop knows. A neighbor sells the same one (D80), so its name says nothing.
+  await openInventory(page);
   const own = await page.getByRole('link', { name: /Tamarack/ }).getAttribute('href');
   const secret = own?.split('/').at(-1) ?? '';
   expect(secret).toMatch(/^[\da-f-]{36}$/);
@@ -472,6 +480,7 @@ test('what a tester has just made goes out before they go on, and without a conn
   const admin = await people.addAdmin();
   const page = await admin.open('/admin');
   await begin(page, 'seller');
+  await openInventory(page);
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   // A sale whose first try gets lost, so that it waits for the next one.
   const isSale = (url: URL) => url.pathname.endsWith('/mark-sold');
@@ -495,6 +504,7 @@ test('what a tester has just made goes out before they go on, and without a conn
   await expect(page.getByRole('link', { name: /Bryce Young/ })).toHaveCount(0);
 
   await be(page, 'seller'); // the page of the shop has that card too
+  await openInventory(page);
   await expect(rowOf(page, 'Rui Hachimura')).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await cutConnection(page);
@@ -508,6 +518,7 @@ test('what a tester has just made goes out before they go on, and without a conn
   await bar(page).getByRole('button', { name: 'Be the seller' }).click();
   await restoreConnection(page);
   await expect(page.getByText('1 waiting')).toHaveCount(0);
+  await openInventory(page);
   await expect(rowOf(page, 'Rui Hachimura')).toHaveCount(0);
   await cutConnection(page);
   await bar(page).getByRole('button', { name: 'Stop testing' }).click();
@@ -719,6 +730,7 @@ test('nothing that somebody has typed and not saved is gone without a question',
   await other.close();
 
   // The same for the test people.
+  await openInventory(page);
   await page.getByRole('link', { name: /Bryce Young/ }).click();
   await price(page).fill('123');
   await bar(page).getByRole('button', { name: 'Be the buyer' }).click();
@@ -754,6 +766,7 @@ test('something of the test world that is not for everybody is not called someth
   const admin = await people.addAdmin();
   const page = await admin.open('/admin');
   await begin(page, 'seller');
+  await openInventory(page);
   const id = await page
     .getByRole('link', { name: /Tamarack/ })
     .getAttribute('href')
@@ -879,7 +892,8 @@ test.describe('testing ends by itself', () => {
     const gone = await former.open('/admin');
     await begin(gone, 'buyer');
     await world.query('update app.users set is_admin = false where id = $1', [former.id]);
-    await gone.goto('/watching');
+    // The app can lead away before the page has loaded, and then this visit counts as given up.
+    await gone.goto('/watching').catch(() => {});
     await expect(gone).toHaveURL('/admin?testing=over');
     await expect(title(gone)).toHaveText('This is not here.');
     await expect(gone.getByText(ENDED)).toBeVisible();
@@ -888,7 +902,7 @@ test.describe('testing ends by itself', () => {
     const page = await admin.open('/admin');
     await begin(page, 'buyer');
     await admin.ask('POST /v1/me/sign-out');
-    await page.goto('/watching');
+    await page.goto('/watching').catch(() => {});
     await expect(page).toHaveURL('/sign-in?next=%2Fadmin%3Ftesting%3Dover');
     await expect(bar(page)).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain('testing');
@@ -962,7 +976,7 @@ test('the bar and the box fit on every screen, also with large letters and with 
   await begin(page, 'buyer');
   for (const [who, paths] of [
     ['buyer', ['/home', '/cards', '/shows', '/account']],
-    ['seller', ['/inventory', '/sell/scan', '/admin']],
+    ['seller', ['/home', '/inventory', '/sell/scan', '/admin']],
   ] as const) {
     if (who === 'seller') await be(page, who);
     for (const path of paths) {
@@ -989,7 +1003,7 @@ test('the bar and the box fit on every screen, also with large letters and with 
 
   // The keyboard comes to it first.
   await setSize([390, 100]);
-  await page.goto('/inventory');
+  await page.goto('/home');
   await isTesting(page, 'seller');
   const order: string[] = [];
   for (let step = 0; step < 2; step += 1) {

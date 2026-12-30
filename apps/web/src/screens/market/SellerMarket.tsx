@@ -27,6 +27,7 @@ import { lookedAt } from '../browse/looked.ts';
 import { useWanted, wantedText } from '../browse/wanted.ts';
 import { WantSheet } from '../browse/WantSheet.tsx';
 import { useSellToBid } from '../deals/sell-to-bid.ts';
+import { type Offers, useOffers } from '../deals/shop-offers.ts';
 import { WriteSheet } from '../deals/WriteSheet.tsx';
 import { BuyFrom, Elsewhere, SellTo } from './Book.tsx';
 import { Does, Missing } from './Does.tsx';
@@ -59,7 +60,7 @@ import {
   withAsks,
 } from './rules.ts';
 import { type History, type Product, type Range, useSales } from './use-sales.ts';
-import { type Offers, useOffers, useWaiting } from './use-waiting.ts';
+import { useWaiting } from './use-waiting.ts';
 
 // Only where something was sold online.
 const SoldWay = lazy(() => loadLater(() => import('./SoldWay.tsx')));

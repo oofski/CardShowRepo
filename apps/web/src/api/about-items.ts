@@ -17,6 +17,7 @@ export const ABOUT_ITEMS = [
   'GET /v1/seller/pnl',
   'GET /v1/seller/pnl/items',
   'GET /v1/seller/pnl/shows',
+  'GET /v1/seller/sold-lately',
   'GET /v1/subscriptions',
 ] as const satisfies ReadRoute[];
 

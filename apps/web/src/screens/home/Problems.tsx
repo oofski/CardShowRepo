@@ -6,6 +6,9 @@ import type { Asked } from '../../api/use-answer.ts';
 import { Old } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 
+/** An answer has come, or none does for now. */
+export const isSettled = ({ data, error }: Asked<unknown>) => data !== undefined || error !== null;
+
 /** One line for all that did not come, with one way to try again. What is there stays. */
 export function Problems({ all }: { all: readonly Asked<unknown>[] }) {
   useComeBack(all);

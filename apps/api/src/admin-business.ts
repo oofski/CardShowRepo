@@ -10,23 +10,10 @@ import {
   waitlist,
 } from '@app/db';
 import { lastDays, REPORTED_STATES, type Slot } from '@app/domain';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  notInArray,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { countRows, type Rows, total } from './count-rows.ts';
 import { publicSellerSchema, showSchema } from './fields.ts';
 import { loadNextShow } from './shows.ts';
 
@@ -78,8 +65,6 @@ export const businessSchema = z.object({
 const PIECES = { 7: 1, 30: 1, 90: 7 } as const;
 export type Days = keyof typeof PIECES;
 
-/** Postgres adds integers up in a bigint, and the driver returns that as text. */
-const total = (sum: SQL) => sql`coalesce(${sum}, 0)`.mapWith(Number);
 const salesCents = total(sql`sum(${sales.priceCents})`);
 /** It counts when it was paid, and not any more when the money went back. */
 const isSold = inArray(sales.state, [...REPORTED_STATES]);
@@ -157,35 +142,6 @@ const add = (a: Numbers, b: Numbers): Numbers => ({
   sales: a.sales + b.sales,
   salesCents: a.salesCents + b.salesCents,
 });
-
-interface Rows {
-  table: PgTable;
-  time: PgColumn;
-  where?: SQL | undefined;
-  cents?: SQL<number>;
-}
-
-/** How many rows are in each of these pieces of time, which follow one another. Postgres knows other names of places. */
-async function countRows(
-  db: Reader,
-  slots: readonly Slot[],
-  { table, time, where, cents = sql<number>`0` }: Rows,
-): Promise<(index: number) => { count: number; cents: number }> {
-  const [first, last] = [slots[0], slots.at(-1)];
-  if (first === undefined || last === undefined) throw new Error('Nothing to count in');
-  const starts = `{${slots.map(({ startsAt }) => startsAt.toISOString()).join(',')}}`;
-  const rows = await db
-    .select({
-      slot: sql<number>`width_bucket(${time}, ${starts}::timestamptz[])`, // from 1 on
-      count: count(),
-      cents,
-    })
-    .from(table)
-    .where(and(gte(time, first.startsAt), lt(time, last.endsAt), where))
-    .groupBy(sql`1`);
-  const found = new Map(rows.map((row) => [row.slot - 1, row]));
-  return (index) => found.get(index) ?? { count: 0, cents: 0 };
-}
 
 /** Not those of a seller who is locked out: nobody finds them. */
 async function countListings(db: Reader) {

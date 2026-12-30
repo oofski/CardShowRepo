@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.41 (2026-12-30)
+
+- Sellers now have their own Home: your booth, today’s sales, the offers that wait for you and your last 7 days.
+- “Sold at booth” is right there, and finds the card with a scan or by its name.
+
 ## 1.0.40 (2026-12-30)
 
 - For buyers, “Booths” is now “Show”: your list as a walk from booth to booth, and what runs out for you comes first.

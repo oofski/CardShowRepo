@@ -904,7 +904,8 @@ test('a card that somebody types in waits too, until it is saved or thrown away,
   await become(null);
   await expect(page).toHaveURL(/\/cards$/);
   await become(JSON.stringify(session));
-  await tab(page, 'Sell').click();
+  await tab(page, 'Home').click();
+  await page.getByRole('link', { name: 'Add a card', exact: true }).click();
   await typeIn();
   await isEmpty();
 });

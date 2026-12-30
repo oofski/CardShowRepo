@@ -5,7 +5,7 @@ import type { Camera, CameraTrouble } from '../../capture/camera.ts';
 import { Button, IconButton } from '../../parts/Button.tsx';
 import './capture.css';
 
-const TROUBLES: Record<CameraTrouble, string> = {
+export const TROUBLES: Record<CameraTrouble, string> = {
   blocked:
     'The camera is blocked for this app. Allow it in the settings of your phone, or use the phone’s own camera.',
   missing: 'We cannot find a camera here.',

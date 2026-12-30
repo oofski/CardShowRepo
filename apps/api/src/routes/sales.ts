@@ -12,6 +12,7 @@ import { disputeSchema } from '../disputes.ts';
 import { centsSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
 import { LINK_TIME } from '../photo-links.ts';
+import { readTimeZone } from '../pnl.ts';
 import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import {
   cancelSale,
@@ -23,6 +24,7 @@ import {
   salesOf,
   viewSales,
 } from '../sales.ts';
+import { loadSoldLately } from '../sold-lately.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 export const soldItemSchema = z.object({
@@ -254,6 +256,48 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const isYourTurn = isTurnOf(accountOf(req).id, as);
       const { rows, next } = await listSales(db, where, page, isYourTurn);
       return { sales: await viewSales(viewsFor(req), seller?.role ?? 'buyer', rows), next };
+    },
+  );
+  app.get(
+    '/seller/sold-lately',
+    {
+      config: member,
+      schema: {
+        summary: 'Show what was sold today and in the last days',
+        description:
+          'Seven days, today last, also those on which nothing was sold. Sales at the booth and online, each on the day ' +
+          'when it was paid, without those that were refunded: the same numbers as in GET /seller/pnl, for everybody ' +
+          'who works for the seller and in every plan. It never says what a card cost or what was kept of a sale.',
+        tags,
+        querystring: z.strictObject({
+          sellerId: idSchema
+            .optional()
+            .describe('Required for someone who belongs to several sellers'),
+          timeZone: z
+            .string()
+            .max(60)
+            .describe('Whose days these are, from the phone: America/Chicago'),
+        }),
+        response: {
+          200: z.object({
+            currency: z.literal('USD'),
+            timeZone: z.string().describe('The one of the request, as it is spelled'),
+            days: z.array(
+              z.object({
+                date: z.iso.date().describe('2026-03-07, on the clock of the seller'),
+                count: z.int().min(0),
+                revenueCents: z.int().min(0).describe('All that the buyers paid, with shipping'),
+              }),
+            ),
+          }),
+          404: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const { sellerId } = membershipOf(req, req.query.sellerId);
+      const timeZone = readTimeZone(req.query.timeZone);
+      return { currency: 'USD' as const, ...(await loadSoldLately(db, sellerId, timeZone)) };
     },
   );
 };
