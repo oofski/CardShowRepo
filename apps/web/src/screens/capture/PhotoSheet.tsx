@@ -409,6 +409,13 @@ function Look({
     <Note key={text} kind="warn" text={text} />
   ));
   if (corners !== undefined && !isSetting) {
+    const glare = shape === 'card' && covered !== undefined && covered.length > 0 && (
+      <Note
+        kind="warn"
+        text={`A light covers a part of the card, ${whereIsLight(covered)}. ${TILT_IT}`}
+        action={{ label: 'Fix it with a second photo', onTap: onMend }}
+      />
+    );
     return (
       <>
         {notes}
@@ -418,6 +425,8 @@ function Look({
           </p>
         )}
         {news && isTrue && <Note {...news} />}
+        {/* Above the picture, or the buttons cover it on a phone. Below it when a new photo is needed anyway. */}
+        {!isDoubtful && glare}
         <Studio
           photo={photo}
           url={url}
@@ -427,13 +436,7 @@ function Look({
           onFinished={setMade}
         />
         <p className="muted center">This is how others will see it.</p>
-        {shape === 'card' && covered !== undefined && covered.length > 0 && (
-          <Note
-            kind="warn"
-            text={`A light covers a part of the card, ${whereIsLight(covered)}. ${TILT_IT}`}
-            action={{ label: 'Fix it with a second photo', onTap: onMend }}
-          />
-        )}
+        {isDoubtful && glare}
         <div className="fit-bar done">
           {isDoubtful && again}
           {use('Looks good')}
