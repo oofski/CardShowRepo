@@ -3,7 +3,7 @@ import type { Grader } from '@app/domain';
 import { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { createAcceptor, type Scanned } from '../../capture/accept.ts';
-import { useCamera } from '../../capture/camera.ts';
+import { type CameraTrouble, useCamera } from '../../capture/camera.ts';
 import { passOn, take as takePassedOn } from '../../capture/passed-on.ts';
 import { useReader } from '../../capture/reader.ts';
 import type { Hold } from '../../offline/copy.ts';
@@ -17,7 +17,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { go } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { useCodes } from '../capture/use-codes.ts';
-import { Viewfinder } from '../capture/Viewfinder.tsx';
+import { TROUBLES, Viewfinder } from '../capture/Viewfinder.tsx';
 import type { Sellable } from './SoldForm.tsx';
 import { type Line, search } from './stock.ts';
 import './find.css';
@@ -54,6 +54,12 @@ const sellable = ({ ref, sellerId, name, photo, priceCents }: Line): Sellable =>
   priceCents,
 });
 
+/** Here a search is the other way, and no photo. */
+const WHY = {
+  ...TROUBLES,
+  blocked: 'The camera is blocked. Allow it in the settings of your phone.',
+};
+
 type Slab = Extract<Scanned, { what: 'slab' }>;
 /** The own card with this number. A bare number does not say who has graded it. */
 const lineOf = (lines: readonly Line[], { grader, certNumber }: Slab): Line | undefined =>
@@ -74,13 +80,16 @@ function FindForm({
   const [isScanning, setScanning] = useState(false);
   /** One that this shop does not have. */
   const [unknown, setUnknown] = useState<Slab>();
+  /** Why there is no picture. Then the search is back by itself. */
+  const [trouble, setTrouble] = useState<CameraTrouble>();
   const [words, setWords] = useState('');
   const wanted = useDeferredValue(words);
+  const free = useMemo(() => lines.filter(({ sale }) => sale === undefined), [lines]);
   // Whoever has a card on hold comes to the booth and pays, so those are the first.
-  const found = useMemo(() => {
-    const free = lines.filter(({ sale }) => sale === undefined);
-    return search(free, wanted).toSorted((a, b) => Number(b.isHeld) - Number(a.isHeld));
-  }, [lines, wanted]);
+  const found = useMemo(
+    () => search(free, wanted).toSorted((a, b) => Number(b.isHeld) - Number(a.isHeld)),
+    [free, wanted],
+  );
   const holderOf = ({ id }: Line) => holds.find(({ itemId }) => itemId === id);
 
   function show(slab: Slab): void {
@@ -96,7 +105,13 @@ function FindForm({
     <>
       {isScanning ? (
         <>
-          <Scanner onFound={show} />
+          <Scanner
+            onFound={show}
+            onTrouble={(why) => {
+              setTrouble(why);
+              setScanning(false);
+            }}
+          />
           <Button onTap={() => setScanning(false)}>Search instead</Button>
         </>
       ) : (
@@ -105,12 +120,14 @@ function FindForm({
           icon="scan"
           onTap={() => {
             setUnknown(undefined);
+            setTrouble(undefined);
             setScanning(true);
           }}
         >
           Scan the slab
         </Button>
       )}
+      {trouble && <p role="status">{WHY[trouble]}</p>}
       {unknown && (
         <Note
           kind="info"
@@ -132,7 +149,9 @@ function FindForm({
           {!isKnown && <Loading />}
           {isKnown && found.length === 0 && (
             <p role="status">
-              {lines.length === 0 ? 'You have no cards yet.' : 'No card fits. Try fewer words.'}
+              {free.length === 0
+                ? 'You have no cards to sell right now.'
+                : 'No card fits. Try fewer words.'}
             </p>
           )}
           {found.length > 0 && (
@@ -178,8 +197,19 @@ function addFirst(grader: Grader, { certNumber }: Slab): void {
 }
 
 /** Only here while somebody scans, so the camera is given back with it. */
-function Scanner({ onFound }: { onFound: (slab: Slab) => void }) {
+function Scanner({
+  onFound,
+  onTrouble,
+}: {
+  onFound: (slab: Slab) => void;
+  onTrouble: (why: CameraTrouble) => void;
+}) {
   const camera = useCamera();
+  const { state, stream } = camera;
+  const tell = useEffectEvent(onTrouble);
+  useEffect(() => {
+    if (state !== 'off' && state !== 'opening' && state !== 'on') tell(state);
+  }, [state]);
   const reader = useReader();
   const [acceptor] = useState(createAcceptor);
   const video = useRef<HTMLVideoElement>(null);
@@ -188,7 +218,7 @@ function Scanner({ onFound }: { onFound: (slab: Slab) => void }) {
   const codes = useCodes(video, {
     what: 'slab',
     reader,
-    stream: camera.stream,
+    stream,
     isReading: true,
     onCodes: (now) => {
       const scanned = acceptor.read(now, performance.now(), 'slab');
@@ -205,12 +235,13 @@ function Scanner({ onFound }: { onFound: (slab: Slab) => void }) {
           <div className="target code" />
         </Viewfinder>
       </div>
+      {/* Without a picture there is no frame to hold it in. */}
       <p role="status">
         {codes.state === 'broken'
           ? 'The scanner did not load. Search your cards instead.'
           : codes.state === 'no luck'
             ? 'No luck? Search for the number that you see.'
-            : 'Hold the code of the slab in the frame. On most slabs it is on the back.'}
+            : stream && 'Hold the code of the slab in the frame. On most slabs it is on the back.'}
       </p>
     </>
   );

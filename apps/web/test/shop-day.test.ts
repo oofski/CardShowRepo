@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
 
 import type { BidForSeller, Offer } from '../src/api/schema.ts';
-import type { Item, Table } from '../src/offline/copy.ts';
+import type { Hold, Item, Table } from '../src/offline/copy.ts';
 import type { SaleEntry } from '../src/offline/entries.ts';
 import { withReplaced } from '../src/screens/deals/turns.ts';
 import { haveOf, leadFor, type Wanted } from '../src/screens/home/have.ts';
 import {
   boothsOf,
+  holdOn,
   type Lately,
   onPhone,
   quietText,
@@ -123,6 +124,28 @@ test('cards for sale are those that somebody can buy, and "Ask me" is counted ne
   expect(forSale.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
   expect(rest).toEqual({ askCents: 10_000, withoutPrice: 1, hidden: 4 });
   expect(stockOfShop([])).toEqual({ forSale: [], askCents: 0, withoutPrice: 0, hidden: 0 });
+});
+
+test('a card on hold: the offers decide, and the copy on the phone only when it is newer or alone', () => {
+  const held = offer('new', { ...HELD, itemId: 'i' });
+  const known = { ...offer('old', HELD), itemId: 'i' } as Hold;
+  const copy = { holds: [known], loadedAt: NOW - 60_000 };
+  const at = (all: Offer[] | undefined, isHeld: boolean, from = copy, when = NOW) =>
+    holdOn({ id: 'i', isHeld }, { all, at: NOW }, from, when);
+  // Accepted a moment ago, and the copy does not know it yet.
+  expect(at([offer('x'), held], false)).toBe(held);
+  // Let go a moment ago, and the copy still has it.
+  expect(at([], true)).toBeUndefined();
+  expect(at([{ ...held, hold: { id: 'h', isActive: false } } as Offer], true)).toBeUndefined();
+  // The offers did not come, so what the phone knows counts.
+  expect(at(undefined, true)).toBe(known);
+  expect(at(undefined, true, { ...copy, holds: [] })).toBeNull();
+  expect(at(undefined, false)).toBeUndefined();
+  // A colleague has said yes since the page has asked for the offers.
+  expect(at([], true, { ...copy, loadedAt: NOW + 1 })).toBe(known);
+  // Without a connection nobody says that the time is over.
+  expect(at([held], false, copy, NOW + HOUR)).toBeUndefined();
+  expect(at([offer('new', { ...HELD, itemId: 'other' })], false)).toBeUndefined();
 });
 
 const table = (id: string, from: number, to: number, change: Partial<Table> = {}) =>

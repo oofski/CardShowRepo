@@ -1,8 +1,9 @@
 'use client';
 import { useAnswer } from '../../api/use-answer.ts';
-import type { Table } from '../../offline/copy.ts';
+import type { Hold, Table } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
 import { askingPrice, Price } from '../../parts/Price.tsx';
+import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { Link } from '../../router.tsx';
 import { cardName, copyName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
@@ -26,11 +27,15 @@ interface OwnCardsProps {
   isWhole: boolean;
   booth: Table | undefined;
   hasBooth: boolean;
+  /** Who has it on hold. null = nobody knows who. */
+  holdOf: (line: Line) => Hold | null | undefined;
+  /** A hold has ended. */
+  onEnd: () => void;
   onPrice: (itemId: string) => void;
 }
 
 /** What the page shows while nobody waits for an answer: what this shop has for sale. */
-export function OwnCards({ stock, isWhole, booth, hasBooth, onPrice }: OwnCardsProps) {
+export function OwnCards({ stock, isWhole, holdOf, ...about }: OwnCardsProps) {
   const { forSale, hidden } = stock;
   const [only] = forSale;
   if (only === undefined) {
@@ -50,25 +55,20 @@ export function OwnCards({ stock, isWhole, booth, hasBooth, onPrice }: OwnCardsP
       </section>
     );
   }
-  if (forSale.length === 1) {
-    return <OnlyCard line={only} booth={booth} hasBooth={hasBooth} onPrice={onPrice} />;
-  }
+  if (forSale.length === 1) return <OnlyCard line={only} hold={holdOf(only)} {...about} />;
+  const isHeld = (line: Line) => holdOf(line) !== undefined;
   // The newest, and those with a photo first.
   const shown = forSale
     .toSorted((a, b) => Number(b.photo !== null) - Number(a.photo !== null))
     .slice(0, IN_VIEW);
   return (
     <section className="desk-wide desk-own">
-      <Title
-        className="desk-title"
-        isFirst
-        end={<Link href="/inventory">Open inventory</Link>}
-        {...(!hasBooth && { below: 'Add your booth so buyers can find them.' })}
-      >
-        {cardsText(forSale.length, isWhole)} for sale
+      <Title className="desk-title" isFirst end={<Link href="/inventory">Open inventory</Link>}>
+        {cardsText(forSale.length, isWhole)} {forSale.every(isHeld) ? 'on hold' : 'for sale'}
       </Title>
-      {!hasBooth && (
+      {!about.hasBooth && (
         <div className="desk-acts">
+          <p className="muted">Add your booth so buyers can find them.</p>
           <Button kind="second" href="/seller/tables">
             Add my booth
           </Button>
@@ -84,7 +84,11 @@ export function OwnCards({ stock, isWhole, booth, hasBooth, onPrice }: OwnCardsP
                 number={line.item && numberOf(line.item)}
               />
               <span>
-                <Price price={askingPrice(line.priceCents)} />
+                {isHeld(line) ? (
+                  <p className="price">On hold</p>
+                ) : (
+                  <Price price={askingPrice(line.priceCents)} />
+                )}
                 <b className="home-name">{nameOf(line)}</b>
                 <span className="muted">{line.item && copyName(line.item)}</span>
               </span>
@@ -99,13 +103,21 @@ export function OwnCards({ stock, isWhole, booth, hasBooth, onPrice }: OwnCardsP
 const hrefOf = ({ ref, id }: Line) => ('itemId' in ref ? `/inventory/${id}` : '/waiting');
 const nameOf = ({ name }: Line) => (typeof name === 'string' ? name : cardName(name).line1);
 
-/** One card alone: it is as large as it can be, and stands beside its words. */
+/**
+ * One card alone: it is as large as it can be, and stands beside its words. On hold it is not to be had, so the page says for
+ * whom it is and how long, and leads there.
+ */
 function OnlyCard({
   line,
+  hold,
   booth,
   hasBooth,
+  onEnd,
   onPrice,
-}: Pick<OwnCardsProps, 'booth' | 'hasBooth' | 'onPrice'> & { line: Line }) {
+}: Pick<OwnCardsProps, 'booth' | 'hasBooth' | 'onEnd' | 'onPrice'> & {
+  line: Line;
+  hold: Hold | null | undefined;
+}) {
   const { id, item, photo, priceCents } = line;
   // Until the large photo is here the small one is.
   const whole = useAnswer(
@@ -115,15 +127,24 @@ function OnlyCard({
   const large = whole?.photos.find(({ kind }) => kind === 'front')?.links?.large;
   const spoken = item === undefined ? nameOf(line) : cardName(item).spoken;
   const isHere = booth?.show.isOn === true && booth.tableNumber !== null;
-  const changePrice = (
-    <Button kind={hasBooth ? 'second' : 'quiet'} onTap={() => onPrice(id)}>
-      Change my price
-    </Button>
+  const isHeld = hold !== undefined;
+  const until = hold?.hold?.expiresAt;
+  const whom = hold ? (
+    <>
+      For {hold.other.displayName} at {money(hold.amountCents)}
+      {until && (
+        <>
+          , <TimeLeft until={until} onEnd={onEnd} />
+        </>
+      )}
+    </>
+  ) : (
+    'Somebody has it on hold.'
   );
   return (
     <section className="desk-wide desk-only home-one">
-      <Title className="desk-title" isFirst>
-        1 card for sale
+      <Title className="desk-title" isFirst {...(isHeld && { below: whom })}>
+        1 card {isHeld ? 'on hold' : 'for sale'}
       </Title>
       <Link className="home-card desk-card" href={hrefOf(line)}>
         <span className="sr">{spoken}</span>
@@ -132,17 +153,31 @@ function OnlyCard({
       <div>
         <p className="home-one-name">{nameOf(line)}</p>
         <p className="muted">{item && aboutText(item)}</p>
-        <Price price={askingPrice(priceCents)} isLarge />
-        {!hasBooth && <p className="muted">Add your booth so buyers can find it.</p>}
-        {isHere && <p className="muted">Buyers find it at {tableText(booth.tableNumber ?? '')}.</p>}
-        <div className="desk-acts">
-          {!hasBooth && (
-            <Button kind="second" href="/seller/tables">
-              Add my booth
+        <Price price={askingPrice(hold ? hold.amountCents : priceCents)} isLarge />
+        {isHeld ? (
+          <div className="desk-acts">
+            <Button kind="second" href={hold ? `/deals/offers/${hold.id}` : hrefOf(line)}>
+              {hold ? 'Open the offer' : 'Open my card'}
             </Button>
-          )}
-          {changePrice}
-        </div>
+          </div>
+        ) : (
+          <>
+            {!hasBooth && <p className="muted">Add your booth so buyers can find it.</p>}
+            {isHere && (
+              <p className="muted">Buyers find it at {tableText(booth.tableNumber ?? '')}.</p>
+            )}
+            <div className="desk-acts">
+              {!hasBooth && (
+                <Button kind="second" href="/seller/tables">
+                  Add my booth
+                </Button>
+              )}
+              <Button kind={hasBooth ? 'second' : 'quiet'} onTap={() => onPrice(id)}>
+                Change my price
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
@@ -154,12 +189,19 @@ const WAYS = [
   { href: '/sell/import', name: 'Add a list', hint: 'Faster for many cards' },
 ];
 
-/** How more cards come in. `isFirst`: there is none yet, so the page is about nothing else. */
-export function AddMore({ isFirst = false }: { isFirst?: boolean }) {
+/** Why the shop has no card: it is new, it has sold the last one lately, or nobody knows. */
+export type Bare = 'new' | 'sold' | 'empty';
+
+/** How more cards come in. `bare`: there is none, so the page begins with it. */
+export function AddMore({ bare }: { bare?: Bare }) {
   return (
     <section className="desk-wide desk-more">
-      <Title className="desk-title" isFirst={isFirst}>
-        {isFirst ? 'Add your first card' : 'Add more cards'}
+      <Title
+        className="desk-title"
+        isFirst={bare !== undefined}
+        {...(bare === 'sold' && { below: 'Add more cards to keep selling.' })}
+      >
+        {bare === 'new' ? 'Add your first card' : bare === 'sold' ? 'All sold' : 'Add more cards'}
       </Title>
       <ul>
         {WAYS.map(({ href, name, hint }) => (

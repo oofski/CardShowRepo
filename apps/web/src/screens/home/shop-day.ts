@@ -1,10 +1,11 @@
 import type { Answer } from '../../api/call.ts';
 import type { Offer } from '../../api/schema.ts';
-import type { Table } from '../../offline/copy.ts';
+import type { Copy, Hold, Table } from '../../offline/copy.ts';
 import type { Entry } from '../../offline/entries.ts';
 import { dateIn, showDay } from '../../text/times.ts';
+import type { Offers } from '../deals/shop-offers.ts';
 import { canSayYes, isHolding } from '../deals/turns.ts';
-import type { Line } from '../stock/stock.ts';
+import { isHolding as isInTime, type Line } from '../stock/stock.ts';
 import { pickShow } from './show-now.ts';
 
 // What a seller sees first, worked out of what the API and this phone know. Nothing in here asks the browser or the API.
@@ -58,6 +59,24 @@ export function stockOfShop(lines: readonly Line[]): Stock {
     withoutPrice: forSale.filter(({ priceCents }) => priceCents === null).length,
     hidden: unsold.length - forSale.length,
   };
+}
+
+/**
+ * Who has this card on hold. Undefined = nobody, null = the phone does not know who. The offers decide, as on the page of a
+ * card (D78): they are asked for every half minute, and the copy on the phone can be ten minutes old. Only a copy that is
+ * newer than they are can know of one more.
+ */
+export function holdOn(
+  { id, isHeld }: Pick<Line, 'id' | 'isHeld'>,
+  { all, at }: Pick<Offers, 'all' | 'at'>,
+  { holds, loadedAt }: Pick<Copy, 'holds' | 'loadedAt'>,
+  now: number,
+): Hold | null | undefined {
+  const isThis = (one: Hold) => one.itemId === id && isInTime(one, now);
+  const found = all?.find((one) => isHolding(one) && isThis(one));
+  if (found !== undefined) return found;
+  if (!isHeld || (all !== undefined && at >= loadedAt)) return undefined;
+  return holds.find(isThis) ?? null;
 }
 
 // ---- The booth ----

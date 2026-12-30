@@ -12,6 +12,9 @@
 .desk-side > * {
   min-width: 0;
 }
+.desk-side:empty {
+  display: none; /* nobody knows anything about today, and the buttons are at the thumb */
+}
 .desk .desk-title :is(h1, h2) {
   font-size: var(--text-h1);
 }
@@ -42,7 +45,7 @@
   white-space: nowrap;
 }
 .desk-money {
-  margin: 14px 0 0 -2px;
+  margin: var(--above, 14px) 0 0 -2px;
   /* With a larger text it grows only as far as it fits. */
   font-size: min(var(--price-page), 100cqw / (var(--letters) * 0.56));
 }
@@ -75,7 +78,10 @@
   margin-top: 14px;
   font-size: var(--text-name);
 }
-.desk-today > .muted:not(.desk-show) {
+.desk-taken {
+  display: flow-root;
+}
+.desk-taken > .muted:not(.desk-profit) {
   margin-top: 6px;
   text-wrap: balance;
 }
@@ -83,8 +89,8 @@
   margin-top: var(--s1);
 }
 /* As much as the money and the line below it, so that the offers do not move when it comes. */
-.desk-room {
-  height: calc(14px + 1.08 * var(--price-page) + var(--tap));
+.desk-taken.room {
+  min-height: calc(var(--above, 14px) + 1.08 * var(--price-page) + var(--tap));
 }
 
 /* ---- What a thumb presses all day ---- */
@@ -202,11 +208,15 @@ html:has(.desk-thumb) {
   gap: 10px var(--s5);
   margin-top: var(--s4);
 }
+.desk-acts > p {
+  width: 100%;
+}
 .desk-acts .button.second {
   min-height: 48px;
 }
+/* The button and its reason stay together: one below the other on a phone, and beside each other where there is room. */
 .desk-own .desk-acts {
-  margin-top: var(--s3);
+  margin-top: 0;
 }
 .desk-own ul {
   display: grid;
@@ -314,11 +324,20 @@ html:has(.desk-thumb) {
   display: flex;
   grid-area: 2 / 2;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 6px 0;
+  max-width: 22rem;
   margin-top: 6px;
 }
+.desk-have.no-bids dl {
+  justify-content: flex-start;
+  gap: 6px var(--s6);
+}
 .desk-have dl > div {
-  width: 7.5rem;
+  min-width: 4rem;
+}
+.desk-have.no-bids dl > div {
+  min-width: 5rem;
 }
 .desk-have dd {
   font-weight: 600;
@@ -386,16 +405,6 @@ html:has(.desk-thumb) {
   .desk-more {
     container-type: inline-size;
   }
-  .desk-have.no-bids dl {
-    gap: 6px var(--s6);
-  }
-  .desk-have dl > div {
-    width: auto;
-    min-width: 5rem;
-  }
-  .desk-have:not(.no-bids) dl {
-    justify-content: space-between;
-  }
   @container (max-width: 18.6rem) {
     .desk-offer {
       grid-template-columns: 88px minmax(0, 1fr);
@@ -445,6 +454,43 @@ html:has(.desk-thumb) {
   }
 }
 
+/*
+ * As high as the page of a browser on many phones. The first offer can still be answered without scrolling, so there is less
+ * room above it, and its name and grade stand in one line.
+ */
+@media (max-width: 639px) and (max-height: 700px) {
+  .desk {
+    margin-top: 6px;
+  }
+  .desk-today {
+    --above: 10px;
+  }
+  .desk-side {
+    margin-bottom: -24px;
+  }
+  .desk-offers ol {
+    margin-top: 10px;
+  }
+  .desk-offer:first-child .desk-left {
+    font-size: var(--price-tile);
+  }
+  .desk-name > :not(.desk-left) {
+    display: inline;
+  }
+  .desk-name > .muted {
+    margin-left: 6px;
+  }
+  .desk-nums {
+    margin-top: 6px;
+  }
+  .desk-nums > div {
+    min-height: 28px;
+  }
+  .desk-answer {
+    margin-top: 6px;
+  }
+}
+
 /* ---- From 640 on: the offers and the lists stand in two columns ---- */
 @media (min-width: 640px) {
   .desk {
@@ -479,6 +525,14 @@ html:has(.desk-thumb) {
   .desk-offers.one .desk-offer {
     grid-template-columns: 180px minmax(0, 1fr);
     column-gap: 40px;
+  }
+  .desk-have ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    column-gap: 32px;
+  }
+  .desk-own .desk-acts > p {
+    width: auto;
   }
   .desk-own .desk-stand {
     width: min(100%, 11rem);
@@ -532,11 +586,14 @@ html:has(.desk-thumb) {
     align-content: start;
     gap: 40px;
   }
-  .desk-money {
-    margin: 32px 0 var(--s1) -3px;
+  .desk-today {
+    --above: 32px;
   }
-  .desk-room {
-    height: calc(36px + 1.08 * var(--price-page) + var(--tap));
+  .desk-money {
+    margin: var(--above) 0 var(--s1) -3px;
+  }
+  .desk-taken.room {
+    min-height: calc(36px + 1.08 * var(--price-page) + var(--tap));
   }
   .desk-nothing {
     margin-top: var(--s5);
@@ -718,6 +775,7 @@ html:has(.desk-thumb) {
   }
   .desk-own .desk-acts {
     grid-area: 4 / 1 / auto / -1;
+    margin-top: var(--s6);
   }
   .desk-own li {
     grid-row: 1 / -1;
@@ -804,11 +862,15 @@ html:has(.desk-thumb) {
   .desk-have .desk-stand {
     grid-area: 1 / 1;
   }
+  .desk-have ul {
+    display: block;
+  }
   .desk-have dl {
     display: contents;
   }
-  .desk-have dl > div {
-    width: auto;
+  .desk-have dl > div,
+  .desk-have.no-bids dl > div {
+    min-width: 0;
   }
   .desk-have dt {
     position: absolute;

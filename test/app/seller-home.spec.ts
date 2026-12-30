@@ -192,6 +192,12 @@ test('a busy day in one look: the money of today, the offers by their end, and t
   }
   await expect(page.locator('.desk-thumb')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open inventory' })).toBeInViewport({ ratio: 1 });
+
+  // As high as the page of a browser on many phones: the first offer can still be accepted without scrolling.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await isDrawn(page);
+  const yes = await placeOf(button(page, /^Accept \$80 , Bryce Young/));
+  expect(yes.y + yes.height).toBeLessThanOrEqual((await placeOf(page.locator('.desk-thumb'))).y);
 });
 
 test('what one sees first is asked first', async ({ people, world }) => {
@@ -391,6 +397,22 @@ test('the slab in front of the camera says which card it is, and one that this s
   await expect(sheet(page).getByLabel('Sold for')).toHaveValue('420');
 });
 
+test('without a camera the search is back by itself, and one line says why', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const page = await seller.open('/home');
+  await expect(heading(page)).toHaveText('1 card for sale');
+  await button(page, 'Sold at booth').click();
+  await button(sheet(page), 'Scan the slab').click(); // no computer of these tests has a camera
+  await expect(sheet(page)).toContainText('We cannot find a camera here.');
+  await expect(sheet(page)).not.toContainText('Hold the code');
+  await expect(button(sheet(page), 'Try again')).toHaveCount(0);
+  await expect(sheet(page).getByLabel('Search your cards')).toBeVisible();
+  await expect(sheet(page).getByRole('listitem')).toContainText(player);
+  await expect(button(sheet(page), 'Scan the slab')).toBeVisible();
+  await check(page);
+});
+
 test('without a connection a card is sold all the same, and the page says what is not sent yet', async ({
   people,
   world,
@@ -444,10 +466,11 @@ test('the profit is only for the owner, only after a tap, and not for a buyer wh
   await expect(today(theirs).locator('.desk-money')).toHaveText('$160');
   await expect(button(theirs, /profit/i)).toHaveCount(0);
 
+  // The report belongs to a larger plan, as on the page Money. While nobody can buy one, a button would lead nowhere.
   const page = await openHome(booth);
-  await button(page, 'Show profit').click();
-  // The report belongs to a larger plan, as on the page Money.
-  await expect(today(page)).toContainText('This report is part of a larger plan.');
+  await expect(today(page)).toContainText('3 cards sold today');
+  await isThere(page);
+  await expect(button(page, /profit/i)).toHaveCount(0);
   await setPlan(world, seller, 'team');
   await page.reload();
   await expect(today(page)).toContainText('3 cards sold today');
@@ -461,8 +484,54 @@ test('the profit is only for the owner, only after a tap, and not for a buyer wh
   await expect(today(page)).not.toContainText('Profit today');
   await button(page, 'Show profit').click();
   await menu(page).getByRole('link', { name: 'Inventory' }).click();
+  await expect(heading(page)).toHaveText('Inventory'); // before that Home never went away
   await page.goBack();
   await expect(button(page, 'Show profit')).toBeVisible(); // it is gone with the page
+});
+
+test('the profit is always the one of the money beside it, also when a colleague sells meanwhile', async ({
+  people,
+  world,
+}) => {
+  const booth = await busyBooth(people, world);
+  const { seller } = booth;
+  await setPlan(world, seller, 'team');
+  await addSales(world, seller, [[0, 100, 60]]);
+  const page = await seller.open('/health');
+  await page.clock.install();
+  await page.goto('/home');
+  const money = today(page).locator('.desk-money');
+  const profit = today(page).locator('.desk-profit');
+  await expect(money).toHaveText('$100');
+  // The report is newer than the money, so the page asks for the money again, and the clock stands still.
+  await addSales(world, seller, [[0, 50, 20]]);
+  await button(page, 'Show profit').click();
+  await expect(profit).toContainText('Profit today $70');
+  await expect(money).toHaveText('$150');
+  // The money is newer than the report. At no moment one of them stands beside the other one of before.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(globalThis, { seen });
+    const note = () => {
+      const [sum, rest] = ['.desk-money', '.desk-profit'].map(
+        (one) => document.querySelector(one)?.textContent,
+      );
+      if (rest && rest !== 'One moment.') seen.push(`${sum} ${rest}`);
+    };
+    new MutationObserver(note).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  await addSales(world, seller, [[0, 900, 100]]);
+  await page.clock.fastForward(70_000);
+  await expect(money).toHaveText('$1,050', SOON);
+  await expect(profit).toContainText('Profit today $870');
+  const seen = await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
+  expect(
+    new Set(seen).difference(new Set(['$150 Profit today $70', '$1,050 Profit today $870'])),
+  ).toEqual(new Set());
 });
 
 test('you have what people want: how many is a step, and an offer that waits leads', async ({
@@ -494,6 +563,19 @@ test('you have what people want: how many is a step, and an offer that waits lea
   await expect(have(page).last()).toContainText('See the market');
   await expect(main(page)).not.toContainText(/\bbid|sell for/i);
   await checkSizes(page, 'seller-home-wanted');
+  // Lists stand in two columns from a small computer on, as the offers do.
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  await isDrawn(page);
+  const [left, right, below] = [
+    await placeOf(have(page).nth(0)),
+    await placeOf(have(page).nth(1)),
+    await placeOf(have(page).nth(2)),
+  ];
+  expect(right.y).toBe(left.y);
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(below).toMatchObject({ x: left.x });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await isDrawn(page);
 
   await button(have(page).nth(1), /^Offer \$80 waiting/).click();
   await expect(sheet(page)).toHaveAccessibleName('Accept $80?');
@@ -538,6 +620,148 @@ test('the quiet day: one card alone, the way to a booth, and how more cards come
   });
 });
 
+test('a card on hold says for whom, for how much and how long, and is free again when that is over', async ({
+  people,
+  world,
+}) => {
+  const scene = createScene(world);
+  const seller = await people.addSeller({ table: '7' });
+  const itemId = await scene.sell(seller, 'morrell', 20_000, null);
+  const sam = await people.addPerson({ displayName: 'Sam Field' });
+  const { id: offerId } = await scene.offer(sam, itemId, 150);
+  const page = await openHome({ seller });
+  await button(page, /^Accept \$150 , John Morrell/).click();
+  await button(sheet(page), 'Accept $150').click();
+  await says(page, 'You agreed on $150.');
+  await expect(heading(page)).toHaveText('1 card on hold');
+  const one = page.locator('.desk-only');
+  const whom = one.getByText(/^For Sam Field at \$150, (30|29) min left$/);
+  await expect(whom).toBeInViewport({ ratio: 1 });
+  await expect(one.locator('.price-page')).toHaveText('$150');
+  await expect(one.getByRole('link', { name: 'Open the offer' })).toHaveAttribute(
+    'href',
+    `/deals/offers/${offerId}`,
+  );
+  // It is not to be had, its price cannot be changed, and the line about the rest does not say it once more.
+  await expect(one).not.toContainText(/\$200|for sale|find it|booth/i);
+  await expect(button(page, 'Change my price')).toHaveCount(0);
+  await expect(page.locator('.desk-quiet')).toHaveCount(0);
+  await checkSizes(page, 'seller-home-hold');
+
+  // Beside others: where the price stands there is no price that nobody can have. The copy on this phone is some minutes old.
+  await scene.sell(seller, 'james', 4_500, '9');
+  const other = await openHome({ seller });
+  await expect(heading(other)).toHaveText('2 cards for sale');
+  const row = other.locator('.desk-own li');
+  await expect(row.filter({ hasText: 'John Morrell' })).toContainText('On hold');
+  await expect(row.filter({ hasText: 'John Morrell' })).not.toContainText('$');
+  await expect(row.filter({ hasText: 'LeBron James' })).toContainText('$45');
+  await expect(other.getByRole('link', { name: '1 on hold' })).toBeVisible();
+  await check(other);
+
+  const { hold } = await seller.ask('GET /v1/offers/{offerId}', { path: { offerId } });
+  await seller.ask('POST /v1/reservations/{reservationId}/cancel', {
+    path: { reservationId: hold?.id ?? '' },
+  });
+  await expect(row.filter({ hasText: 'John Morrell' })).toContainText('$200', SOON);
+  await expect(other.getByRole('link', { name: '1 on hold' })).toHaveCount(0);
+});
+
+test('the last card is sold: the money of today comes first, and nobody is told to add a first one', async ({
+  people,
+  world,
+}) => {
+  const scene = createScene(world);
+  const seller = await people.addSeller({ table: '7' });
+  await scene.sell(seller, 'morrell', 20_000, null);
+  const page = await openHome({ seller });
+  await expect(heading(page)).toHaveText('1 card for sale');
+  await page.evaluate(() => {
+    const titles: string[] = [];
+    Object.assign(globalThis, { titles });
+    const note = () => titles.push(document.querySelector('h1')?.textContent ?? '');
+    new MutationObserver(note).observe(document.body, { childList: true, subtree: true });
+  });
+  await button(page, 'Sold at booth').click();
+  await sheet(page).getByRole('listitem').getByRole('button').click();
+  await button(sheet(page), /^Yes, sold for \$200/).click();
+  await says(page, 'Sold for $200.');
+  await expect(heading(page)).toHaveText('All sold');
+  await expect(today(page).locator('.desk-money')).toHaveText('$200');
+  // Not for a moment, while the sum is on its way.
+  const titles = await page.evaluate(() => (globalThis as unknown as { titles: string[] }).titles);
+  expect(titles).not.toContain('Add your first card');
+  const money = await placeOf(today(page).locator('.desk-money'));
+  expect(money.y).toBeLessThan((await placeOf(heading(page))).y);
+  await expect(page.getByRole('heading', { name: /^Add/ })).toHaveCount(0); // the ways stand once
+  await expect(page.getByRole('link', { name: 'Take a picture' })).toBeVisible();
+  // There is nothing left to sell, so the way to the next card is the one thing to do.
+  await expect(solid(page)).toHaveText('Add a card');
+  await checkSizes(page, 'seller-home-all-sold');
+  await button(page, 'Sold at booth').click();
+  await expect(sheet(page)).toContainText('You have no cards to sell right now.');
+  await page.keyboard.press('Escape');
+
+  // A week later the money is not what the page is about, and it was not a first card then either.
+  await world.query(
+    `update app.sales set sold_at = now() - interval '9 days' where seller_id = $1`,
+    [seller.sellerId],
+  );
+  const later = await seller.open('/home'); // another phone, which knows nothing of the sale
+  await expect(heading(later)).toHaveText('Add more cards');
+  await expect(solid(later)).toHaveText('Add a card');
+  await check(later);
+});
+
+test('the last card is sold without a connection', async ({ people, world }) => {
+  const scene = createScene(world);
+  const seller = await people.addSeller({ table: '7' });
+  await scene.sell(seller, 'morrell', 20_000, null);
+  const page = await openHome({ seller });
+  await expect(heading(page)).toHaveText('1 card for sale');
+  await isThere(page);
+  await isKept(page);
+  await cutConnection(page);
+  await button(page, 'Sold at booth').click();
+  await sheet(page).getByRole('listitem').getByRole('button').click();
+  await button(sheet(page), /^Yes, sold for \$200/).click();
+  await says(page, 'Saved on this phone.');
+  await expect(heading(page)).toHaveText('All sold');
+  await expect(main(page)).not.toContainText(/0 cards|first card/);
+  await expect(page.getByRole('link', { name: '1 sale not sent yet' })).toBeVisible();
+  await button(page, 'Sold at booth').click();
+  await expect(sheet(page)).toContainText('You have no cards to sell right now.');
+});
+
+test('two cards and no booth: the way to a booth stands with its reason', async ({
+  people,
+  world,
+}) => {
+  const scene = createScene(world);
+  const seller = await people.addSeller({ table: null });
+  await scene.sell(seller, 'morrell', 20_000, null);
+  await scene.sell(seller, 'james', 4_500, '9');
+  const page = await seller.open('/home');
+  await expect(heading(page)).toHaveText('2 cards for sale');
+  await isThere(page);
+  const why = page.getByText('Add your booth so buyers can find them.');
+  const add = page.getByRole('link', { name: 'Add my booth' });
+  for (const [width, height] of [
+    [390, 844],
+    [1_024, 768],
+    [1_440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await isDrawn(page);
+    const [text, press] = [await placeOf(why), await placeOf(add)];
+    // Below it, or in one line with it.
+    expect(press.y - (text.y + text.height)).toBeLessThanOrEqual(16);
+    expect(press.y + press.height).toBeGreaterThan(text.y);
+    expect(press.x - (text.x + text.width)).toBeLessThanOrEqual(32);
+  }
+  await checkSizes(page, 'seller-home-no-booth');
+});
+
 test('a shop without a card: the way to the first one is the one thing to do', async ({
   people,
 }) => {
@@ -547,7 +771,7 @@ test('a shop without a card: the way to the first one is the one thing to do', a
   await expect(solid(page)).toHaveText('Add a card');
   await checkSizes(page, 'seller-home-empty');
   await button(page, 'Sold at booth').click();
-  await expect(sheet(page)).toContainText('You have no cards yet.');
+  await expect(sheet(page)).toContainText('You have no cards to sell right now.');
   await page.keyboard.press('Escape');
   await solid(page).click();
   await expect(page).toHaveURL('/sell');
@@ -600,6 +824,57 @@ test('a request that fails says so in one line, and the rest of the page stays',
   await expect(heading(other)).toHaveText('4 cards for sale');
   await expect(main(other).getByRole('alert')).toHaveCount(1);
   await expect(other.locator('.desk-sum')).toHaveText('$300');
+
+  // Without a booth and without the money there is nothing to say about today, so there is no heading either.
+  const nowhere = await people.addSeller({ table: null });
+  await people.addItem(nowhere);
+  const third = await nowhere.open('/health');
+  await refuse(third, 'GET /v1/seller/sold-lately', {
+    status: 500,
+    code: 'internal_error',
+    times: 99,
+  });
+  await third.goto('/home');
+  await expect(heading(third)).toHaveText('1 card for sale');
+  await expect(main(third).getByRole('alert')).toHaveCount(1);
+  await expect(main(third).getByRole('heading', { name: 'Today' })).toHaveCount(0);
+  // And no room where nothing is.
+  const alert = await placeOf(main(third).getByRole('alert'));
+  expect((await placeOf(heading(third))).y - alert.y - alert.height).toBeLessThanOrEqual(48);
+  await third.setViewportSize({ width: 1_440, height: 900 });
+  await expect(button(third, 'Sold at booth')).toBeVisible();
+  await expect(main(third).getByRole('heading', { name: 'Today' })).toHaveCount(0);
+  await check(third);
+});
+
+test('nothing moves under a thumb when the money comes after the offers', async ({
+  people,
+  world,
+}) => {
+  const booth = await busyBooth(people, world);
+  const accept = /^Accept \$80 , Bryce Young/;
+  for (const sales of [[], [[2, 300]], [[0, 90]]] as const) {
+    await addSales(world, booth.seller, sales);
+    const page = await booth.seller.open('/health');
+    let bring = () => {};
+    const isAsked = new Promise<void>((resolve) => {
+      bring = resolve;
+    });
+    await page.context().route('**/v1/seller/sold-lately?*', async (route) => {
+      await isAsked;
+      await route.continue();
+    });
+    await page.goto('/home');
+    await expect(button(page, accept)).toBeVisible();
+    await isDrawn(page);
+    const before = await placeOf(button(page, accept));
+    bring();
+    await expect(today(page)).toContainText(sales[0]?.[0] === 0 ? '$90' : 'Nothing sold today');
+    await isDrawn(page);
+    const after = await placeOf(button(page, accept));
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+    await page.context().close();
+  }
 });
 
 test('a sale of a colleague shows by itself', async ({ people, world }) => {
@@ -668,6 +943,18 @@ test('with the keys: every answer can be reached, and nothing stands behind the 
 test.describe('while people can pay online', () => {
   test.use({ payments: 'on' });
 
+  test('the profit leads to the larger plan that has it', async ({ people, world }) => {
+    const booth = await busyBooth(people, world);
+    await addSales(world, booth.seller, [[0, 100, 60]]);
+    const page = await openHome(booth);
+    await button(page, 'Show profit').click();
+    await expect(today(page)).toContainText('This report is part of a larger plan.');
+    await expect(today(page).getByRole('link', { name: 'See the plan' })).toHaveAttribute(
+      'href',
+      '/seller/plan',
+    );
+  });
+
   test('a bid that one of the own cards can go to leads, each row with its own', async ({
     people,
     world,
@@ -693,6 +980,13 @@ test.describe('while people can pay online', () => {
       /Rui Hachimura.*15\+.*\$25.*\$19.*Sell for \$19/s,
     ]);
     await checkSizes(page, 'seller-home-payments');
+    // The three numbers of a card stand in one line, also where the list has two columns.
+    await page.setViewportSize({ width: 1_024, height: 768 });
+    await isDrawn(page);
+    const numbers = have(page).first().locator('dd');
+    expect((await placeOf(numbers.last())).y).toBe((await placeOf(numbers.first())).y);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await isDrawn(page);
 
     let sent = '';
     await page.context().route('**/v1/bids/*/accept', async (route) => {

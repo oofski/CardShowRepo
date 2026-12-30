@@ -21,7 +21,7 @@ import { findFocus, useIsWide } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { type Shop, usePayments } from '../../person.tsx';
+import { type Shop, usePayments, useSettings } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useChosenShow } from '../browse/the-show.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
@@ -29,11 +29,19 @@ import { useNews, useOffers } from '../deals/shop-offers.ts';
 import { NewTerms } from '../people/Legal.tsx';
 import { phoneZone } from '../shop/days.ts';
 import type { Sellable } from '../stock/SoldForm.tsx';
-import { linesOf } from '../stock/stock.ts';
+import { type Line, linesOf } from '../stock/stock.ts';
 import { Offers } from './Offers.tsx';
 import { AddMore, OwnCards, StockFacts } from './OwnCards.tsx';
 import { isSettled, Problems } from './Problems.tsx';
-import { boothsOf, onPhone, quietText, readDays, stockOfShop, toAnswer } from './shop-day.ts';
+import {
+  boothsOf,
+  holdOn,
+  onPhone,
+  quietText,
+  readDays,
+  stockOfShop,
+  toAnswer,
+} from './shop-day.ts';
 import { NoTitle } from './Title.tsx';
 import { Today } from './Today.tsx';
 import { useHasColumns } from './Waits.tsx';
@@ -67,6 +75,9 @@ type Open =
 export default function SellerHome({ shop }: { shop: Shop }) {
   const { sellerId } = shop;
   const payments = usePayments();
+  const plan = useSettings()?.plans.find((one) => one.plan === shop.plan);
+  // Before payments nobody can get a larger plan, and then a button would lead to nothing.
+  const hasProfit = shop.role === 'owner' && (payments || plan?.profitReport === true);
   const about = { now: now(), payments };
   const isWide = useIsWide();
   const hasColumns = useHasColumns();
@@ -131,11 +142,25 @@ export default function SellerHome({ shop }: { shop: Shop }) {
   useLayoutEffect(findFocus); // the title is another one with each part that comes
 
   const isWaiting = toDo.length > 0;
-  const hasWide = isWaiting || (isKnown && isStockKnown);
-  const isFew = isKnown && isStockKnown && !isWaiting && stock.forSale.length < FEW;
-  /** With no card at all the way to the first one is what the page is about. */
-  const isEmpty = isFew && lines.length === 0;
-  const does = isEmpty ? (
+  const { forSale, hidden } = stock;
+  const isFew = isKnown && isStockKnown && !isWaiting && forSale.length < FEW;
+  /** With no card at all the way to one is what the page is about. */
+  const isBare = isFew && forSale.length + hidden === 0;
+  // The sum does not know a sale of this phone yet, for a moment or until there is a connection.
+  const hasSold =
+    (days?.count ?? 0) > 0 ||
+    waiting.some((one) => one.kind === 'sale' && one.sellerId === sellerId);
+  /** Whether this is a new shop, or one that has sold all it had before this week. */
+  const isAsked = isBare && !hasSold && days !== undefined;
+  const before = useAnswer(
+    'GET /v1/sales',
+    isAsked ? { query: { as: 'seller', sellerId, limit: 1 } } : 'skip',
+  );
+  const bare = hasSold ? 'sold' : before.data?.sales.length === 0 ? 'new' : 'empty';
+  const hasWide = isWaiting || (isKnown && isStockKnown && (!isAsked || isSettled(before)));
+  /** Then nothing is more to the point, and otherwise the money of the last sales stands above it. */
+  const isAddFirst = isBare && !hasSold;
+  const does = isBare ? (
     <>
       <Button kind="main" href="/sell">
         Add a card
@@ -150,7 +175,12 @@ export default function SellerHome({ shop }: { shop: Shop }) {
       <Button href="/sell">Add a card</Button>
     </>
   );
-  const quiet = isKnown ? quietText(all, about) : undefined;
+  const holdOf = (line: Line) => holdOn(line, offers, copy, about.now);
+  /** One card alone says itself who has it on hold. */
+  const [only] = isWaiting || forSale.length !== 1 ? [] : forSale;
+  const said = only && holdOf(only)?.id;
+  const others = all.filter(({ id }) => id !== said);
+  const quiet = isKnown ? quietText(others, about) : undefined;
   // On a computer its place goes by what stands beside it, and it does not move once it is there.
   const hasWeek =
     days !== undefined &&
@@ -158,10 +188,10 @@ export default function SellerHome({ shop }: { shop: Shop }) {
     (!hasColumns || hasWanted !== undefined || copy.error !== null);
   const week = hasWeek && <Week key="week" days={days} />;
   // One card says its price itself.
-  const hasFacts = isKnown && isStockKnown && stock.forSale.length > (isWaiting ? 0 : 1) && (
+  const hasFacts = isKnown && isStockKnown && forSale.length > (isWaiting ? 0 : 1) && (
     <StockFacts stock={stock} isWhole={copy.isWhole} hasCount={isWaiting} />
   );
-  const hasMore = hasWanted === true || (isFew && !isEmpty);
+  const hasMore = hasWanted === true || (isFew && !isBare);
   let wide: ReactNode = null;
   if (isWaiting) {
     wide = (
@@ -172,7 +202,7 @@ export default function SellerHome({ shop }: { shop: Shop }) {
         onOpen={(what, offer, card) => setOpen({ what, offer, card })}
       />
     );
-  } else if (isEmpty) wide = <AddMore isFirst />;
+  } else if (hasWide && isBare) wide = <AddMore bare={bare} />;
   else if (hasWide) {
     wide = (
       <OwnCards
@@ -180,6 +210,8 @@ export default function SellerHome({ shop }: { shop: Shop }) {
         isWhole={copy.isWhole}
         booth={booths.booth}
         hasBooth={hasBooth}
+        holdOf={holdOf}
+        onEnd={offers.by.reload}
         onPrice={(itemId) => setOpen({ what: 'price', itemId })}
       />
     );
@@ -197,21 +229,22 @@ export default function SellerHome({ shop }: { shop: Shop }) {
       <Problems all={[sold, offers.by, stockAsked(copy)]} />
       <WorkingFor />
       <div className="desk">
-        {isEmpty && wide}
+        {isAddFirst && wide}
         <div className="desk-side">
           <Today
             booths={booths}
             days={days}
-            isOpen={!isSettled(sold)}
+            sold={sold}
+            isBelowThere={hasWide}
             unsent={onPhone(waiting, sellerId)}
-            isOwner={shop.role === 'owner'}
+            hasProfit={hasProfit}
           >
             {isWide && <div className="desk-does">{does}</div>}
           </Today>
           {hasColumns && hasFacts}
           {hasColumns && !hasMore && week}
         </div>
-        {!isEmpty && wide}
+        {!isAddFirst && wide}
         {quiet !== undefined && (
           <Link className="home-own desk-wide desk-quiet" href="/deals">
             <span>{quiet}</span>
@@ -220,7 +253,7 @@ export default function SellerHome({ shop }: { shop: Shop }) {
         )}
         {isKnown && isStockKnown && wantedPart && (
           <wantedPart.WantedHere
-            forSale={stock.forSale}
+            forSale={forSale}
             items={items}
             offers={all}
             sellerId={sellerId}
@@ -228,7 +261,7 @@ export default function SellerHome({ shop }: { shop: Shop }) {
             onOffer={(offer, card) => setOpen({ what: 'yes', offer, card })}
           />
         )}
-        {isFew && !isEmpty && <AddMore />}
+        {isFew && !isBare && <AddMore />}
         {(!hasColumns || hasMore) && week}
         {!hasColumns && hasFacts}
       </div>
