@@ -4,7 +4,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { IconButton } from './Button.tsx';
 
 interface SheetProps {
-  title: string;
+  title: ReactNode;
   isOpen: boolean;
   /** The person wants it closed: with the X, the key Escape, a tap beside it, or the back button of an Android phone. */
   onClose: () => void;

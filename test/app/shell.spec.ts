@@ -466,7 +466,7 @@ test('every screen opens without a server, once the app is there', async ({
     if (request.url().startsWith(APP)) asked.push(request.url());
   });
   const titles: Record<string, string> = { Cards: 'All cards', Collection: 'My collection' };
-  for (const name of ['Booths', 'Watching', 'Deals', 'Collection', 'Cards']) {
+  for (const name of ['Home', 'Booths', 'Watching', 'Collection', 'Cards']) {
     const title = titles[name] ?? name;
     const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
     await link.click();
@@ -507,7 +507,7 @@ test('each address opens for whom it is meant, and leads the others on', async (
     ['/seller/plan', 'Sell', '/sell'],
     ['/admin/reports', 'This is not here.'],
     ['/nothing/here', 'This is not here.'],
-    ['/welcome', 'All cards', '/cards'],
+    ['/welcome', 'Home', '/home'],
     ['/sign-in?next=//evil.example', 'All cards', '/cards'],
   ] as const) {
     await page.goto(APP + address);
@@ -1246,21 +1246,22 @@ test('news come while the page is open, and bring what they are about', async ({
     await route.fulfill({ response, json: { unread, isMore: false } });
   });
   const news = count(page, 'GET', '/v1/notifications/count');
-  const deals = count(page, 'GET', '/v1/deals');
+  // Of a buyer: the number at Home.
+  const waiting = count(page, 'GET', '/v1/me/waiting');
   await page.goto(`${APP}/cards`);
-  await expect.poll(() => [news(), deals()]).toEqual([1, 1]);
+  await expect.poll(() => [news(), waiting()]).toEqual([1, 1]);
   // The app counts the time from the last answer, so that has to be here before the clock goes on.
   await expect(page.getByRole('link', { name: 'News, 1 new' })).toBeVisible();
   await page.clock.fastForward(36_000);
   await expect.poll(news).toBe(2);
-  expect(deals()).toBe(1);
+  expect(waiting()).toBe(1);
   unread = 2;
   const next = page.getByRole('link', { name: 'News, 2 new' });
   await expect(async () => {
     await page.clock.fastForward(36_000);
     await expect(next).toBeVisible({ timeout: 1_000 });
   }).toPass();
-  await expect.poll(deals).toBe(2);
+  await expect.poll(waiting).toBe(2);
 });
 
 test('a stranger who taps a heart chooses a name, and then it is set', async ({ page }) => {

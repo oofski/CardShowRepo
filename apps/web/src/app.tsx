@@ -16,7 +16,7 @@ import { readUnsent, sendNow } from './offline/waiting.ts';
 import { ask, Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
 import { Empty } from './parts/Empty.tsx';
-import { CurrentTab, Frame } from './parts/Frame.tsx';
+import { CurrentTab, Frame, IsAsDrawn } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
@@ -333,6 +333,8 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   const who = useWho();
   const side = useSide();
   const hasShop = useShop() !== undefined;
+  const [isAsDrawn, setAsDrawn] = useState(true);
+  if (isAsDrawn && path !== page?.path) setAsDrawn(false);
   // A test person has no way in there, and whoever they are has one.
   const isForTeam = testing() !== undefined && FOR_TEAM.test(path);
   const admission = isForTeam || screen === undefined ? 'not_here' : admit(screen.who, who);
@@ -402,7 +404,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
   }
   return (
     <AddressContext value={address}>
-      <CurrentTab value={screen?.tab}>{content}</CurrentTab>
+      <IsAsDrawn value={isAsDrawn}>
+        <CurrentTab value={screen?.tab}>{content}</CurrentTab>
+      </IsAsDrawn>
     </AddressContext>
   );
 }

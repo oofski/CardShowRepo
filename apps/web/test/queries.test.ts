@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import {
   environmentManager,
   focusManager,
+  onlineManager,
   QueryClientProvider,
   QueryObserver,
 } from '@tanstack/react-query';
@@ -70,6 +71,20 @@ test('what loads for the first time while something changes shows how it is afte
   expect(page.getCurrentResult().data).toBe('after');
   expect(asked).toBe(2);
   leave();
+});
+
+test.each([
+  ['GET /v1/deals', true],
+  ['GET /v1/sales', true],
+  ['GET /v1/threads', true],
+  ['GET /v1/follows', false],
+] as const)('when %s has changed, what waits on Home has too: %s', async (route, isToo) => {
+  pretendBrowser();
+  const queries = createQueries();
+  const key = ['GET /v1/me/waiting', {}];
+  queries.setQueryData(key, 'known');
+  await loadChanged(queries, [route]);
+  expect(queries.getQueryState(key)?.isInvalidated).toBe(isToo);
 });
 
 test('a version that the API does not take any more is replaced', () => {
@@ -332,4 +347,31 @@ test('the settings stay on the phone for the next start', async () => {
   expect(kept).toEqual({
     settings: JSON.stringify({ api: KEPT_SINCE, answer: { of: 'GET /v1/settings' } }),
   });
+});
+
+test('an app that was opened without a connection asks again as soon as there is one', async () => {
+  pretendBrowser();
+  onTestFinished(() => onlineManager.setOnline(true));
+  vi.stubGlobal('navigator', { onLine: false });
+  const queries = createQueries();
+  queries.mount();
+  onTestFinished(() => queries.unmount());
+  let asked = 0;
+  const observer = new QueryObserver(queries, {
+    queryKey: ['GET /v1/follows', {}],
+    queryFn: () => {
+      asked += 1;
+      if (asked === 1) throw new ApiError('GET /v1/follows', 0);
+      return Promise.resolve('here');
+    },
+  });
+  onTestFinished(observer.subscribe(() => {}));
+  await vi.waitFor(() => {
+    expect(observer.getCurrentResult().status).toBe('error');
+  });
+  onlineManager.setOnline(true); // what the library does when the browser says so
+  await vi.waitFor(() => {
+    expect(observer.getCurrentResult().data).toBe('here');
+  });
+  expect(asked).toBe(2);
 });

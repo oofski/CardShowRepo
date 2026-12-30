@@ -74,7 +74,8 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
           );
         expect(new Set(names).size, path).toBe(names.length);
         await resize(page, 899);
-        await expect(cardSearch(page)).toHaveCount(path === '/cards' ? 1 : 0);
+        // A phone has it only where somebody looks for cards: on All cards and on Home.
+        await expect(cardSearch(page)).toHaveCount(['/cards', '/home'].includes(path) ? 1 : 0);
       });
     }
   });
@@ -164,7 +165,7 @@ test('the keys reach the search first, and then what the page has', async ({ peo
   // A new page begins at its heading, below the search.
   await expect(heading(page)).toBeFocused();
   await cardSearch(page).focus();
-  for (const name of [/^News/, 'Your account', 'Back']) {
+  for (const name of ['Look up a slab', /^News/, 'Your account', 'Back']) {
     await page.keyboard.press('Tab');
     await expect(page.locator(':focus')).toHaveAccessibleName(name);
   }
@@ -525,7 +526,7 @@ test('what is chosen has a line and not only a colour, also in high contrast', a
     for (const width of [390, 1_200]) {
       await resize(page, width);
       expect(await lineAt(tab('Watching'), '::before'), `${width} px`).toBe(3);
-      expect(await lineAt(tab('Deals'), '::before'), `${width} px`).toBe(0);
+      expect(await lineAt(tab('Collection'), '::before'), `${width} px`).toBe(0);
       expect(await lineAt(word('Cards'), '::after'), `${width} px`).toBe(3);
       expect(await lineAt(word('Sellers'), '::after'), `${width} px`).toBe(0);
     }

@@ -48,6 +48,8 @@ const DRAWINGS = {
     </>
   ),
   deals: <path d="M7 7h12l-3-3M17 17H5l3 3" />,
+  /** Along a line that leads to another page. */
+  forward: <path d="M5 12h14M13 6l6 6-6 6" />,
   flag: <path d="M6 21V4h12l-3 4.5 3 4.5H6" />,
   grid: (
     <>
@@ -60,6 +62,7 @@ const DRAWINGS = {
   heart: (
     <path d="M12 20.5S3.5 15.5 3.5 9.2A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.5 2.8c0 6.3-8.5 11.3-8.5 11.3z" />
   ),
+  home: <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

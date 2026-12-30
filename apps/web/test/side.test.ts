@@ -41,12 +41,12 @@ test('the choice belongs to one person, and goes when they sign out', () => {
 });
 
 test.each<[string, Parameters<typeof menuOf>, string]>([
-  ['a stranger', [], 'Cards, Booths, Sell, Watching, Deals'],
-  ['a buyer', ['buyer'], 'Cards, Booths, Watching, Deals, Collection'],
+  ['a stranger', [], 'Home, Cards, Booths, Sell, Watching'],
+  ['a buyer', ['buyer'], 'Home, Cards, Booths, Watching, Collection'],
   [
     'a buyer with a shop',
     ['buyer', { hasShop: true }],
-    'Cards, Booths, Watching, Deals, Collection',
+    'Home, Cards, Booths, Watching, Collection',
   ],
   ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Booths, Deals, Cards'],
   ['a seller without a shop', ['seller'], 'Sell, Deals, Booths, Watching, Cards'],
@@ -56,8 +56,12 @@ test.each<[string, Parameters<typeof menuOf>, string]>([
       .filter(({ only }) => !isPhone || only === undefined)
       .map(({ label }) => label)
       .join(', ');
-  // A phone has room for five. A computer also has the collection when it is none of them.
-  const all = entries.includes('Collection') ? entries : `${entries}, Collection`;
+  // A phone has room for five. A computer also has the deals of whoever buys, and the collection of whoever sells.
+  const all = {
+    stranger: entries,
+    buyer: entries.replace('Watching', 'Watching, Deals'),
+    seller: `${entries}, Collection`,
+  }[side ?? 'stranger'];
   expect(labels(false, true)).toBe(entries);
   expect(labels(true, true)).toBe(entries);
   expect(labels(false)).toBe(all);
@@ -75,10 +79,13 @@ test('each entry is marked on its own page, and each side begins at one of its e
 });
 
 test.each<[string, Side | undefined, string]>([
-  ['/cards', 'buyer', '/cards'],
-  ['/account', 'buyer', '/account'],
+  ['/home', 'buyer', '/home'],
+  ['/cards', 'buyer', '/home'],
+  ['/account', 'buyer', '/home'], // the person at the top of a page
+  ['/items/a', 'buyer', '/items/a'],
   ['/cards', 'seller', '/sell'],
-  ['/account', 'seller', '/sell'], // the person at the top of a page
+  ['/account', 'seller', '/sell'],
+  ['/home', 'seller', '/sell'],
   ['/items/a', 'seller', '/items/a'],
   ['/cards?q=vale', 'seller', '/cards?q=vale'],
   ['/cards', undefined, '/cards'],

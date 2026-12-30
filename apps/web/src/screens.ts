@@ -19,14 +19,16 @@ export type Audience =
   | 'admin';
 
 export type Tab =
+  | 'home'
   | 'cards'
   | 'booths'
   | 'sell'
   | 'inventory'
   | 'tables'
   | 'watching'
-  /** Only in the menu of a computer. On a phone it is a part of the page Watching. */
+  /** For sellers only in the menu of a computer. On a phone it is a part of the page Watching. */
   | 'collection'
+  /** For buyers only in the menu of a computer. On a phone Home has what waits. */
   | 'deals'
   /** Only for admins, and only in the menu of a computer. */
   | 'dashboard';
@@ -57,6 +59,7 @@ const at = (
  */
 export const SCREENS: readonly ScreenEntry[] = [
   // What everybody sees
+  at('/home', 'anyone', 'Home', () => import('./screens/home/home.tsx'), 'home'),
   at('/cards', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
   at('/items/{id}', 'anyone', 'Card', () => import('./screens/browse/card.tsx'), 'cards'),
   at(

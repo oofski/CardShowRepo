@@ -28,20 +28,22 @@ const entries = (page: Page) => menu(page).locator('li a').filter({ visible: tru
 const says = (page: Page, text: string) =>
   expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
 
-const STRANGER = ['Cards', 'Booths', 'Sell', 'Watching', 'Deals'];
-const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
+const STRANGER = ['Home', 'Cards', 'Booths', 'Sell', 'Watching'];
+const BUYER = ['Home', 'Cards', 'Booths', 'Watching', 'Collection'];
+/** A phone has what waits on Home, and a computer has the page as well. */
+const BUYER_WIDE = ['Home', 'Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
 const SELLER = ['Sell', 'Inventory', 'Booths', 'Deals', 'Cards'];
 const WITHOUT_SHOP = ['Sell', 'Deals', 'Booths', 'Watching', 'Cards'];
 
-/** A phone has room for five. A computer also has the collection when it is none of them. */
-const withMore = (page: Page, five: string[]) =>
-  (page.viewportSize()?.width ?? 0) < 900 || five.includes('Collection')
-    ? five
-    : [...five, 'Collection'];
+/** A phone has room for five. A computer also has the deals of whoever buys, and the collection of whoever sells. */
+function withMore(page: Page, five: string[]): string[] {
+  if ((page.viewportSize()?.width ?? 0) < 900 || five === STRANGER) return five;
+  return five === BUYER ? BUYER_WIDE : [...five, 'Collection'];
+}
 
 async function isBuyer(page: Page): Promise<void> {
   await expect(chip(page)).toHaveText('Buyer');
-  await expect(entries(page)).toHaveText(BUYER);
+  await expect(entries(page)).toHaveText(withMore(page, BUYER));
 }
 async function isSeller(page: Page, menuIs = SELLER): Promise<void> {
   await expect(chip(page)).toHaveText('Seller');
@@ -140,13 +142,13 @@ test('somebody new who wanted to see a card goes there, whatever they say', asyn
   await isSeller(page, WITHOUT_SHOP);
 });
 
-test('nobody has to answer: then they buy, and go on as before', async ({ page, people }) => {
+test('nobody has to answer: then they buy, and begin at Home', async ({ page, people }) => {
   await page.goto('/sign-in');
   await signIn(page, newAddress());
   await fillName(page);
   await people.adopt(page);
   await create(page).click();
-  await expect(page).toHaveURL('/cards');
+  await expect(page).toHaveURL('/home');
   await isBuyer(page);
 });
 
@@ -171,11 +173,11 @@ for (const width of [390, 1_440])
     await expect(page.locator('.toast')).toHaveCount(0);
 
     await change(page, 'I buy');
-    await expect(page).toHaveURL('/cards');
+    await expect(page).toHaveURL('/home');
     await expect(heading(page)).toBeFocused();
     await says(page, 'You are buying now.');
     await isBuyer(page);
-    await expect(menu(page).locator('[aria-current]')).toHaveText('Cards');
+    await expect(menu(page).locator('[aria-current]')).toHaveText('Home');
     await takePicture(page, 'side-buying');
     // It is no other account: every page is still there, and none of them changes the side.
     await page.goto(`/inventory/${card.id}`);
@@ -246,7 +248,7 @@ test('the side is also in the account, for a page that has no chip on a phone', 
   await takePicture(page, 'side-account');
   await row.click();
   await choice(page, 'I buy').click();
-  await expect(page).toHaveURL('/cards');
+  await expect(page).toHaveURL('/home');
   await isBuyer(page);
   await page.goto('/account');
   await expect(row).toHaveText('Buying or sellingBuyer');
@@ -288,7 +290,8 @@ test('without a connection the side changes too, and stays', async ({ people }) 
   await expect(page.getByRole('listitem').filter({ hasText: card.player })).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await change(page, 'I buy');
-  await expect(heading(page)).toHaveText('All cards');
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByRole('heading', { name: 'New card' })).toBeVisible();
   await cutConnection(page);
   await expect(page.getByText('No connection.', { exact: false }).first()).toBeVisible();
   await change(page, 'I sell');
@@ -386,7 +389,7 @@ test('the chip fits on every screen, also with large letters and a long name of 
   await expect(page.getByRole('listitem').filter({ hasText: player })).toBeVisible();
   for (const [side, paths] of [
     ['Seller', ['/inventory', '/seller/tables', '/deals', '/cards']],
-    ['Buyer', ['/cards', '/shows', '/watching']],
+    ['Buyer', ['/home', '/cards', '/shows', '/watching']],
   ] as const) {
     if (side === 'Buyer') await change(page, 'I buy');
     for (const path of paths) {
@@ -470,7 +473,7 @@ test('whoever turns a tablet while the sheet is open still has it, and can go on
   await chip(page).click();
   await page.setViewportSize(narrow);
   await choice(page, 'I buy').click();
-  await expect(page).toHaveURL('/cards');
+  await expect(page).toHaveURL('/home');
   await isBuyer(page);
 });
 
@@ -555,7 +558,7 @@ test('whoever searches on a small phone sees what they type', async ({ people })
 test('an admin has the dashboard in the menu of a computer on both sides', async ({ people }) => {
   const page = await (await people.addAdmin()).open('/cards');
   await page.setViewportSize({ width: 1_440, height: 900 });
-  await expect(entries(page)).toHaveText([...BUYER, 'Dashboard']);
+  await expect(entries(page)).toHaveText([...BUYER_WIDE, 'Dashboard']);
   await change(page, 'I sell');
   await expect(entries(page)).toHaveText([...WITHOUT_SHOP, 'Collection', 'Dashboard']);
   await menu(page).getByRole('link', { name: 'Dashboard' }).click();

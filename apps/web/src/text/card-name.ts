@@ -97,6 +97,10 @@ export function cardName({ card, sealedProduct, slab, serial }: Nameable): CardN
   return { ...lines, spoken: join([line1, line2, line3, gradeText(slab)], ', ') };
 }
 
+/** What kind of copy it is, for a line of its own: PSA 10, Raw, or Sealed for a box. */
+export const copyName = ({ sealedProduct, slab }: Nameable): string =>
+  sealedProduct ? 'Sealed' : (gradeText(slab) ?? 'Raw');
+
 /** 2023 Donruss Optic Preview Pink #311: what stands below the player on a page that is about one card. */
 export function cardLine(what: Nameable): string {
   const { card } = what;

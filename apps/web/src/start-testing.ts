@@ -15,7 +15,7 @@ export function startTesting(next: Testing, set: typeof write): void {
   // A test buyer who gets a shop stays a buyer until they choose, or they would sell below a bar that says "buyer".
   localStorage.setItem(`testing-u:${next[next.side]}:side`, JSON.stringify(next.side));
   set(next);
-  location.replace(next.side === 'buyer' ? '/cards' : '/inventory');
+  location.replace(next.side === 'buyer' ? '/home' : '/inventory');
 }
 
 /** Every tab can have a question of its own, and only one at a time. */
