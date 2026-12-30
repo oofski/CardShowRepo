@@ -13,6 +13,7 @@ import {
 
 import type { Show } from '../../api/schema.ts';
 import { type Asked, type AskedList, useAnswer } from '../../api/use-answer.ts';
+import { later } from '../../later.ts';
 import { mustShare } from '../../must-share.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
@@ -28,6 +29,7 @@ import { Heart } from '../../parts/Heart.tsx';
 import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { NotHere } from '../../parts/NotHere.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { PhoneTop } from '../../parts/PhoneTop.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { useWho } from '../../person.tsx';
@@ -48,6 +50,7 @@ import { findBooths } from '../browse/find-table.ts';
 import { ShowHead } from '../browse/ShowHead.tsx';
 import { useAtShow, useChosenShow, useShows } from '../browse/the-show.ts';
 import { useReadNews } from '../browse/use-read-news.ts';
+import { AnswerSheets, type Opened } from '../deals/AnswerSheets.tsx';
 import { Problems } from '../home/Problems.tsx';
 import { pickShow } from '../home/show-now.ts';
 import { BoothRows } from './BoothRows.tsx';
@@ -55,7 +58,7 @@ import { calendarFile, calendarName } from './calendar.ts';
 import { FindDock, type Typed } from './FindDock.tsx';
 import { Finder } from './Finder.tsx';
 import { useMinute } from './use-minute.ts';
-import { useWalk } from './use-walk.ts';
+import { useWalk, type Walk } from './use-walk.ts';
 import type { Booth } from './walk.ts';
 import { WalkList } from './WalkList.tsx';
 
@@ -146,7 +149,8 @@ function useTop(isAlone: boolean) {
   const isWide = useIsWide();
   if (isWide) return {};
   return {
-    ...(isAlone ? { back: '/shows' } : { top: <PhoneTop /> }),
+    ...(isAlone && { back: '/shows' }),
+    top: <PhoneTop hasSide={!isAlone} />,
     icons: <PersonIcons hasSide={false} />,
   };
 }
@@ -243,8 +247,14 @@ function OneShow({ show, drawn, isAlone, list, shows }: OneShowProps) {
   );
   const walk = useWalk(show, booths.data?.booths, now);
   const [typed, onTyped] = useTyped(id, drawn);
+  // Of the walk and of a booth that is found: one that is open stays when the list below it changes.
+  const [opened, setOpened] = useState<Opened>();
   useReadNews(id);
-  useNewDay(show, list.reload);
+  // What waits has the shows for the menu.
+  useNewDay(show, () => {
+    list.reload();
+    walk.reload();
+  });
   useLayoutEffect(findFocus); // a booth goes to the end of the list, and its button with it
 
   // On a computer the search above the page has it, and somebody can have typed there before this page was ready.
@@ -284,22 +294,24 @@ function OneShow({ show, drawn, isAlone, list, shows }: OneShowProps) {
     <Frame title="Show" hasOwnTitle {...useTop(isAlone)} {...(isPresent && { find })}>
       <div className={`show ${state}`}>
         {isFinding ? (
-          <Finder
-            text={typed.text}
-            asked={booths}
-            stops={stops ? [...stops.open, ...stops.done] : []}
-            cardsHref={cardsHref(typed.text.trim())}
-          />
+          <>
+            <Finder
+              text={typed.text}
+              asked={booths}
+              walk={walk}
+              cardsHref={cardsHref(typed.text.trim())}
+              onOpen={setOpened}
+            />
+            {walk.isPartial && <Missing walk={walk} />}
+          </>
         ) : (
           <>
             {!isPresent && <CardSearch />}
             {isPresent || isClosed ? (
               <ShowTitle show={show} now={now} heart={heart}>
-                <Problems all={walk.asked} />
+                <Missing walk={walk} />
                 {isClosed && <ShowHead show={show} />}
-                {isPresent && stops && !hasList && (
-                  <p className="show-nothing">Nothing from your list is here.</p>
-                )}
+                {isPresent && stops && !hasList && !walk.isPartial && <NothingHere />}
               </ShowTitle>
             ) : (
               <NextDay
@@ -308,9 +320,13 @@ function OneShow({ show, drawn, isAlone, list, shows }: OneShowProps) {
                 heart={heart}
                 appUrl={location.origin}
                 onRemind={(event) => {
-                  const file = new File([calendarFile(show, location.origin)], calendarName(show), {
-                    type: 'text/calendar',
-                  });
+                  const file = new File(
+                    [calendarFile(show, location.origin, now)],
+                    calendarName(show),
+                    {
+                      type: 'text/calendar',
+                    },
+                  );
                   if (!mustShare(file)) return; // the link has the same file
                   event.preventDefault();
                   // Whoever closes the list of apps has changed their mind.
@@ -323,14 +339,15 @@ function OneShow({ show, drawn, isAlone, list, shows }: OneShowProps) {
                 <Loading shapes="page" onAgain={walk.reload} />
               </div>
             )}
-            {hasList && isPresent && <WalkList walk={walk} stops={stops} />}
+            {hasList && isPresent && <WalkList walk={walk} stops={stops} onOpen={setOpened} />}
             {!isClosed && <AllBooths show={show} asked={booths} isPresent={isPresent} />}
             {!isPresent && (hasList || walk.asked.some(({ error }) => error !== null)) && (
               <div className="show-list">
-                <Problems all={walk.asked} />
-                {hasList && <WalkList walk={walk} stops={stops} isPlan />}
+                <Missing walk={walk} />
+                {hasList && <WalkList walk={walk} stops={stops} isPlan onOpen={setOpened} />}
               </div>
             )}
+            {!isPresent && !isClosed && stops && !hasList && <NothingHere isPlan />}
             {!isClosed && <Stranger next={isAlone ? `/shows/${id}` : '/shows'} />}
             {isPresent && (
               <section className="show-facts">
@@ -343,8 +360,54 @@ function OneShow({ show, drawn, isAlone, list, shows }: OneShowProps) {
         )}
         {isPresent && <FindDock showId={id} typed={typed} onTyped={onTyped} onEnter={onEnter} />}
       </div>
+      <AnswerSheets open={opened} offers={walk.offers} onOpen={setOpened} onEnd={walk.reload} />
     </Frame>
   );
+}
+
+/** What did not come. A list without their offers looks whole, so it has to say what can be wrong in it. */
+function Missing({ walk: { isPartial, asked, reload } }: { walk: Walk }) {
+  if (!isPartial) return <Problems all={asked} />;
+  return (
+    <Note
+      kind="bad"
+      text="Your offers did not load, so prices can be different."
+      action={{ label: 'Try again', onTap: reload }}
+    />
+  );
+}
+
+/** Only how many there are. Not the question of the want list itself: the library keeps that one as pages. */
+const HOW_MANY = { query: { limit: 1 } };
+const useWantSheet = later(() => import('../browse/WantSheet.tsx'));
+
+/** Nothing of their list is at this show. Whoever has no list yet reads how to begin one. */
+function NothingHere({ isPlan = false }: { isPlan?: boolean }) {
+  const follows = useAnswer('GET /v1/follows/ids', {});
+  const isWatching = follows.data?.follows.some(({ itemId }) => itemId !== null);
+  const wants = useAnswer('GET /v1/wants', isWatching === false ? HOW_MANY : 'skip');
+  const [isWanting, setWanting] = useState(false);
+  const part = useWantSheet(isWanting);
+  if (isWatching === false && wants.data?.count === 0) {
+    return (
+      <div className={isPlan ? 'show-start show-before' : 'show-start'}>
+        <p>Tap a heart on a card to see its booth here.</p>
+        <div className="show-line-below">
+          <span>Looking for one card?</span>
+          <Button onTap={() => setWanting(true)}>Tell us which one</Button>
+        </div>
+        {part && <part.WantSheet isOpen={isWanting} onClose={() => setWanting(false)} />}
+      </div>
+    );
+  }
+  const isKnown =
+    isWatching === true ||
+    wants.data !== undefined ||
+    [follows, wants].some(({ error }) => error !== null);
+  // Before the show only who comes is there, and nobody has asked for the list.
+  return isKnown && !isPlan ? (
+    <p className="show-nothing">Nothing from your list is here.</p>
+  ) : null;
 }
 
 function Stranger({ next }: { next: string }) {

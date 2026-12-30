@@ -3,38 +3,74 @@ import './answer-sheets.css';
 
 import type { CSSProperties } from 'react';
 
+import { now } from '../../api/clock.ts';
 import type { Offer } from '../../api/schema.ts';
+import { useAnswer } from '../../api/use-answer.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
-import { TimeLeft } from '../../parts/TimeLeft.tsx';
+import { TimeLeft, useSecondsLeft } from '../../parts/TimeLeft.tsx';
 import { useMe } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { tableParts, tableText } from '../../text/place.ts';
-import type { CardLook } from './YesSheet.tsx';
+import { offerState } from '../../text/states.ts';
+import { CardLine, type CardLook } from './CardLine.tsx';
 
 interface HoldSheetProps {
+  /** As it is by now, or missing while nothing is open. */
   offer: Offer | undefined;
+  /** The card is not on hold for them any more: it was let go or sold, or its time is over. */
+  isOver: boolean;
   card: CardLook;
   onEnd: () => void;
   onClose: () => void;
 }
 
-/** What a buyer holds across the booth: whose it is, the card, where, and what the two have agreed on. */
-export function HoldSheet({ offer, card, onEnd, onClose }: HoldSheetProps) {
+/** The clocks of a phone and of the API can be so far apart, see clock.ts. */
+const LATE_MS = 30_000;
+
+/**
+ * What a buyer holds across the booth: whose it is, the card, where, and what the two have agreed on. A seller takes it for
+ * true, so nothing of it stays when the hold is over. Without a connection the clock says that.
+ */
+export function HoldSheet({ offer, isOver, card, onEnd, onClose }: HoldSheetProps) {
   const name = useMe()?.displayName;
+  const end = offer?.hold?.expiresAt;
+  const isTimeUp = useSecondsLeft(end ? Date.parse(end) + LATE_MS : undefined, now) === 0;
+  const isHeld = !isOver && !(end && isTimeUp);
   return (
     <Sheet
       title={
-        <>
-          <small className="hold-for">On hold for</small> {name}
-        </>
+        isHeld ? (
+          <>
+            <small className="hold-for">On hold for</small> {name}
+          </>
+        ) : (
+          'The hold is over'
+        )
       }
       isOpen={offer !== undefined}
       onClose={onClose}
     >
-      {offer && <Held offer={offer} card={card} onEnd={onEnd} />}
+      {offer && isHeld && <Held offer={offer} card={card} onEnd={onEnd} />}
+      {offer && !isHeld && <Ended id={offer.id} card={card} />}
     </Sheet>
+  );
+}
+
+/** Why it is over is not in the list of what waits. Until that is here, the way to it is. */
+function Ended({ id, card }: { id: string; card: CardLook }) {
+  const { data } = useAnswer('GET /v1/offers/{offerId}', { path: { offerId: id } }, { goodFor: 0 });
+  return (
+    <>
+      <CardLine card={card} />
+      <p className="answer-says" role="status">
+        {data && !data.hold?.isActive && offerState(data, now()).text}
+      </p>
+      <Button kind="second" href={`/deals/offers/${id}`}>
+        See the offer
+      </Button>
+    </>
   );
 }
 

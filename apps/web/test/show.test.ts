@@ -7,7 +7,7 @@ import { showNow } from '../src/screens/home/show-now.ts';
 import { calendarFile, calendarHref } from '../src/screens/show/calendar.ts';
 import { closesIn, daysUntil } from '../src/screens/show/day.ts';
 import { handleOnSign } from '../src/screens/show/sign.ts';
-import { listStops, type Marks, toGo, whyText } from '../src/screens/show/walk.ts';
+import { listStops, type Marks, toGo, whatIsAt, whyText } from '../src/screens/show/walk.ts';
 
 // What Show mode says without a browser: the order of the walk, who stands at a number, and what the code on a sign means.
 
@@ -78,8 +78,9 @@ const walk = (
     marks = {},
     holds = [],
     booths = [],
-  }: { marks?: Marks; holds?: Offer[]; booths?: Booth[] } = {},
-) => listStops({ showId: SHOW, list: { cards, holds }, offers, booths, marks, now: NOW });
+    payments = false,
+  }: { marks?: Marks; holds?: Offer[]; booths?: Booth[]; payments?: boolean } = {},
+) => listStops({ showId: SHOW, list: { cards, holds }, offers, booths, marks, payments, now: NOW });
 const numbers = (stops: { tableNumber: string | null }[]) => stops.map((one) => one.tableNumber);
 
 test('where a clock runs one goes first, and then by number as people read it', () => {
@@ -153,6 +154,70 @@ test('a booth that is seen stays at the end when nothing of the list is there an
   expect(numbers(open)).toEqual(['7']);
   // The one at 9 has left the show, so there is nothing to say about it.
   expect(done).toMatchObject([{ tableNumber: '3', shop: 'Shop 3', cards: [], mark: 'got' }]);
+});
+
+test('the card that they have got is known, and the others at that booth go on', () => {
+  const offers = [offer('one', 'a', '7', held(18)), offer('two', 'b', '7', held(20))];
+  const marks: Marks = { 'booth-7': { is: 'got', runs: ['one', 'two'], card: 'a' } };
+  expect(walk([], offers, { marks }).done).toMatchObject([{ mark: 'got', got: 'a' }]);
+});
+
+test('an offer online is another price than that of the booth, and only while people can pay online', () => {
+  const cards = [card('a', '22'), card('b', '22'), card('c', '14')];
+  const online = (id: string, itemId: string, change: Partial<Offer> = {}) =>
+    offer(id, itemId, '22', { channel: 'online', shippingPaidBy: 'seller', ...change });
+  const offers = [
+    online('counter', 'b'),
+    online('own', 'c', { isYourTurn: false, amountCents: 7_500 }),
+    online('sold', 'a', { you: 'seller' }),
+  ];
+  const { open } = walk(cards, offers, { payments: true });
+  // Nobody has to be anywhere for it, so it changes nothing about the way, and no clock of a booth runs.
+  expect(numbers(open)).toEqual(['14', '22']);
+  expect(open[1]?.cards.map(({ id, kind, ends }) => [id, kind, ends])).toEqual([
+    ['b', 'listed', null],
+    ['a', 'listed', null],
+  ]);
+  const texts = open.map(({ cards: all }) => all.map(whyText));
+  expect(texts).toEqual([['You offered $75 online'], ['They ask $80 online', undefined]]);
+  const withShipping = online('counter', 'c', { shippingPaidBy: 'buyer', shippingCents: 500 });
+  const [stop] = walk([card('c', '14')], [withShipping], { payments: true }).open;
+  expect(stop?.cards.map(whyText)).toEqual(['They ask $80 online, and $5 for shipping']);
+  const off = walk(cards, offers).open.flatMap(({ cards: all }) => all.map(whyText));
+  expect(off).toEqual([undefined, undefined, undefined]);
+});
+
+const listingAt = (id: string, change: Partial<Listing> = {}) =>
+  ({ ...card(id, '7').listing, isOnHold: false, ...change }) as Listing;
+const here = (listings: Listing[], next: string | null = null) => ({ listings, next });
+test('whoever types a number sees their own cards as in the list, and as the booth has them now', () => {
+  const [stop] = walk(
+    [card('a', '7'), card('b', '7'), card('c', '7')],
+    [offer('counter', 'c', '7', { expiresAt: at(6) }), offer('hold', 'd', '7', held(18))],
+  ).open;
+  const own = stop?.cards ?? [];
+  const price = { state: 'amount', cents: 6_000 } as Listing['price'];
+  const now = [
+    listingAt('x', { isOnHold: true }),
+    listingAt('d', { isOnHold: true }),
+    listingAt('a', { price }),
+    listingAt('c'),
+    listingAt('y'),
+  ];
+  // Before the booth has answered, the list is all that somebody knows.
+  expect(whatIsAt(own, undefined)).toEqual({ own, others: [] });
+  const found = whatIsAt(own, here(now));
+  // "b" is not there any more. What runs out stands first, with the offer that says its price.
+  expect(found.own.map(({ id, kind }) => [id, kind])).toEqual([
+    ['c', 'counter'],
+    ['d', 'hold'],
+    ['a', 'listed'],
+  ]);
+  expect(found.own[2]?.listing?.price).toEqual(price);
+  // What somebody else has on hold comes last, and none of the own cards is there twice.
+  expect(found.others.map(({ id }) => id)).toEqual(['y', 'x']);
+  // A booth with more cards than that has not said that one is gone.
+  expect(whatIsAt(own, here(now, 'more')).own.map(({ id }) => id)).toEqual(['c', 'd', 'a', 'b']);
 });
 
 test.each([
@@ -289,8 +354,26 @@ test('in the last hour it says how long it is still open', () => {
   );
 });
 
-test('the file for the calendar has each day of the show, and rings the evening before', () => {
-  const file = calendarFile(coming, 'https://cards.example.com');
+const EARLY = Date.parse('2025-12-30T18:00:00Z');
+test.each([
+  ['ten days before', '2025-12-30T18:00:00Z', ['-P1D', '-PT2H']],
+  // The day before is over by then, and an alarm for it would never ring.
+  ['the evening before', '2026-01-09T02:00:00Z', ['-PT2H']],
+  ['in the morning', '2026-01-09T13:00:00Z', ['-PT2H']],
+  ['an hour before', '2026-01-09T15:00:00Z', ['PT0S']],
+])('a reminder that somebody takes %s still rings', (_, now, triggers) => {
+  const url = 'https://cards.example.com';
+  const lines = calendarFile(coming, url, Date.parse(now)).split('\r\n');
+  expect(lines.filter((line) => line.startsWith('TRIGGER'))).toEqual(
+    triggers.map((one) => `TRIGGER:${one}`),
+  );
+  const count = (line: string) => lines.filter((one) => one === line).length;
+  expect([count('BEGIN:VALARM'), count('END:VALARM')]).toEqual([triggers.length, triggers.length]);
+  expect(count('BEGIN:VEVENT')).toBe(2); // and each day is in it all the same
+});
+
+test('the file for the calendar has each day of the show, and rings before the first one', () => {
+  const file = calendarFile(coming, 'https://cards.example.com', EARLY);
   expect(file.endsWith('\r\n')).toBe(true);
   const lines = file.replaceAll('\r\n ', '').split('\r\n');
   expect(lines.slice(0, 3)).toEqual([
@@ -306,16 +389,20 @@ test('the file for the calendar has each day of the show, and rings the evening 
   expect(lines).toContain(String.raw`LOCATION:Fairview Hall\, Fairview\, TX`);
   expect(lines).toContain(`URL:https://cards.example.com/shows/${coming.id}`);
   expect(lines).toContain(`UID:${coming.id}-2026-01-09@cards.example.com`);
-  // Whoever has a day to prepare for it needs one reminder, and not one for each day.
-  expect(lines.filter((line) => line.startsWith('TRIGGER'))).toEqual(['TRIGGER:-P1D']);
+  // A day before, to prepare for it, and before the doors open. Not again for each day.
+  expect(lines.filter((line) => line.startsWith('TRIGGER'))).toEqual([
+    'TRIGGER:-P1D',
+    'TRIGGER:-PT2H',
+  ]);
   // No line is longer than 75 bytes, and none is cut inside of a letter.
   const long = calendarFile(
     { ...coming, name: 'Café Ünïcode '.repeat(12) },
     'https://cards.example.com',
+    EARLY,
   );
   for (const line of long.split('\r\n')) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
   expect(long.replaceAll('\r\n ', '')).toContain(`SUMMARY:${'Café Ünïcode '.repeat(12).trim()}`);
-  expect(decodeURIComponent(calendarHref(coming, 'https://cards.example.com'))).toBe(
+  expect(decodeURIComponent(calendarHref(coming, 'https://cards.example.com', EARLY))).toBe(
     `data:text/calendar;charset=utf-8,${file}`,
   );
 });

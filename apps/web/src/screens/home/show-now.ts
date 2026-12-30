@@ -27,6 +27,18 @@ export function showNow({ days, isOn, timeZone }: Timed, now: number): ShowNow {
   return { isOpen: false, text: isSoon ? `Opens ${day} at ${showHour(next.opens)}` : day };
 }
 
+const QUARTER_MS = 15 * 60_000;
+
+/**
+ * The next moment at which showNow() can say something else: the doors open or close, or a new day begins. Everywhere on
+ * earth that is at a quarter of an hour.
+ */
+export function nextChange({ days }: Pick<Timed, 'days'>, now: number): number {
+  const doors = days.flatMap((day) => [Date.parse(day.opensAt), Date.parse(day.closesAt)]);
+  const quarter = (Math.floor(now / QUARTER_MS) + 1) * QUARTER_MS;
+  return Math.min(quarter, ...doors.filter((time) => time > now));
+}
+
 /**
  * The show to speak of: the one where this phone is, or the only one that is on, or the next one. `several`: so many are
  * on, and nobody has said at which one they are.

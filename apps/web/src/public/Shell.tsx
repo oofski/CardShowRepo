@@ -10,7 +10,7 @@ import { VERSION } from '../version.ts';
 
 interface ShellProps {
   appName: string;
-  /** Without it the page has its <h1> itself, and a phone the logo or the arrow above it. */
+  /** Without it the page has its <h1> itself, and a phone the logo above it. */
   title?: string;
   tab: Tab;
   /** What the search of a computer finds here, when that is not every card, and at which show. */
@@ -89,11 +89,9 @@ export function Shell({
             </a>
           )}
           {isBare ? (
-            back === undefined && (
-              <div className="phone-top only-narrow">
-                <Brand appName={appName} />
-              </div>
-            )
+            <div className="phone-top only-narrow">
+              <Brand appName={appName} />
+            </div>
           ) : (
             <h1 className="title">{title}</h1>
           )}

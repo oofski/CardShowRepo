@@ -77,7 +77,7 @@ export function FindDock({ showId, typed, onTyped, onEnter }: FindDockProps) {
           }}
         />
         <button type="button" className="show-letters" onClick={change}>
-          {hasLetters ? 'Booth number' : 'Shop or card'}
+          {hasLetters ? 'Number' : 'Shop or card'}
         </button>
       </form>
       {isOn && <Button onTap={close}>Cancel</Button>}

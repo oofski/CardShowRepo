@@ -7,7 +7,6 @@ import type { Offer } from '../../api/schema.ts';
 import { useIsHere } from '../../here.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
@@ -17,15 +16,7 @@ import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { tableText } from '../../text/place.ts';
 import { spanText } from '../../text/states.ts';
 import { useAnswers } from './answers.ts';
-
-/** What the two sheets show of a card. */
-export interface CardLook {
-  name: string;
-  /** 2023 Donruss Optic Preview #311 Pink, PSA 10. Missing while only the text of the API is known. */
-  about?: string;
-  photo: string | null;
-  number: string | undefined;
-}
+import { CardLine, type CardLook } from './CardLine.tsx';
 
 interface YesSheetProps {
   /** The one that was tapped, or missing while nothing is open. */
@@ -64,13 +55,7 @@ function YesForm({ offer, isOver, card, onCounter, onClose }: YesSheetProps & { 
   }
   return (
     <>
-      <div className="answer-card">
-        <Picture className="answer-photo" src={card.photo} number={card.number} />
-        <p>
-          <b>{card.name}</b>
-          {card.about !== undefined && <span className="muted">{card.about}</span>}
-        </p>
-      </div>
+      <CardLine card={card} />
       <p className="answer-says">{whatFollows(offer, times)}</p>
       {isOver && !isSending && !isDone && (
         <Note kind="warn" text="This offer has changed. Close this and look at it again." />

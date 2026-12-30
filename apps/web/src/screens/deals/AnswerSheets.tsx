@@ -1,7 +1,7 @@
 'use client';
 import type { Offer } from '../../api/schema.ts';
 import { later } from '../../later.ts';
-import type { CardLook } from './YesSheet.tsx';
+import type { CardLook } from './CardLine.tsx';
 
 const useSheets = later(() => import('./answer-parts.ts'));
 /** Only for an offer online. It has the form for a payment card. */
@@ -44,7 +44,13 @@ export function AnswerSheets({ open, offers, onOpen, onEnd }: AnswerSheetsProps)
             onCounter={() => onOpen({ ...open, what: 'counter' })}
             onClose={close}
           />
-          <sheets.HoldSheet offer={at('hold')} card={open.card} onEnd={onEnd} onClose={close} />
+          <sheets.HoldSheet
+            offer={open.what === 'hold' ? current : undefined}
+            isOver={latest?.hold?.isActive !== true}
+            card={open.card}
+            onEnd={onEnd}
+            onClose={close}
+          />
           {current && (
             <sheets.CounterSheet
               offer={current}

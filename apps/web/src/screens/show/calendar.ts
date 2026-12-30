@@ -26,11 +26,24 @@ function fold(line: string): string {
   return parts.join('\r\n ');
 }
 
+const HOUR_MS = 60 * 60_000;
+/** A day before, when somebody can still pack what they want to trade, and before the doors open. */
+const ALARMS = [
+  { before: 24 * HOUR_MS, trigger: '-P1D' },
+  { before: 2 * HOUR_MS, trigger: '-PT2H' },
+];
+/** Only what can still ring. In the last two hours that is the moment when the show opens. */
+function alarmsFor(opensAt: string, now: number): string[] {
+  const left = Date.parse(opensAt) - now;
+  const triggers = ALARMS.filter(({ before }) => before < left).map(({ trigger }) => trigger);
+  return triggers.length > 0 ? triggers : ['PT0S'];
+}
+
 /**
- * A show for the calendar of a phone (RFC 5545), one entry for each of its days. It rings once, a day before the first one:
- * then somebody can still pack what they want to trade.
+ * A show for the calendar of a phone (RFC 5545), one entry for each of its days, with the alarms at the first one. The web
+ * server and the app write the same link: `now` only says which alarms are over.
  */
-export function calendarFile(show: Dated, appUrl: string): string {
+export function calendarFile(show: Dated, appUrl: string, now: number): string {
   const { id, name, venue, city, region, startsAt, days } = show;
   const lines = [
     'BEGIN:VCALENDAR',
@@ -39,7 +52,7 @@ export function calendarFile(show: Dated, appUrl: string): string {
     ...days.flatMap(({ date, opensAt, closesAt }, index) => [
       'BEGIN:VEVENT',
       `UID:${id}-${date}@${new URL(appUrl).hostname}`,
-      // It says when the entry was made. The same for everybody, so that the web server and the app write the same link.
+      // It says when the entry was made. The same for everybody, for the link.
       `DTSTAMP:${stamp(startsAt)}`,
       `DTSTART:${stamp(opensAt)}`,
       `DTEND:${stamp(closesAt)}`,
@@ -47,13 +60,13 @@ export function calendarFile(show: Dated, appUrl: string): string {
       `LOCATION:${clean(`${venue}, ${city}, ${region}`)}`,
       `URL:${appUrl}/shows/${id}`,
       ...(index === 0
-        ? [
+        ? alarmsFor(opensAt, now).flatMap((trigger) => [
             'BEGIN:VALARM',
             'ACTION:DISPLAY',
             `DESCRIPTION:${clean(name)}`,
-            'TRIGGER:-P1D',
+            `TRIGGER:${trigger}`,
             'END:VALARM',
-          ]
+          ])
         : []),
       'END:VEVENT',
     ]),
@@ -63,8 +76,8 @@ export function calendarFile(show: Dated, appUrl: string): string {
 }
 
 /** The same as a link, which also works before the app is there. */
-export const calendarHref = (show: Dated, appUrl: string): string =>
-  `data:text/calendar;charset=utf-8,${encodeURIComponent(calendarFile(show, appUrl))}`;
+export const calendarHref = (show: Dated, appUrl: string, now: number): string =>
+  `data:text/calendar;charset=utf-8,${encodeURIComponent(calendarFile(show, appUrl, now))}`;
 
 /** Fairview Card Show.ics, without signs that a phone does not take in a name. */
 export const calendarName = ({ name }: Pick<Show, 'name'>): string =>

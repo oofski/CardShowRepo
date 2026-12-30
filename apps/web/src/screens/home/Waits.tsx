@@ -17,7 +17,7 @@ import { tableText } from '../../text/place.ts';
 import { amountText, offerState, saleState, totalOf } from '../../text/states.ts';
 import { AnswerSheets, type Opened } from '../deals/AnswerSheets.tsx';
 import { useAnswers, useHandOver } from '../deals/answers.ts';
-import type { CardLook } from '../deals/YesSheet.tsx';
+import type { CardLook } from '../deals/CardLine.tsx';
 import { aboutText, numberOf } from './moves.ts';
 import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';

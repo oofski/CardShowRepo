@@ -61,7 +61,7 @@
   margin-top: 2px;
   font-size: var(--text-name);
 }
-.show-head > .stack {
+.show-head > :is(.stack, .note) {
   margin-top: var(--s4);
 }
 .show-nothing {
@@ -113,17 +113,49 @@
 }
 
 /* ---- The walk ---- */
+/* Nobody has a list yet. */
+.show-start {
+  margin-top: var(--s4);
+  font-size: var(--text-name);
+}
+.show-start p {
+  text-wrap: balance;
+}
+.show-before {
+  margin-top: 44px;
+}
+.show-start .show-line-below {
+  margin: 0;
+}
+.show-start .button {
+  margin: 0;
+  font-size: inherit;
+}
 .show-walk {
   margin-top: 18px;
 }
 .show-now {
   margin-top: 10px;
 }
+/* The words, the buttons below them, and the card beside both. */
 .show-next {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 124px;
+  grid-template: 'about photo' auto 'does photo' 1fr 'items items' auto / minmax(0, 1fr) 124px;
   column-gap: 18px;
   align-items: start;
+}
+.show-about {
+  grid-area: about;
+}
+.show-next > .show-does {
+  grid-area: does;
+}
+/* Two buttons need the whole width: "Show the seller" and "Seen" do not fit beside the card. */
+.show-next.show-runs {
+  grid-template-areas: 'about photo' 'does does' 'items items';
+}
+.show-next.show-runs > .show-does {
+  margin-top: 10px;
 }
 .show-place {
   display: block;
@@ -150,6 +182,7 @@
   line-height: 1.3;
 }
 .show-photo {
+  grid-area: photo;
   min-height: var(--tap); /* also with no photo and no number */
   color: inherit;
   text-decoration: none;
@@ -167,7 +200,7 @@
   min-height: var(--tap-main);
 }
 .show-next .show-items {
-  grid-column: 1 / -1;
+  grid-area: items;
   margin-top: 22px;
 }
 .show-then {
@@ -264,6 +297,15 @@
 .show-about .show-why {
   display: block;
 }
+/* The offer that runs online. */
+.show-online {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin: -8px 0;
+  font-weight: 600;
+  text-decoration: none;
+}
 /* What is seen: one line in grey, with a check. */
 .show-stop.done .show-number,
 .show-stop.done .show-shop,
@@ -284,6 +326,17 @@
 .show-ticks > .button.quiet {
   justify-content: flex-end;
   margin: 0;
+}
+/* What still runs there, below the name of the shop. */
+.show-clocks {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin-top: -6px;
+}
+.show-clocks .button {
+  margin: 0;
+  font-weight: 400;
+  text-align: left;
 }
 .show-mark {
   display: flex;
@@ -497,8 +550,8 @@
 .show-cards .price.words {
   font-size: var(--text-name);
 }
-.show-cards b,
-.show-cards .muted,
+.show-cards b:not(.keep),
+.show-cards :is(.muted, .show-why),
 .show-mine {
   display: block;
   line-height: 1.35;
@@ -508,10 +561,55 @@
   color: var(--blue);
   font-weight: 600;
 }
+.show-cards .show-cost {
+  display: block;
+  margin-top: var(--s2);
+  line-height: 1.25;
+}
+.show-cards .badge {
+  margin-top: var(--s1);
+}
+.show-cards .button {
+  margin-top: 10px;
+}
 /* Three beside each other: more do not fit above the keys. The rest is behind "See all". */
 @media (max-width: 639px) {
-  .show-cards > :nth-child(n + 4) {
+  .show-cards > :nth-child(n + 4 of :not(.show-runs)) {
     display: none;
+  }
+}
+/* Below a card there is no room for its button. So where something runs out, the words and the button stand beside it. */
+@media (max-width: 79.99rem) {
+  .show-cards > .show-runs {
+    --photo: max(28%, 5.4rem);
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template: auto 1fr / var(--photo) minmax(0, 1fr);
+    column-gap: 14px;
+    justify-items: start;
+  }
+  .show-cards > .show-runs > a {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 3;
+    grid-template: subgrid / subgrid;
+    justify-self: stretch;
+  }
+  .show-cards > .show-runs .home-stand {
+    grid-row: 1 / 3;
+  }
+  .show-cards > .show-runs .show-cost {
+    margin: 0;
+  }
+  .show-cards > .show-runs > .button {
+    grid-area: 2 / 2;
+    align-self: start;
+    min-height: 48px;
+  }
+}
+@media (min-width: 640px) and (max-width: 79.99rem) {
+  .show-cards > .show-runs {
+    --photo: 8.5rem;
+    column-gap: 32px;
   }
 }
 
@@ -546,21 +644,48 @@
   }
   .show-field {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--s2) var(--s4);
   }
   .show-field > .button {
     margin: 0;
   }
+  /* The ground of the field lies below the way to letters too. With large letters that goes to a second line. */
   .show-field .search {
+    --icon: 52px;
+    --words: 7.9rem; /* so wide is "Booth number" */
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     max-width: none;
+    border-radius: 28px;
+    background: var(--hall-field);
+  }
+  .show-dock.typing .search {
+    --icon: 46px;
+    --words: 3.2rem;
+    flex-basis: 7.2rem;
+    min-width: 0;
+  }
+  .show-dock.typing .show-letters {
+    padding-inline: 4px 16px;
+  }
+  .show-field .search:has(input:focus-visible) {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--surface);
   }
   .show-field input {
-    height: 56px;
-    padding: 0 min(9.6rem, 42%) 0 52px;
-    background: var(--hall-field);
+    flex: 1 1 calc(var(--words) + var(--icon));
+    width: 0;
+    min-width: 0;
+    height: auto;
+    min-height: 56px;
+    padding: 0 0 0 var(--icon);
+    outline: 0;
+    background: none;
+    box-shadow: none;
     font-size: 1.25rem;
     font-weight: 500;
   }
@@ -569,19 +694,19 @@
     font-weight: 400;
   }
   .show-field .icon {
-    top: calc(50% - 12px);
+    top: 16px;
     left: 18px;
     width: 24px;
     height: 24px;
     color: var(--ink);
   }
   .show-letters {
-    position: absolute;
-    inset: 0 0 0 auto;
     display: inline-flex;
+    flex: none;
     align-items: center;
-    max-width: min(9.6rem, 42%);
-    padding: 0 18px 0 var(--s2);
+    min-height: 56px;
+    margin-left: auto;
+    padding: 0 18px 0 6px;
     border: 0;
     border-radius: var(--r-pill);
     background: none;
@@ -589,7 +714,7 @@
     font-size: var(--text-m);
     font-weight: 600;
     line-height: 1.2;
-    text-align: right;
+    white-space: nowrap;
   }
   .show-scans {
     display: grid;
@@ -646,8 +771,14 @@
     display: none;
   }
   /* "Booth number" fits beside the way to letters. */
+  .show-field .search {
+    --icon: 46px;
+    --words: 7.1rem;
+  }
+  .show-dock.typing .search {
+    --icon: 42px;
+  }
   .show-field input {
-    padding-left: 46px;
     font-size: 1.125rem;
   }
   .show-field .search .icon {
@@ -673,6 +804,7 @@
 @media (max-width: 639px) {
   .show-walk,
   .show-all,
+  .show-found,
   .show-more {
     container-type: inline-size;
   }
@@ -690,14 +822,19 @@
     .show-stop.done .show-booth {
       grid-column: 1;
     }
-    .show-ticks {
+    .show-ticks,
+    .show-clocks {
       margin-left: var(--number-column);
+    }
+    .show-stop.done > :is(.show-clocks, .note) {
+      grid-column: 1;
     }
   }
   /* Letters nearly twice as large. */
   @container (max-width: 14rem) {
-    .show-next {
-      grid-template-columns: minmax(0, 1fr);
+    .show-next,
+    .show-next.show-runs {
+      grid-template: 'about' 'does' 'photo' 'items' / minmax(0, 1fr);
     }
     .show-photo {
       width: 124px;
@@ -714,6 +851,12 @@
     .show-ticks {
       justify-self: start;
       margin: var(--s2) 0 0;
+    }
+    .show-clocks {
+      margin-left: 0;
+    }
+    .show-found .show-part {
+      flex-wrap: wrap;
     }
     .show-booths a {
       grid-template-columns: var(--number-column) minmax(0, 1fr);
@@ -740,12 +883,10 @@
 
 /* ---- From 640 on ---- */
 @media (min-width: 640px) {
-  .show-next {
-    grid-template-columns: 180px minmax(0, 1fr);
+  .show-next,
+  .show-next.show-runs {
+    grid-template: 'photo about' auto 'photo does' 1fr 'items items' auto / 180px minmax(0, 1fr);
     column-gap: 36px;
-  }
-  .show-photo {
-    order: -1;
   }
   .show-place .show-number {
     font-size: 4.5rem;
@@ -832,8 +973,9 @@
     margin-top: 0;
     padding-bottom: 30px;
   }
-  .show-next {
-    grid-template-columns: minmax(0, 1fr);
+  .show-next,
+  .show-next.show-runs {
+    grid-template: 'photo' 'about' 'does' 'items' / minmax(0, 1fr);
   }
   .show-photo {
     width: min(200px, 100%);
@@ -842,7 +984,8 @@
     margin: 22px 0 6px -3px;
     font-size: var(--price-page);
   }
-  .show-does {
+  .show-does,
+  .show-next.show-runs > .show-does {
     margin-top: 18px;
   }
   .show-item > a {

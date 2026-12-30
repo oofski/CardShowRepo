@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { Listing } from '../../api/schema.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
+import { Badge } from '../../parts/Badge.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { Refused } from '../../parts/Refused.tsx';
@@ -13,7 +14,10 @@ import { findBooths } from '../browse/find-table.ts';
 import { numberOf } from '../home/moves.ts';
 import { Stand } from '../home/Stand.tsx';
 import { BoothRows } from './BoothRows.tsx';
-import type { Booth, Stop } from './walk.ts';
+import { Answer, type OnOpen, Why } from './Item.tsx';
+import { useLook } from './on-list.ts';
+import type { Walk } from './use-walk.ts';
+import { type Booth, type OnList, type Stop, whatIsAt, whyText } from './walk.ts';
 
 /** So many cards of a booth stand beside each other on a computer. A phone shows three. */
 const FIRST_CARDS = 5;
@@ -26,13 +30,14 @@ interface FinderProps {
   text: string;
   /** All of the show. */
   asked: Asked<{ booths: Booth[] }>;
-  stops: readonly Stop[];
+  walk: Walk;
   /** All cards at the show with these words. */
   cardsHref: string;
+  onOpen: OnOpen;
 }
 
 /** What somebody types at a show. A number shows the booth itself at once, and letters the shops. */
-export function Finder({ text, asked, stops, cardsHref }: FinderProps) {
+export function Finder({ text, asked, walk, cardsHref, onOpen }: FinderProps) {
   const words = text.trim();
   const isSettled = useIsSettled(words);
   const { data, error } = asked;
@@ -45,6 +50,7 @@ export function Finder({ text, asked, stops, cardsHref }: FinderProps) {
   const shown = exact.length > MOST_EXACT ? [] : exact;
   const rows = exact.length > MOST_EXACT ? [...exact, ...others] : others;
   const isNothing = exact.length + others.length === 0;
+  const stops = [...(walk.stops?.open ?? []), ...(walk.stops?.done ?? [])];
   return (
     <>
       {shown.map((booth, index) => (
@@ -54,6 +60,8 @@ export function Finder({ text, asked, stops, cardsHref }: FinderProps) {
           stop={stops.find(({ id }) => id === booth.id)}
           isFirst={index === 0}
           mayAsk={isSettled}
+          walk={walk}
+          onOpen={onOpen}
         />
       ))}
       {isNothing && (
@@ -123,18 +131,24 @@ function Found({
   stop,
   isFirst,
   mayAsk,
+  walk,
+  onOpen,
 }: {
   booth: Booth;
   stop: Stop | undefined;
   isFirst: boolean;
   mayAsk: boolean;
+  walk: Walk;
+  onOpen: OnOpen;
 }) {
   const query = { boothId: id, limit: FIRST_CARDS };
   const first = useAnswer('GET /v1/listings', mayAsk && itemCount > 0 ? { query } : 'skip');
-  const own = (stop?.cards ?? []).flatMap(({ listing }) => (listing ? [listing] : []));
-  const isOwn = new Set(own.map((listing) => listing.id));
-  const others = (first.data?.listings ?? []).filter((listing) => !isOwn.has(listing.id));
-  const cards = [...own, ...others].slice(0, FIRST_CARDS);
+  const { own, others } = whatIsAt(stop?.cards ?? [], first.data);
+  // Without the own list nobody knows whether a price is the one for this person.
+  const count = walk.isLoading ? 0 : own.length + others.length;
+  // The list of booths is a little older than what the booth has said itself.
+  const isEmpty = itemCount === 0 || first.data?.listings.length === 0;
+  const total = Math.max(itemCount, first.data?.listings.length ?? 0);
   const { word, number } =
     tableNumber === null ? { word: '', number: '' } : tableParts(tableNumber);
   return (
@@ -148,41 +162,98 @@ function Found({
             {seller.displayName}
           </Link>
         </Title>
-        {itemCount > 0 && (
+        {!isEmpty && (
           <Link className="button quiet" href={`/booths/${id}`}>
             <span>
-              See all {itemCount.toLocaleString('en-US')}
+              See all {total.toLocaleString('en-US')}
               <span className="sr"> cards of {seller.displayName}</span>
             </span>
           </Link>
         )}
       </div>
-      {itemCount === 0 ? (
-        <p className="muted">No cards are at this booth yet.</p>
-      ) : (
-        <>
-          {cards.length > 0 && (
-            <ul className="show-cards">
-              {cards.map((listing) => (
-                <CardAt key={listing.id} listing={listing} isOnList={isOwn.has(listing.id)} />
-              ))}
-            </ul>
-          )}
-          {cards.length === 0 && first.error === null && (
-            <div className="show-cards shapes" aria-hidden="true">
-              {[0, 1, 2].map((one) => (
-                <div key={one} className="shape tiles" />
-              ))}
-            </div>
-          )}
-          <Refused by={first} onAgain={first.reload} />
-        </>
+      {count > 0 && (
+        <ul className="show-cards">
+          {own.slice(0, FIRST_CARDS).map((card, index) => (
+            <OwnCard
+              key={card.id}
+              card={card}
+              isMain={isFirst && index === 0}
+              walk={walk}
+              onOpen={onOpen}
+            />
+          ))}
+          {others.slice(0, Math.max(0, FIRST_CARDS - own.length)).map((listing) => (
+            <CardAt key={listing.id} listing={listing} />
+          ))}
+        </ul>
       )}
+      {count === 0 && isEmpty && (
+        <p className="muted">
+          {itemCount === 0 ? 'No cards are at this booth yet.' : 'No card is left at this booth.'}
+        </p>
+      )}
+      {count === 0 && !isEmpty && first.error === null && (
+        <div className="show-cards shapes" aria-hidden="true">
+          {[0, 1, 2].map((one) => (
+            <div key={one} className="shape tiles" />
+          ))}
+        </div>
+      )}
+      <Refused by={first} onAgain={first.reload} />
     </section>
   );
 }
 
-const CardAt = ({ listing, isOnList }: { listing: Listing; isOnList: boolean }) => (
+/** A card of their list. Where something runs out it says what the list says, with the same button. */
+function OwnCard({
+  card,
+  isMain,
+  walk,
+  onOpen,
+}: {
+  card: OnList;
+  isMain: boolean;
+  walk: Walk;
+  onOpen: OnOpen;
+}) {
+  const look = useLook(card);
+  const { kind, listing, online } = card;
+  const isRunning = card.ends !== null;
+  return (
+    <li className={isRunning ? 'show-runs' : undefined}>
+      <Link href={look.href}>
+        <Stand src={look.large} number={look.number} onBroken={walk.reload} />
+        <span>
+          {listing && !isRunning ? (
+            <Price price={listing.price} />
+          ) : (
+            <span className="show-cost">
+              {look.price}
+              {kind === 'counter' && ' for you'}
+            </span>
+          )}
+          <b>{look.name}</b>
+          <span className="muted">{look.grade}</span>
+          {isRunning ? (
+            <Why card={card} onEnd={walk.reload} hasPrice />
+          ) : listing?.isOnHold ? (
+            <OnHold />
+          ) : (
+            <span className="show-mine">
+              {kind === 'offered' || online ? whyText(card) : 'On your list'}
+            </span>
+          )}
+        </span>
+      </Link>
+      <Answer card={card} look={look} kind={isMain ? 'main' : 'second'} onOpen={onOpen} />
+    </li>
+  );
+}
+
+/** For somebody else. */
+const OnHold = () => <Badge kind="warn">On hold</Badge>;
+
+const CardAt = ({ listing }: { listing: Listing }) => (
   <li>
     <Link href={`/items/${listing.id}`}>
       <Stand src={listing.photo?.large} number={numberOf(listing)} />
@@ -190,7 +261,7 @@ const CardAt = ({ listing, isOnList }: { listing: Listing; isOnList: boolean }) 
         <Price price={listing.price} />
         <b>{cardName(listing).line1}</b>
         <span className="muted">{copyName(listing)}</span>
-        {isOnList && <span className="show-mine">On your list</span>}
+        {listing.isOnHold && <OnHold />}
       </span>
     </Link>
   </li>

@@ -12,13 +12,13 @@ if (typeof Image === 'function') {
   new Image().src = new URL('../../logo/logo-cobalt.svg', import.meta.url).href;
 }
 
-/** For the `top` of <Frame> on a phone, on the pages that begin in the menu and have no title there. */
-export function PhoneTop() {
+/** For the `top` of <Frame> on a phone, where the page has its title below it. `hasSide`: false beside an arrow. */
+export function PhoneTop({ hasSide = true }: { hasSide?: boolean }) {
   const { appName } = useServices().app;
   return (
     <div className="phone-top">
       <Brand appName={appName} />
-      <SideChip />
+      {hasSide && <SideChip />}
     </div>
   );
 }

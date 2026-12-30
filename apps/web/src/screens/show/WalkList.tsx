@@ -1,32 +1,29 @@
 'use client';
-import { type ReactNode, useState } from 'react';
-
 import { Button } from '../../parts/Button.tsx';
 import { Icon } from '../../parts/icons.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { Link } from '../../router.tsx';
-import { AnswerSheets, type Opened } from '../deals/AnswerSheets.tsx';
 import { Stand } from '../home/Stand.tsx';
 import { BoothNumber, spokenBooth } from './BoothNumber.tsx';
 import { useGotIt } from './got-it.ts';
-import { type Look, useLook } from './on-list.ts';
+import { Answer, Clock, Item, type OnOpen, Why } from './Item.tsx';
+import { useLook } from './on-list.ts';
 import type { Walk } from './use-walk.ts';
-import { type OnList, type Stop, toGo, whyText } from './walk.ts';
+import { type OnList, type Stop, toGo } from './walk.ts';
 
 interface WalkListProps {
   walk: Walk;
   stops: NonNullable<Walk['stops']>;
   /** For a show that is still to come: nothing is seen yet, and no booth is the next one. */
   isPlan?: boolean;
+  onOpen: OnOpen;
 }
 
 /** The own list from booth to booth. The next one is large, and what is seen stands at the end. */
-export function WalkList({ walk, stops: { open, done }, isPlan = false }: WalkListProps) {
-  const [opened, setOpened] = useState<Opened>();
+export function WalkList({ walk, stops: { open, done }, isPlan = false, onOpen }: WalkListProps) {
   const [next, ...others] = isPlan ? [undefined, ...open] : open;
   const count = open.reduce((sum, { cards }) => sum + cards.length, 0);
-  const each = { walk, onOpen: setOpened };
+  const each = { walk, onOpen };
   return (
     <section className={isPlan ? 'show-walk plan' : 'show-walk'} aria-labelledby="walk">
       <div className="show-part">
@@ -46,11 +43,10 @@ export function WalkList({ walk, stops: { open, done }, isPlan = false }: WalkLi
             (stop) => stop && <OneStop key={stop.id} stop={stop} isPlan={isPlan} {...each} />,
           )}
           {done.map((stop) => (
-            <DoneStop key={stop.id} stop={stop} walk={walk} />
+            <DoneStop key={stop.id} stop={stop} {...each} />
           ))}
         </ol>
       )}
-      <AnswerSheets open={opened} offers={walk.offers} onOpen={setOpened} onEnd={walk.reload} />
     </section>
   );
 }
@@ -58,7 +54,7 @@ export function WalkList({ walk, stops: { open, done }, isPlan = false }: WalkLi
 interface StopProps {
   stop: Stop;
   walk: Walk;
-  onOpen: (open: Opened) => void;
+  onOpen: OnOpen;
 }
 
 function Seen({ stop, walk }: Pick<StopProps, 'stop' | 'walk'>) {
@@ -90,8 +86,9 @@ function Large({
 }: StopProps & { card: OnList; others: readonly OnList[] }) {
   const look = useLook(card);
   const { id, tableNumber, shop } = stop;
+  const why = <Why card={card} onEnd={walk.reload} hasPrice />;
   return (
-    <li className="show-next">
+    <li className={card.ends === null ? 'show-next' : 'show-next show-runs'}>
       <div className="show-about">
         <Link className="show-place" href={`/booths/${id}`}>
           <BoothNumber tableNumber={tableNumber} />
@@ -114,11 +111,17 @@ function Large({
             {card.kind === 'counter' && ' for you'}
           </p>
         )}
-        <Why card={card} onEnd={walk.reload} isLarge />
-        <div className="show-does">
-          <Answer card={card} look={look} kind="main" onOpen={onOpen} />
-          <Seen stop={stop} walk={walk} />
-        </div>
+        {card.kind === 'listed' && card.online ? (
+          <Link className="show-online" href={look.href}>
+            {why}
+          </Link>
+        ) : (
+          why
+        )}
+      </div>
+      <div className="show-does">
+        <Answer card={card} look={look} kind="main" onOpen={onOpen} />
+        <Seen stop={stop} walk={walk} />
       </div>
       <Link className="show-photo" href={look.href}>
         <span className="sr">{look.name}</span>
@@ -159,11 +162,12 @@ const StopHead = ({ stop: { id, tableNumber, shop } }: { stop: Stop }) => (
   </Link>
 );
 
-/** One line in grey. A tap on what it says takes it back. */
-function DoneStop({ stop, walk }: Pick<StopProps, 'stop' | 'walk'>) {
-  const { mark } = stop;
+/** One line in grey, and what still runs there. A tap on what it says takes it back. */
+function DoneStop({ stop, walk, onOpen }: StopProps) {
+  const { mark, cards } = stop;
   const spoken = spokenBooth(stop.tableNumber, stop.shop);
-  const { got, problems } = useGotIt(stop, () => walk.setMark(stop, 'got'));
+  const { got, problems } = useGotIt(stop, (cardId) => walk.setMark(stop, 'got', cardId));
+  const running = cards.filter(({ id, ends }) => ends !== null && id !== stop.got);
   return (
     <li className="show-stop done">
       <StopHead stop={stop} />
@@ -184,84 +188,22 @@ function DoneStop({ stop, walk }: Pick<StopProps, 'stop' | 'walk'>) {
           </Button>
         )}
       </div>
+      {running.length > 0 && (
+        <ul className="show-clocks">
+          {running.map((card) => (
+            <Clock
+              key={card.id}
+              card={card}
+              walk={walk}
+              hasName={running.length > 1}
+              onOpen={onOpen}
+            />
+          ))}
+        </ul>
+      )}
       {problems.map((by) => (
         <Refused key={by.route} by={by} />
       ))}
     </li>
-  );
-}
-
-/** One card of a booth. All of its line opens it, and only the button does what it says. */
-function Item({ card, walk, onOpen }: { card: OnList; walk: Walk; onOpen: StopProps['onOpen'] }) {
-  const look = useLook(card);
-  return (
-    <li className="show-item">
-      <Link href={look.href}>
-        <Stand src={look.photo} number={look.number} onBroken={walk.reload} />
-        <span className="show-words">
-          <b>{look.name}</b>
-          {look.grade !== '' && <span className="muted">{look.grade}</span>}
-          <Why card={card} onEnd={walk.reload} price={look.price} />
-        </span>
-        {look.price !== undefined && <span className="show-cost">{look.price}</span>}
-      </Link>
-      <Answer card={card} look={look} kind="second" onOpen={onOpen} />
-    </li>
-  );
-}
-
-/** What runs out, or why it is in the list. */
-function Why({
-  card,
-  price,
-  isLarge = false,
-  onEnd,
-}: {
-  card: OnList;
-  price?: string | undefined;
-  isLarge?: boolean;
-  onEnd: () => void;
-}): ReactNode {
-  const { kind, ends } = card;
-  const left = ends !== null && (
-    <b className="keep">
-      <TimeLeft until={ends} onEnd={onEnd} />
-    </b>
-  );
-  if (kind === 'counter') {
-    return (
-      <span className="show-why">
-        {!isLarge && <b>{price} for you, </b>}
-        {left}
-      </span>
-    );
-  }
-  if (kind === 'hold') return <span className="show-why">On hold for you, {left}</span>;
-  const text = whyText(card);
-  return text === undefined ? null : <span className="show-why">{text}</span>;
-}
-
-/** What somebody can do about it on the way. A yes asks first, and a hold is something to show. */
-function Answer({
-  card: { kind, offer },
-  look,
-  kind: weight,
-  onOpen,
-}: {
-  card: OnList;
-  look: Look;
-  kind: 'main' | 'second';
-  onOpen: StopProps['onOpen'];
-}) {
-  if (offer === undefined || kind === 'offered' || kind === 'listed') return null;
-  const isHold = kind === 'hold';
-  return (
-    <Button
-      kind={weight}
-      onTap={() => onOpen({ what: isHold ? 'hold' : 'yes', offer, card: look })}
-    >
-      {isHold ? 'Show the seller' : `Accept ${look.price}`}
-      <span className="sr">, {look.name}</span>
-    </Button>
   );
 }

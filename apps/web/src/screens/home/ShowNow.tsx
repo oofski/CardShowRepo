@@ -1,20 +1,37 @@
 'use client';
 import './show-now.css';
 
+import { useEffect, useReducer } from 'react';
+
 import { now } from '../../api/clock.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { Icon } from '../../parts/icons.tsx';
 import { useSide } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useChosenShow, useShows } from '../browse/the-show.ts';
-import { inLine, pickShow, showNow } from './show-now.ts';
+import { inLine, nextChange, pickShow, showNow } from './show-now.ts';
 
-/** Whoever is signed in has them with what waits for them, so nobody asks twice. */
+/** Whoever is signed in has them with what waits for them, so nobody asks twice. One can have ended since then. */
 function usePresentShows() {
   const isIn = useSide() !== undefined;
   const waiting = useAnswer('GET /v1/me/waiting', isIn ? {} : 'skip').data;
   const { shows } = useShows(!isIn);
-  return isIn ? (waiting?.shows ?? []) : shows;
+  const present = (isIn ? (waiting?.shows ?? []) : shows).filter(
+    ({ endsAt }) => Date.parse(endsAt) > now(),
+  );
+  const [first] = present;
+  useClock(first && Math.min(...present.map((show) => nextChange(show, now()))));
+  return present;
+}
+
+/** Draws the part again at this time. On a quiet day nothing else would do it, and "Open until" would stay all night. */
+function useClock(until: number | undefined): void {
+  const [drawn, drawAgain] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    if (until === undefined) return;
+    const timer = setTimeout(drawAgain, Math.max(until - now(), 0));
+    return () => clearTimeout(timer);
+  }, [until, drawn]); // also when it was a moment too early
 }
 
 /** What to say about the show that is on, or about the next one: the same that /shows opens. Undefined when there is none, or nobody knows yet. */

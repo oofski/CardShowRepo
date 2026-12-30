@@ -805,7 +805,11 @@ test('the last hour, and the night between two days', async ({ people, world }) 
 
 test('nothing of the list is here: all booths come up', async ({ people }) => {
   await addHall(people);
-  const page = await (await people.addPerson()).open('/shows');
+  const buyer = await people.addPerson();
+  // They have a list. Whoever has none reads how to begin one (show-changes.spec.ts).
+  const { id: itemId } = await people.addItem(await people.addSeller({ table: null }));
+  await buyer.ask('POST /v1/follows', { body: { itemId } });
+  const page = await buyer.open('/shows');
   await expect(page.getByText('Nothing from your list is here.')).toBeVisible();
   await expect(page.locator('.show-walk')).toHaveCount(0);
   await expect(booths(page).first()).toBeInViewport({ ratio: 1 });

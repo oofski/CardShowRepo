@@ -87,7 +87,7 @@ export function NextDay({
         <a
           className="button main"
           download={calendarName(show)}
-          href={calendarHref(show, appUrl)}
+          href={calendarHref(show, appUrl, now)}
           onClick={onRemind}
         >
           <span>Remind me</span>

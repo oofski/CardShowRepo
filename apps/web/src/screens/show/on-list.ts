@@ -1,9 +1,11 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
+
 import type { Listing } from '../../api/schema.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { cardName, copyName } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
-import type { CardLook } from '../deals/YesSheet.tsx';
+import type { CardLook } from '../deals/CardLine.tsx';
 import { aboutText, numberOf } from '../home/moves.ts';
 import { numberIn, shortTitle } from '../home/waits.ts';
 import type { OnList } from './walk.ts';
@@ -23,15 +25,16 @@ export interface Look extends CardLook {
 
 const gradeIn = (title: string) => /, ([A-Z]{3}(?: [\w.]+)?)$/.exec(title)?.[1] ?? '';
 
-/** What the list says about a card. Of an offer for one that nobody watches we have only one text, so the page asks for it. */
-export function useLook({ kind, listing, offer }: OnList): Look {
-  const itemId = offer?.itemId;
-  const mayAsk = listing === undefined && itemId ? { path: { itemId } } : 'skip';
-  const asked = useAnswer('GET /v1/listings/{itemId}', mayAsk, { goodFor: NAME_MS });
-  const found: Listing | undefined = listing ?? asked.data;
+const LISTING = 'GET /v1/listings/{itemId}';
+/** Of an offer for a card that nobody watches we have only one text, so the page asks for the card. */
+const questionOf = ({ listing, offer }: OnList) =>
+  listing === undefined && offer?.itemId ? { path: { itemId: offer.itemId } } : 'skip';
+
+function lookOf({ kind, offer, online }: OnList, found: Listing | undefined): Look {
   const isAgreed = offer !== undefined && (kind === 'hold' || kind === 'counter');
   const price = isAgreed ? money(offer.amountCents) : found && priceText(found.price);
-  const href = offer ? `/deals/offers/${offer.id}` : `/items/${found?.id}`;
+  const about = offer ?? online;
+  const href = about ? `/deals/offers/${about.id}` : `/items/${found?.id}`;
   if (found === undefined) {
     const { title = '', photo = null } = offer ?? {};
     const name = shortTitle(title);
@@ -55,4 +58,17 @@ export function useLook({ kind, listing, offer }: OnList): Look {
     price,
     href,
   };
+}
+
+/** What the list says about a card. */
+export function useLook(card: OnList): Look {
+  const asked = useAnswer(LISTING, questionOf(card), { goodFor: NAME_MS });
+  return lookOf(card, card.listing ?? asked.data);
+}
+
+/** The same after a tap, of what is on the page already: a question names a card as the list does. */
+export function useKnownLook(): (card: OnList) => Look {
+  const queries = useQueryClient();
+  return (card) =>
+    lookOf(card, card.listing ?? queries.getQueryData<Listing>([LISTING, questionOf(card)]));
 }
