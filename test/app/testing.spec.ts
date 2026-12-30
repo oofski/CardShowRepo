@@ -288,7 +288,8 @@ test('nobody has to do anything first: neighbors, offers, hearts and a want list
     await expect(main.getByText('Offer sent: $75.')).toBeVisible(now);
   });
   await finds('/deals?tab=messages', async () => {
-    await expect(main.getByText(/^I can do that price/)).toBeVisible(now);
+    // The same price as in the offer, because the conversation does not show that one.
+    await expect(main.getByText(/^The best I can do is \$240\./)).toBeVisible(now);
   });
   await finds('/shows', async () => {
     for (const name of ['Paper Heron Cards', 'Tin Lantern Cards', 'Night Ferry Cards']) {
@@ -304,6 +305,19 @@ test('nobody has to do anything first: neighbors, offers, hearts and a want list
   });
   await main.getByRole('link', { name: /James Harden/ }).click();
   await expect(button(page, 'Accept $190')).toBeVisible();
+
+  // Whoever answers both and changes the person finds new ones, also with the bar.
+  for (const price of ['$190', '$405']) {
+    await page.goto('/deals');
+    await main.getByRole('link', { name: new RegExp(`offers \\${price}\\.`) }).click();
+    await button(page, 'No thanks').click();
+    await expect(button(page, `Accept ${price}`)).toHaveCount(0);
+  }
+  await be(page, 'buyer');
+  await be(page, 'seller');
+  await finds('/deals', async () => {
+    await expect(main.getByText(/offers \$\d+\./)).toHaveCount(2, now);
+  });
 });
 
 /** What this phone keeps under names of its own, to the last letter. The sign-in and the clock may change by themselves. */

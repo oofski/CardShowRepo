@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
 import { isSamePlayer } from '@app/domain';
-import { eq, type SQL, sql } from 'drizzle-orm';
+import { eq, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 import { saleStateNow } from './deals.ts';
 import type { Transaction } from './pool.ts';
@@ -19,10 +19,12 @@ const firstOf = (days: number) =>
 
 /**
  * What somebody has added since the app has said that we count. Not on that day itself: they can have done it an hour before
- * the new words.
+ * the new words. Nothing when the app has not said it yet.
  */
-const isAfter = (createdAt: SQL, since: string) =>
-  sql`${createdAt} >= (${since}::date + 1)::timestamp at time zone 'UTC'`;
+export const isCountedSince = (createdAt: SQLWrapper, since: string | null): SQL =>
+  since === null
+    ? sql`false`
+    : sql`${createdAt} >= (${since}::date + 1)::timestamp at time zone 'UTC'`;
 
 /**
  * Counts how many people want each card and how many watch each item (D76). A job does it at each full hour, and what shows
@@ -61,7 +63,7 @@ async function countWatchers(
     from app.follows f
     join app.listings l on l.item_id = f.item_id
     join app.users u on u.id = f.user_id and ${isCounted(sql`u`)}
-    where not f.known_as_other and ${isAfter(sql`f.created_at`, since)} and f.created_at < ${firstOf(1)}
+    where not f.known_as_other and ${isCountedSince(sql`f.created_at`, since)} and f.created_at < ${firstOf(1)}
       and not exists (select from app.seller_members m where m.seller_id = l.seller_id and m.user_id = u.id)
     group by f.item_id having count(distinct f.user_id) >= ${from}`);
 }
@@ -78,7 +80,7 @@ async function countWanted(
   if (rules.since === null) return;
   const { steps, days, fromSales, changeFromSellers } = rules;
   const [fewest = Infinity] = steps;
-  const isNew = isAfter(sql`want.created_at`, rules.since);
+  const isNew = isCountedSince(sql`want.created_at`, rules.since);
   const names = await findNames(tx, isNew, fewest);
   if (names.length === 0) return;
   const teams = await findTeams(tx);

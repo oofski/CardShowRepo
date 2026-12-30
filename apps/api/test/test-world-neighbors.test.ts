@@ -24,13 +24,20 @@ import {
   onTestFinished,
 } from 'vitest';
 
+import { EXAMPLES } from '../src/test-world/examples.ts';
 import type { Filler } from '../src/test-world/filler.ts';
 import { CROWD, NEIGHBORS } from '../src/test-world/neighbors.ts';
 import { openTestWorld } from '../src/test-world/world.ts';
 import { buildBareApp } from './bare-app.ts';
 import { outcomeOf } from './permission-table.ts';
 import { APP_ORIGIN, asTestWorld, DAY, type Person } from './test-api.ts';
-import { everythingIn, type Pair, startTwoWorlds, type TwoWorlds } from './two-worlds.ts';
+import {
+  everythingIn,
+  inTestWorld,
+  type Pair,
+  startTwoWorlds,
+  type TwoWorlds,
+} from './two-worlds.ts';
 import { createSupabaseAuth } from '@app/providers';
 
 // What a tester finds around their two people (D80): neighbors with the same cards, offers, a card on hold, hearts whose price
@@ -101,12 +108,18 @@ interface Offer {
   itemTitle: string;
   hold: { id: string; isActive: boolean } | null;
   booth: { tableNumber: string } | null;
-  other: { handle: string };
+  other: { handle: string; displayName: string };
+}
+interface Thread {
+  id: string;
+  unread: number;
+  lastMessage: { body: string; from: string };
+  other: { displayName: string };
 }
 interface Waiting {
   count: number;
   offers: Offer[];
-  threads: { id: string; unread: number; lastMessage: { body: string; from: string } }[];
+  threads: Thread[];
   theirs: { count: number; offers: Offer[] };
   inShop: number;
 }
@@ -168,6 +181,11 @@ async function passTime({ world }: TwoWorlds, minutes: number): Promise<void> {
     .where(sql`${reservations.releasedAt} is null`);
 }
 
+const dollars = (cents = 0) => `$${(cents / 100).toLocaleString('en-US')}`;
+/** The show is always on, and a message stays for days. */
+const TIME_OF_DAY = /\b(?:today|tonight|tomorrow|until|noon|o.clock|morning|evening|afternoon)\b/i;
+const firstName = (displayName: string) => displayName.split(' ')[0];
+
 const HANDLES = NEIGHBORS.map(({ handle }) => handle);
 const isNeighbor = ({ seller }: Tile) => HANDLES.includes(seller.handle);
 
@@ -207,6 +225,15 @@ describe('the neighbors', () => {
     for (const { email, phone } of people) {
       expect(email).toMatch(/@example\.com$/);
       expect(phone).toMatch(/^\+120255501\d\d$/);
+    }
+  });
+
+  it('have a picture only of what the card is: in this holder with this grade, or in none', () => {
+    const shown = NEIGHBORS.flatMap(({ stock }) => stock).filter(({ picture }) => picture);
+    expect(shown.length).toBeGreaterThan(20);
+    for (const { key, picture, slab } of shown) {
+      const example = EXAMPLES.find((one) => one.picture === picture);
+      expect([key, slab ?? 'raw']).toEqual([key, example?.slab ?? 'raw']);
     }
   });
 
@@ -315,6 +342,10 @@ describe('the test buyer', () => {
     expect(turns.map(({ status }) => status)).toEqual(['countered', 'open']);
     // And they can say yes to it.
     expect(turns[1]?.amountCents).toBeGreaterThan(turns[0]?.amountCents ?? 0);
+    // The message names the same price. It would say yes to the first one otherwise.
+    const said = found.threads[0]?.lastMessage.body ?? '';
+    expect(said.match(/\$[\d,.]*\d/g)).toEqual([dollars(turns[1]?.amountCents)]);
+    expect(said).not.toMatch(TIME_OF_DAY);
   });
 });
 
@@ -331,6 +362,18 @@ describe('the test seller', () => {
       count: 0,
       inShop: 3, // with the message
     });
+    const { threads } = await as<{ threads: Thread[] }>(
+      pair.seller,
+      'GET',
+      '/threads?side=selling',
+    );
+    const asks = threads.filter(({ lastMessage }) => lastMessage.from === 'buyer');
+    expect(asks).toHaveLength(1);
+    expect(asks[0]?.lastMessage.body).not.toMatch(TIME_OF_DAY);
+    // Three people, and nobody takes two of them for one.
+    const met = [...found, ...asks].map(({ other }) => firstName(other.displayName));
+    expect(new Set(met).size).toBe(3);
+    expect(new Set(CROWD.map(({ displayName }) => firstName(displayName))).size).toBe(CROWD.length);
     // The page of the card for which one of them is has something to say.
     for (const { itemId } of found) {
       const { card } = await as<Tile>(pair.seller, 'GET', `/listings/${itemId}`);
@@ -413,6 +456,40 @@ describe('what people want', () => {
     await own.world.db.transaction((tx) => countPeople(tx));
     const { rows } = await own.world.db.execute(sql`select people from app.wanted_cards`);
     expect(rows).toHaveLength(7);
+  });
+});
+
+describe('what people want, when the app begins to count anew', () => {
+  it('comes again, because what was there before is not counted, and only once', async () => {
+    const own = await startTwoWorlds(inject('databaseServerUrl'));
+    onTestFinished(() => own.close());
+    const { db } = own.world;
+    const crowd = CROWD.map(({ id }) => id);
+    const added = async () => [
+      await db.$count(wantItems, inArray(wantItems.userId, crowd)),
+      await db.$count(follows, inArray(follows.userId, crowd)),
+    ];
+    /** What the job writes: a day later, because people watch from the day after. */
+    const counted = async () => {
+      await db.update(follows).set({ createdAt: sql`${follows.createdAt} - interval '1 day'` });
+      await db.transaction((tx) => countPeople(tx));
+      const { rows } = await db.execute(sql`select (select count(*)::int from app.wanted_cards)
+        as wanted, (select count(*)::int from app.item_watchers) as watched`);
+      return rows[0];
+    };
+    const before = await added();
+    // The app has said something new two days ago, and the crowd is there for five days. No worker runs in here, so the job
+    // of the first start still waits, as that of each full hour does for a moment. There is only one at a time.
+    await db.update(wantItems).set({ createdAt: sql`${wantItems.createdAt} - interval '5 days'` });
+    await db.update(follows).set({ createdAt: sql`${follows.createdAt} - interval '5 days'` });
+    countFrom(dayBefore(2));
+    expect(await counted()).toEqual({ wanted: 0, watched: 0 });
+    await start(own.admin, own);
+    expect(await added()).toEqual(before);
+    expect(await counted()).toEqual({ wanted: 7, watched: 3 });
+    const all = await countsIn(own);
+    await start(own.admin, own);
+    expect(await countsIn(own)).toEqual(all);
   });
 });
 
@@ -648,6 +725,72 @@ describe('a tester who goes on without a new start', () => {
     expect(await open()).toBe(4);
   });
 
+  it('gets what is missing when they become the other person, whatever the clock says', async () => {
+    const admin = await addAdmin();
+    const pair = await start(admin);
+    const by = { admin };
+    const look = async (who: { id: string }) => {
+      expect((await two.askAs(admin, who.id, 'GET', '/v1/me')).statusCode).toBe(200);
+      await isDone(two);
+    };
+    // The seller answers both offers. As long as they stay the seller nothing new comes at once.
+    const first = await offersFor(pair, admin);
+    for (const { id } of first) await as(pair.seller, 'POST', `/offers/${id}/decline`, by);
+    await look(pair.seller);
+    expect(await offersFor(pair, admin)).toEqual([]);
+    // "Be the buyer" and "Be the seller" in the bar tell the server nothing. It sees who asks.
+    await look(pair.buyer);
+    await look(pair.seller);
+    const second = await offersFor(pair, admin);
+    expect(second).toHaveLength(2);
+    expect(second.filter(({ id }) => first.some((one) => one.id === id))).toEqual([]);
+
+    await look(pair.buyer);
+    const before = await waiting(pair, admin);
+    expect([before.offers.length, before.theirs.count]).toEqual([2, 1]);
+    const [counter] = before.offers.filter(({ status }) => status === 'open');
+    await as(pair.buyer, 'POST', `/offers/${counter?.id}/decline`, by);
+    await as(pair.buyer, 'POST', `/offers/${before.theirs.offers[0]?.id}/withdraw`, by);
+    expect(await waiting(pair, admin)).toMatchObject({ count: 2, theirs: { count: 0 } });
+    await look(pair.seller);
+    await look(pair.buyer);
+    const after = await waiting(pair, admin);
+    expect([after.offers.length, after.theirs.count]).toEqual([2, 1]);
+    // And nothing twice, however often they change.
+    const counts = await countsIn(two);
+    for (const who of [pair.seller, pair.buyer, pair.seller, pair.buyer]) await look(who);
+    expect(await countsIn(two)).toEqual(counts);
+  });
+
+  it('never waits long for fresh ones, also after a start that has found nothing missing', async () => {
+    const own = await startTwoWorlds(inject('databaseServerUrl'));
+    onTestFinished(() => own.close());
+    const { admin, pair, askAs, world } = own;
+    const open = () => world.db.$count(offers, sql`status = 'open' and expires_at > now()`);
+    const real = Date.now;
+    onTestFinished(() => void (Date.now = real));
+    let gone = 0;
+    const pass = async (minutes: number) => {
+      await passTime(own, minutes);
+      gone += minutes;
+      Date.now = () => real() + gone * 60_000;
+    };
+    const look = async () => {
+      expect((await askAs(admin, pair.seller.id, 'GET', '/v1/me')).statusCode).toBe(200);
+      await isDone(own);
+    };
+    await look();
+    expect(await open()).toBe(4);
+    await pass(29);
+    await start(admin, own);
+    const all = await world.db.$count(offers);
+    await pass(2); // the offers have ended a minute ago, and the last start was two minutes ago
+    expect(await open()).toBe(0);
+    await look();
+    expect(await open()).toBe(4);
+    expect(await world.db.$count(offers)).toBeGreaterThan(all);
+  });
+
   it('is nobody who has not started: for them nothing is made', async () => {
     const { world } = two;
     const buyer = await world.addPerson();
@@ -688,21 +831,24 @@ async function startAnother({ real }: TwoWorlds, change: Partial<{ filler: Fille
     await opened.stop();
     await pool.end();
   });
+  const ask = async (admin: Person, method: Method, url: string, body?: object) => {
+    const authorization = `Bearer ${await real.auth.tokenFor(admin)}`;
+    return app.inject({
+      method,
+      url,
+      headers: { authorization },
+      ...(body && { payload: body }),
+    });
+  };
   return {
     opened,
     problems,
-    start: async (admin: Person) => {
-      const authorization = `Bearer ${await real.auth.tokenFor(admin)}`;
-      return app.inject({
-        method: 'POST',
-        url: '/v1/admin/testing',
-        headers: { authorization },
-      });
-    },
+    start: (admin: Person) => ask(admin, 'POST', '/v1/admin/testing'),
+    ask,
   };
 }
 
-const shopCount = () => NEIGHBORS.reduce((sum, { stock }) => sum + stock.length, 0);
+const STOCK = NEIGHBORS.flatMap(({ stock }) => stock);
 /** What is there of the neighbors and the crowd, whoever has made it. */
 async function around({ world }: TwoWorlds) {
   const everybody = [...NEIGHBORS, ...CROWD].map(({ id }) => id);
@@ -722,8 +868,8 @@ async function around({ world }: TwoWorlds) {
 const [TEN = 0, NEXT = 0, THIRD = 0] = wanted.steps;
 const ALL_AROUND = {
   people: NEIGHBORS.length + CROWD.length,
-  items: shopCount(),
-  photos: shopCount() - 2,
+  items: STOCK.length,
+  photos: STOCK.filter(({ picture }) => picture !== undefined).length,
   booths: NEIGHBORS.length,
   wants: THIRD + NEXT + 5 * TEN,
 };
@@ -768,6 +914,86 @@ describe('a world from before', () => {
     expect(await start(admin, own)).toEqual(first.json());
     expect(await around(own)).toEqual(ALL_AROUND);
     expect(await stockOf()).toEqual(stock);
+  });
+
+  it('keeps what the buyer looks for already, to the cent, and adds only the rest', async () => {
+    const own = await startEmpty();
+    const old = await startAnother(own, { filler: silent });
+    const admin = await addAdmin(own);
+    const { buyer } = (await old.start(admin)).json<Pair>();
+    // Two of the examples, as a price alert from the page of a card saves them.
+    const cardOf = (picture: string) => EXAMPLES.find((one) => one.picture === picture)?.card;
+    const slab = { copy: 'slab', grader: 'PSA', grade: '10' };
+    for (const want of [
+      { card: cardOf('harden'), ...slab, maxPriceCents: 20_000 },
+      { card: cardOf('young'), ...slab, maxPriceCents: null },
+    ]) {
+      const added = await old.ask(admin, 'POST', inTestWorld(buyer.id, '/v1/wants'), want);
+      expect([added.statusCode, added.body]).toEqual([201, expect.any(String)]);
+    }
+    const listOf = () =>
+      own.world.database.query(
+        `select id, card ->> 'player' as player, max_price_cents, updated_at from app.want_items
+         where user_id = $1 order by created_at, id`,
+        [buyer.id],
+      );
+    const newsOf = (ids: unknown[]) =>
+      own.world.database.query(
+        `select want_id, item_id from app.want_matches where want_id = any($1::uuid[]) order by 1, 2`,
+        [ids],
+      );
+    const before = await listOf();
+    expect(before).toHaveLength(2);
+    const both = before.map(({ id }) => id);
+    const known = await newsOf(both);
+
+    await start(admin, own);
+    const after = await listOf();
+    expect(after.slice(0, 2)).toEqual(before);
+    expect(after.slice(2)).toMatchObject([{ player: 'Tamarack', max_price_cents: null }]);
+    // What the neighbors have for these two is news, and the job tells it. Only the new entry begins with what is there.
+    expect(await newsOf(both)).toEqual(known);
+    expect((await newsOf([after[2]?.['id']])).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the very first start', () => {
+  it('shows no card of a neighbor before its photo and its booth are there', async () => {
+    const own = await startEmpty();
+    const admin = await addAdmin(own);
+    const { storage } = own.real.testWorld?.opened ?? {};
+    if (storage === undefined) throw new Error('There is no test world');
+    const withPicture = NEIGHBORS.map(({ stock }) => stock.filter(({ picture }) => picture).length);
+    /** What everybody can see at this moment. */
+    const look = () =>
+      own.world.database.query(
+        `select u.handle, count(l.item_id)::int as cards, count(p.id)::int as photos,
+          bool_or(b.status = 'confirmed') as has_booth
+         from app.users u join app.seller_accounts a on a.owner_user_id = u.id
+         join app.listings l on l.seller_id = a.id
+         left join app.item_photos p on p.item_id = l.item_id
+         left join app.booths b on b.seller_id = a.id
+         where u.id = any($1::uuid[]) group by u.handle order by u.handle`,
+        [NEIGHBORS.map(({ id }) => id)],
+      );
+    const complete = NEIGHBORS.map(({ handle, stock }, index) => {
+      return { handle, cards: stock.length, photos: withPicture[index], has_booth: true };
+    });
+    // Each upload is a moment in which somebody can open the page.
+    const seen: Awaited<ReturnType<typeof look>> = [];
+    const moments = new Set<number>();
+    const upload = storage.upload.bind(storage);
+    storage.upload = async (...file) => {
+      const now = await look();
+      moments.add(now.length);
+      seen.push(...now);
+      return upload(...file);
+    };
+    await start(admin, own);
+    for (const shop of [...seen, ...(await look())]) expect(complete).toContainEqual(shop);
+    expect(await look()).toHaveLength(NEIGHBORS.length);
+    // They come one after the other, so a slow storage holds up only the next one.
+    expect([...moments]).toEqual([0, 1, 2, 3, 4]);
   });
 });
 

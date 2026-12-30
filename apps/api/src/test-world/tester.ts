@@ -28,7 +28,14 @@ import { changeItem, lockSeller } from '../items.ts';
 import { writeAboutItem, writeMessage } from '../messages.ts';
 import { acceptOffer, counterOffer, createOffer, findHoldsOf, isOpen } from '../offers.ts';
 import type { Scene } from './filler.ts';
-import { addHearts, addToLists, crowdIds, isCounted, type Offered } from './neighborhood.ts';
+import {
+  addHearts,
+  addToLists,
+  crowdIds,
+  isCounted,
+  isHeartOfCrowd,
+  type Offered,
+} from './neighborhood.ts';
 import { type Deal, OWN_WANTS, WATCH_OWN } from './neighbors.ts';
 import { lockExamples } from './shop.ts';
 
@@ -83,15 +90,14 @@ async function addList(
   userId: string,
   list: List,
   work: (tx: Transaction) => Promise<void>,
-): Promise<boolean> {
-  if (await hadList(createDatabase(pool), userId, list)) return false;
-  return withTransaction(pool, async (tx) => {
+): Promise<void> {
+  if (await hadList(createDatabase(pool), userId, list)) return;
+  await withTransaction(pool, async (tx) => {
     await lockExamples(tx, `lists of ${userId}`);
-    if (await hadList(tx, userId, list)) return false;
+    if (await hadList(tx, userId, list)) return;
     await work(tx);
     const action = LISTS[list];
     await writeAudit(tx, { actorId: null, action, entity: 'user', entityId: userId });
-    return true;
   });
 }
 
@@ -139,12 +145,15 @@ async function atPrice(
   await change(item.version + 1, priceCents);
 }
 
+/** Some of the cards for their want list. What a tester of before looks for already stays as it is. */
 export async function addWantsOf({ pool, neighbors, buyerId }: Scene): Promise<void> {
   const wants = OWN_WANTS.map((want) => ({ ...want, userIds: [buyerId] }));
-  const isNew = await addList(pool, buyerId, 'wants', (tx) => addToLists(tx, neighbors, wants));
-  // What fits already is no news, as in POST /wants.
-  if (isNew)
-    await withTransaction(pool, (tx) => rememberMatches(tx, eq(wantItems.userId, buyerId)));
+  let added: string[] = [];
+  await addList(pool, buyerId, 'wants', async (tx) => {
+    added = await addToLists(tx, neighbors, wants);
+  });
+  if (added.length > 0)
+    await withTransaction(pool, (tx) => rememberMatches(tx, inArray(wantItems.id, added)));
 }
 
 // Offers and holds.
@@ -157,8 +166,11 @@ function partOf(priceCents: number, percent: number): number {
 const FIRST_OFFER: Record<Deal, number> = { countered: 84, offered: 88, held: 92 };
 const COUNTEROFFER = 95;
 
-const MESSAGE_TO_BUYER = 'I can do that price if you come by today. I am here until five.';
-const MESSAGE_TO_SELLER = 'Hi, what would you take for this one? I am at the show until four.';
+// They stay for days, at a show that never closes. So they name no time, and the first one says which price it means: the
+// conversation shows no offer.
+const messageToBuyer = (cents: number) =>
+  `The best I can do is $${(cents / 100).toLocaleString('en-US')}. Come by the booth and have a look.`;
+const MESSAGE_TO_SELLER = 'Hi, what would you take for this one? I can come by your booth.';
 
 /** Whether one of them runs already, from an example or by the tester. */
 async function runs(db: Reader & Pick<Database, 'execute'>, deal: Deal, buyerId: string) {
@@ -190,7 +202,7 @@ export async function addDealsOf(scene: Scene): Promise<void> {
       }
       const other = { amountCents: partOf(priceCents, COUNTEROFFER) };
       await counterOffer(tx, payments, seller, offerId, other, null);
-      await writeOnce(tx, scene, one);
+      await writeOnce(tx, scene, one, messageToBuyer(other.amountCents));
     });
   }
 }
@@ -215,6 +227,7 @@ async function writeOnce(
   tx: Transaction,
   { neighbors, buyerId }: Scene,
   { itemId, sellerId, ownerId }: Offered,
+  body: string,
 ): Promise<void> {
   const isOfBuyer = eq(threads.buyerId, buyerId);
   const senders = neighbors.map((one) => one.ownerId);
@@ -222,7 +235,7 @@ async function writeOnce(
   const isThis = and(isOfBuyer, eq(threads.itemId, itemId));
   const [thread] = await tx.select({ id: threads.id }).from(threads).where(isThis);
   if (thread === undefined) throw new Error('The offer has no conversation');
-  await writeMessage(tx, { ...thread, buyerId, sellerId }, ownerId, { body: MESSAGE_TO_BUYER });
+  await writeMessage(tx, { ...thread, buyerId, sellerId }, ownerId, { body });
 }
 
 async function hasWritten(db: Reader, which: ReturnType<typeof and>): Promise<boolean> {
@@ -300,7 +313,7 @@ export async function addWatchersFor(scene: Scene): Promise<void> {
   const { pool, sellerId } = scene;
   const db = createDatabase(pool);
   if (!(await isCounted(scene, businessConfig.watchers.since))) return;
-  const isWatched = and(eq(follows.itemSellerId, sellerId), inArray(follows.userId, crowdIds));
+  const isWatched = and(eq(follows.itemSellerId, sellerId), isHeartOfCrowd());
   if ((await db.$count(follows, isWatched)) > 0) return;
   const all = await db
     .select({ id: items.id })

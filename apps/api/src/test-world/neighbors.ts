@@ -29,7 +29,7 @@ export type Deal = Extract<Task, { deal: string }>['deal'];
 export interface Stock extends Pick<ProductInput, 'card' | 'sealedProduct' | 'slab' | 'serial'> {
   /** Its name in this shop. Never change one: the id of the item is made from it. */
   key: string;
-  /** In the folder "pictures". Without one when it would show another grade than the card has. */
+  /** In the folder "pictures". Without one when it would show another grade than the card has, or no holder around it. */
   picture?: string | undefined;
   priceCents: number;
   task?: Task;
@@ -46,10 +46,8 @@ function like(picture: string, priceCents: number, { slab, ...more }: More = {})
   if (slab === undefined) {
     return { key: picture, picture, card, sealedProduct, slab: example.slab, priceCents, ...more };
   }
-  // On the photo of a slab everybody can read the grade.
-  const shown = example.slab === undefined ? picture : undefined;
-  const key = `${picture} ${slab?.grader} ${slab?.grade}`;
-  return { key, picture: shown, card, slab, priceCents, ...more };
+  // Everybody can read the grade on the photo of a slab, or sees that there is none.
+  return { key: `${picture} ${slab?.grader} ${slab?.grade}`, card, slab, priceCents, ...more };
 }
 /** The same card in another color, which the example shop does not have. */
 function inColor(picture: string, parallel: string, priceCents: number, more: More = {}): Stock {
@@ -58,7 +56,7 @@ function inColor(picture: string, parallel: string, priceCents: number, more: Mo
   return { ...same, key: `${picture} ${parallel}`, card: { ...card, parallel } };
 }
 
-interface Neighbor {
+export interface Neighbor {
   id: string;
   handle: string;
   displayName: string;
@@ -92,7 +90,7 @@ const SHOPS: readonly Omit<Neighbor, 'id'>[] = [
       like('hachimura', 2_800, { task: { watched: true } }),
       like('mantle', 2_450_000, { task: { watched: true }, watchers: fewestWatchers + 4 }),
       like('morrell', 42_500, { task: { deal: 'offered' } }),
-      like('arkenberg', 4_500, { slab: psa('10'), task: { deal: 'held' } }),
+      like('arkenberg', 3_000, { slab: psa('9'), task: { deal: 'held' } }),
     ],
   },
   {
@@ -128,7 +126,7 @@ const SHOPS: readonly Omit<Neighbor, 'id'>[] = [
       like('harden', 24_900, { task: { watched: true, was: 26_500 } }),
       like('james', 9_200, { task: { deal: 'countered' } }),
       like('hachimura', 2_700, { task: { deal: 'held' } }),
-      like('tamarack', 2_200, { slab: psa('9'), task: { deal: 'offered' } }),
+      like('tamarack', 1_000, { task: { deal: 'offered' } }),
       like('box', 11_800),
     ],
   },
@@ -176,10 +174,10 @@ export const WANTED: readonly (Want & { people: number })[] = [
 /** How many of them watch a card of each test shop. */
 export const WATCH_OWN = fewestWatchers + 2;
 
+/** More than there are people, or two of them would look like one. New ones come last, because the handles have them. */
 const FIRST_NAMES =
-  'Casey Morgan Riley Jordan Avery Quinn Rowan Skyler Emerson Harper Reese Dakota Finley Hayden Marley Parker Sawyer Tatum Ellis'.split(
-    ' ',
-  );
+  `Casey Morgan Riley Jordan Avery Quinn Rowan Skyler Emerson Harper Reese Dakota Finley Hayden Marley Parker Sawyer Tatum
+  Ellis Blake Drew Remy Sage Shay`.split(/\s+/);
 /** People who look for cards, watch some, and make offers to the test shops. Nobody has a last name, so none is anybody. */
 export const CROWD = Array.from(
   { length: Math.max(...WANTED.map(({ people }) => people), fewestWatchers + 9) },

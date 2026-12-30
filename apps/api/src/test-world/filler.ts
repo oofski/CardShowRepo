@@ -1,17 +1,9 @@
 import { setTimeout } from 'node:timers/promises';
 
-import { businessConfig } from '@app/config';
 import { createDatabase } from '@app/db';
 import type { FastifyBaseLogger } from 'fastify';
 
-import {
-  addCrowd,
-  addNeighbors,
-  addPictures,
-  addWants,
-  addWatchers,
-  type Offered,
-} from './neighborhood.ts';
+import { addCrowd, addNeighbors, addWants, addWatchers, type Offered } from './neighborhood.ts';
 import type { TestPair } from './pair.ts';
 import { findShop } from './shop.ts';
 import {
@@ -31,8 +23,6 @@ export interface Scene extends TestTools {
   /** The shop of the test seller. */
   sellerId: string;
   neighbors: readonly Offered[];
-  /** The server stops. A step with more than one transaction then leaves the rest to the next start. */
-  isOver: () => boolean;
 }
 
 /**
@@ -50,7 +40,6 @@ const STEPS = [
   addWants,
   addWatchers,
   addWatchersFor,
-  addPictures,
 ];
 
 export interface Filler {
@@ -60,10 +49,12 @@ export interface Filler {
    */
   fill(pair: TestPair): Promise<void>;
   /**
-   * For whoever goes on testing without a new start, such as with "Be the seller": as soon as the offers of the last time can have
-   * ended, there are new ones. Nobody waits for it.
+   * With each request of a tester, and nobody waits for it. "Be the seller" is no new start, but another person asks from then
+   * on: so what is missing by then is made again. Whoever stays the same person gets it with one of their next pages.
+   *
+   * @param person which of the two asks
    */
-  keepFresh(pair: TestPair): void;
+  keepFresh(pair: TestPair, person: string): void;
   /** Once it has nothing to do. */
   isDone(): Promise<void>;
   /** Ends after the step that runs. */
@@ -79,25 +70,29 @@ export interface FillerOptions {
 const LONGEST_WAIT_MS = 500;
 /** An upload can take longer, and the host would give up on us. */
 const LONGEST_STOP_MS = 3_000;
-const FRESH_MS = businessConfig.windows.boothOfferMinutes * 60_000;
+/** For whoever stays the same person. Short, because offers end at any moment, and to look is not much work. */
+const LOOK_AGAIN_MS = 2 * 60_000;
 
 /** One after the other, because the test world has only two connections, and the pages of the testers need one of them. */
 export function createFiller(tools: TestTools, { logger, reportError }: FillerOptions): Filler {
   let isStopping = false;
   let last: Promise<void> = Promise.resolve();
-  /** By the id of the buyer: who waits for their turn or has it. */
-  const running = new Map<string, Promise<void>>();
-  /** When this process was done with them last: by then all their offers and holds had begun. */
-  const doneAt = new Map<string, number>();
+  /** How many wait for their turn or have it. */
+  let busy = 0;
+  // By the id of the buyer.
+  /** Whose turn has not begun. It will see all that they have done until then, so one is enough. */
+  const waiting = new Map<string, Promise<void>>();
+  const lookedAt = new Map<string, number>();
+  /** Who of the two has asked last, since the last start. Another process can have seen somebody else, and looks too. */
+  const lastPerson = new Map<string, string>();
 
   async function make(pair: TestPair): Promise<void> {
     if (isStopping) return;
     // Only for whoever has started testing. Their two people and the shop come first, and in one transaction.
     const sellerId = await findShop(createDatabase(tools.pool), pair.sellerId);
     if (sellerId === undefined) return;
-    const isOver = () => isStopping;
-    const neighbors = await addNeighbors(tools, isOver);
-    const scene: Scene = { ...tools, buyerId: pair.buyerId, sellerId, neighbors, isOver };
+    const neighbors = await addNeighbors(tools, () => isStopping);
+    const scene: Scene = { ...tools, buyerId: pair.buyerId, sellerId, neighbors };
     for (const step of STEPS) {
       if (isStopping) return;
       // The others can still work without it, and the next start tries it again.
@@ -112,29 +107,40 @@ export function createFiller(tools: TestTools, { logger, reportError }: FillerOp
 
   function begin(pair: TestPair): Promise<void> {
     const { buyerId } = pair;
-    const known = running.get(buyerId);
+    lookedAt.set(buyerId, Date.now());
+    const known = waiting.get(buyerId);
     if (known !== undefined) return known;
+    busy += 1;
     last = last
-      .then(() => make(pair))
+      .then(() => {
+        waiting.delete(buyerId);
+        return make(pair);
+      })
       .catch(complain)
       .finally(() => {
-        running.delete(buyerId);
-        doneAt.set(buyerId, Date.now());
+        busy -= 1;
       });
-    running.set(buyerId, last);
+    waiting.set(buyerId, last);
     return last;
   }
 
   return {
     fill: async (pair) => {
-      const isFree = running.size === 0;
+      const isFree = busy === 0;
+      lastPerson.delete(pair.buyerId);
       const done = begin(pair);
       if (isFree) await atMost(done, LONGEST_WAIT_MS);
     },
-    keepFresh: (pair) => {
-      if (Date.now() - (doneAt.get(pair.buyerId) ?? 0) >= FRESH_MS) begin(pair).catch(complain);
+    keepFresh: (pair, person) => {
+      const { buyerId } = pair;
+      const before = lastPerson.get(buyerId) ?? person;
+      lastPerson.set(buyerId, person);
+      const isLongAgo = Date.now() - (lookedAt.get(buyerId) ?? 0) >= LOOK_AGAIN_MS;
+      if (person !== before || isLongAgo) begin(pair).catch(complain);
     },
-    isDone: () => last,
+    isDone: async () => {
+      while (busy > 0) await last;
+    },
     stop: async () => {
       isStopping = true;
       await atMost(last, LONGEST_STOP_MS);

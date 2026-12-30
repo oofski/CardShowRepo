@@ -218,7 +218,7 @@ async function testRoutes(
     limits: deps.limits,
     networkFor: createNetworkReader(deps),
     isBusy: () => isBusy(deps.pool),
-    onEnter: (pair) => filler.keepFresh(pair),
+    onEnter: (pair, person) => filler.keepFresh(pair, person),
   });
   await app.register(v1Routes, {
     logger: deps.logger,

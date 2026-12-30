@@ -22,8 +22,8 @@ export function testerOf(req: FastifyRequest): string {
 type DoorOptions = Omit<AccessOptions, 'rule' | 'tokenOf' | 'loadAccount'> & {
   /** All of these are of the real world. */
   pool: Pool;
-  /** Hears of everybody who comes through. */
-  onEnter: (pair: TestPair) => void;
+  /** Hears of everybody who comes through, and which of their two they are. */
+  onEnter: (pair: TestPair, person: string) => void;
 };
 
 /**
@@ -44,7 +44,7 @@ export function openDoor(scope: FastifyInstance, { pool, onEnter, ...options }: 
       throw testingOver();
     }
     testers.set(req, person);
-    onEnter(pair);
+    onEnter(pair, person);
   });
   // What it throws goes on to the handler of the whole API.
   scope.setErrorHandler((error, req) => {

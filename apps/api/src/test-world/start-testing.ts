@@ -8,11 +8,9 @@ import {
   withTransaction,
 } from '@app/db';
 import { updatePlan } from '@app/payments';
-import type { PhotoStorage } from '@app/providers';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
-import { idFor } from '../ids.ts';
 import { setVisibility } from '../items.ts';
 import { openSellerAccount } from '../sellers.ts';
 import { EXAMPLES } from './examples.ts';
@@ -22,16 +20,13 @@ import {
   addPerson,
   addPicture,
   lockExamples,
-  storePicture,
+  storePictures,
   takeBooth,
 } from './shop.ts';
 import { openShow } from './show.ts';
 import { type TestWorld, worldProblem } from './world.ts';
 
 type Admin = Pick<typeof users.$inferSelect, 'id' | 'displayName' | 'termsAgreed'>;
-
-/** Each picture is two uploads, and each upload is a request of its own. */
-const PICTURES_AT_ONCE = 2;
 
 /**
  * Makes what is missing for an admin who wants to test (D73), and gives their two test people. Each step finds out by
@@ -57,7 +52,7 @@ async function openShop(world: TestWorld, pair: TestPair, admin: Admin) {
   const dates = await withTransaction(world.pool, openShow);
   const photos = (await areThere(db, pair))
     ? undefined
-    : await storePictures(world.storage, pair.sellerId);
+    : await storePictures(world.storage, pair.sellerId, PICTURES);
   await withTransaction(world.pool, async (tx) => {
     await lockExamples(tx, `shop of ${pair.sellerId}`);
     // Or another phone has made them at the same moment.
@@ -83,20 +78,9 @@ async function loadPerson(db: Pick<Database, 'select'>, userId: string) {
   return person;
 }
 
-type Photo = Awaited<ReturnType<typeof storePicture>>;
-
-/** Puts the pictures of a shop into the storage. With the same names each time, so a second try leaves none over. */
-async function storePictures(storage: PhotoStorage, ownerId: string): Promise<Map<string, Photo>> {
-  const photos = new Map<string, Photo>();
-  for (let start = 0; start < EXAMPLES.length; start += PICTURES_AT_ONCE) {
-    await Promise.all(
-      EXAMPLES.slice(start, start + PICTURES_AT_ONCE).map(async ({ picture }) => {
-        photos.set(picture, await storePicture(storage, idFor(ownerId, picture), picture));
-      }),
-    );
-  }
-  return photos;
-}
+type Photos = Awaited<ReturnType<typeof storePictures>>;
+/** Each example has one of its own. */
+const PICTURES = EXAMPLES.map(({ picture }) => ({ key: picture, picture }));
 
 /** The longest first name that we take over. Nobody has checked how long the name of the admin is without a space. */
 const NAME_LENGTH = 30;
@@ -128,7 +112,7 @@ async function fillShop(
   tx: Transaction,
   { jobs, payments }: TestWorld,
   userId: string,
-  { photos, dates }: { photos: ReadonlyMap<string, Photo>; dates: string[] },
+  { photos, dates }: { photos: Photos; dates: string[] },
 ): Promise<void> {
   const { id: sellerId } = await openSellerAccount(tx, userId);
   // The plan with everything in it. In the real world an admin gives it, and here is none.
