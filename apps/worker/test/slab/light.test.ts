@@ -1,11 +1,13 @@
+import type { Corners } from '@app/domain';
 import {
+  checkLight,
   evenLight,
   findSpots,
   isBurnt,
-  isTooDark,
   readGrid,
   readLight,
   type Raster,
+  straighten,
 } from '@app/slab';
 import { describe, expect, it } from 'vitest';
 
@@ -251,6 +253,7 @@ describe('the light of a card', () => {
 });
 
 describe('a photo that is too dark', () => {
+  const isDark = (photo: Raster) => checkLight(photo, undefined, 'card').isDark;
   /** A card that lies on a table of this colour. */
   const onTable = (plate: Raster, colour: number): Raster => {
     const photo = plain(PLATE.width + 200, PLATE.height + 200, colour);
@@ -261,22 +264,108 @@ describe('a photo that is too dark', () => {
     return photo;
   };
 
+  const cornersOf = (at: number): Corners => [
+    [at, at],
+    [at + PLATE.width, at],
+    [at + PLATE.width, at + PLATE.height],
+    [at, at + PLATE.height],
+  ];
+
   it('is one without anything light on it, and not one of a black card', () => {
     const wood = 0x96_69_44;
     const dark = (plate: Raster) => photographed(plate, { light: 0.08 });
-    expect(isTooDark(dark(onTable(usual(), wood)))).toBe(true);
-    expect(isTooDark(onTable(usual(), wood))).toBe(false);
-    expect(isTooDark(photographed(onTable(usual(), wood), { light: 0.4 }))).toBe(false);
-    expect(isTooDark(onTable(card(0x1a1a1c), wood))).toBe(false);
+    expect(isDark(dark(onTable(usual(), wood)))).toBe(true);
+    expect(isDark(onTable(usual(), wood))).toBe(false);
+    expect(isDark(photographed(onTable(usual(), wood), { light: 0.4 }))).toBe(false);
+    expect(isDark(onTable(card(0x1a1a1c), wood))).toBe(false);
   });
 
-  it('gets less light back the darker it is, because a black card looks the same', () => {
-    const gains = [0.3, 0.1, 0.05, 0.03].map(
+  it('gets its light back: white is white again at a half and at a quarter of the light', () => {
+    for (const light of [0.5, 0.25]) {
+      const after = even(photographed(usual(), { light }));
+      expect(Math.min(...colourOf(after, 20, 700)), `${light}`).toBeGreaterThan(222);
+      expect(Math.max(...colourOf(after, 400, 600)), `${light}`).toBeLessThan(40);
+      expect(hueOf(colourOf(after, 100, 1_000))).toBeCloseTo(
+        hueOf(colourOf(usual(), 100, 1_000)),
+        -1,
+      );
+    }
+  });
+
+  it('gets no more than its grain allows, and nothing when it could be a black card', () => {
+    const gains = [0.1, 0.05, 0.03, 0.015].map(
       (light) => readLight(photographed(usual(), { light })).gain,
     );
-    expect(gains[0]).toBeGreaterThan(1.4);
+    expect(Math.max(...gains)).toBeLessThanOrEqual(5.5);
     expect(gains).toEqual([...gains].sort((a, b) => b - a));
     expect(gains[3]).toBeLessThan(1.05);
+    // Black with a little white print, in good light and next to a white table.
+    const black = card(0x1a1a1c, print(200, 300, 25, 0xd8d8d8));
+    expect(readLight(black).gain).toBeLessThan(1.46);
+    const grey = card(0x4a4a4c);
+    const photo = onTable(grey, 0xe4e2dc);
+    const at = 100;
+    const corners = cornersOf(at);
+    expect(readLight(straighten(photo, corners, 'card')).gain).toBeLessThan(1.46);
+  });
+
+  it('is said to be too dark at an eighth of the light, and not at a quarter', () => {
+    const wood = 0x96_69_44;
+    for (const plate of [usual(), card(0xc9a227, [box(300, 300, 300, 300, BLACK)])]) {
+      const at = (light: number) =>
+        checkLight(photographed(onTable(plate, wood), { light }), cornersOf(100), 'card').isDark;
+      expect([1, 0.5, 0.25, 0.1].map(at)).toEqual([false, false, false, true]);
+    }
+    // Black in good light is not dark: there is something light next to it.
+    const black = card(0x1a1a1c);
+    expect(checkLight(onTable(black, wood), cornersOf(100), 'card').isDark).toBe(false);
+    // With nothing light anywhere nobody can know. Then it is said, and nobody is stopped by it.
+    expect(checkLight(onTable(black, 0x202124), cornersOf(100), 'card').isDark).toBe(true);
+  });
+
+  it('knows an old card by its white print: its brown paper and a yellow field are no white', () => {
+    const old = card(0xe2cf9e, [fill(60, 0xe6c03c), box(860, 110, 90, 130, 0xf4f2ec)]);
+    const table = 0x96_69_44;
+    const at = (light: number) => {
+      const photo = photographed(onTable(old, table), { light });
+      return {
+        isDark: checkLight(photo, cornersOf(100), 'card').isDark,
+        paper: colourOf(even(photographed(old, { light })), 20, 700),
+      };
+    };
+    const quarter = at(0.25);
+    for (const [c, value] of quarter.paper.entries()) {
+      expect(Math.abs(value - ([0xe2, 0xcf, 0x9e][c] ?? 0))).toBeLessThan(16);
+    }
+    expect(quarter.isDark).toBe(false);
+    expect(at(0.125).isDark).toBe(true);
+  });
+
+  it('is said to be dark whenever the finished picture would be', () => {
+    // One orange thing on a black card says little about the light, so it does not get much of it.
+    const ball = { ...box(400, 600, 260, 260, 0xe07820), radius: 130 };
+    const black = card(0x17171a, [ball]);
+    expect(readLight(photographed(black, { light: 0.5 })).gain).toBeLessThan(2.1);
+    const photo = photographed(onTable(black, 0x202124), { light: 0.2 });
+    expect(checkLight(photo, cornersOf(100), 'card').isDark).toBe(true);
+  });
+
+  it('keeps its colours: in the dark no lamp is guessed from the greys', () => {
+    const cream = card(0xeee6d6, [
+      fill(60, 0xe8cf3a),
+      box(60, 900, 1_000, 600, 0x2a6a34),
+      box(200, 300, 500, 400, 0x8a8478),
+      ...print(120, 150, 20, WHITE),
+    ]);
+    expect(readLight(photographed(cream, { light: 0.25 })).balance).toEqual([1, 1, 1]);
+  });
+
+  it('is not one of a dark thing in good light: a black box on a dark table, or slate alone', () => {
+    const slate = 0x4a_5a_6a;
+    const boxOnIt = card(0x17181c, [box(300, 300, 500, 160, 0xa82828)]);
+    expect(isDark(onTable(boxOnIt, slate))).toBe(false);
+    expect(isDark(card(slate))).toBe(false);
+    expect(isDark(photographed(onTable(boxOnIt, slate), { light: 0.3 }))).toBe(true);
   });
 });
 

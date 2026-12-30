@@ -4,9 +4,9 @@ import { placeOnStage, plateSize, type Shape, STAGE } from '@app/slab';
 import { useEffect, useRef, useState } from 'react';
 
 import { matrixFor } from '../../capture/corners.ts';
-import type { Reader } from '../../capture/reader.ts';
+import { numberOf, type Reader } from '../../capture/reader.ts';
 import type { Shrunk } from '../../capture/shrink.ts';
-import type { CoveredPlace } from '../../capture/worker.ts';
+import type { Finished } from '../../capture/worker.ts';
 import './capture.css';
 
 interface StudioProps {
@@ -18,9 +18,11 @@ interface StudioProps {
   reader: Reader;
   /** Of the whole picture on the page. */
   width?: number;
-  /** Where a light covers the card, as soon as somebody has looked. */
-  onCovered?: (covered: CoveredPlace[]) => void;
+  /** The finished picture is there. */
+  onFinished?: (about: About) => void;
 }
+/** What the finished picture shows, for these corners. */
+export type About = Pick<Finished, 'covered' | 'light'> & { corners: Corners };
 
 /** More pixels than this for each one of the page nobody sees, and a slow phone needs its time for them. */
 const SHARPEST = 2;
@@ -36,21 +38,21 @@ export function Studio({
   shape,
   reader,
   width = 230,
-  onCovered,
+  onFinished,
 }: StudioProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   /** The corners of which the picture is there. */
   const [finished, setFinished] = useState<{ corners: Corners; url: string }>();
-  const tell = useRef(onCovered);
+  const tell = useRef(onFinished);
   useEffect(() => {
-    tell.current = onCovered;
+    tell.current = onFinished;
   });
   useEffect(() => {
     let isOver = false;
     const make = async () => {
       const picture = await createImageBitmap(photo.file);
       const pixels = Math.round(width * Math.min(SHARPEST, devicePixelRatio));
-      const input = { picture, corners, shape, width: pixels };
+      const input = { picture, photo: numberOf(photo.file), corners, shape, width: pixels };
       const made = await reader.ask('finish', input);
       const { current } = canvas;
       if (isOver || current === null) {
@@ -60,7 +62,7 @@ export function Studio({
       [current.width, current.height] = [made.picture.width, made.picture.height];
       current.getContext('bitmaprenderer')?.transferFromImageBitmap(made.picture);
       setFinished({ corners, url });
-      tell.current?.(made.covered);
+      tell.current?.({ covered: made.covered, light: made.light, corners });
     };
     make().catch(() => {}); // what is below the picture stays
     return () => {

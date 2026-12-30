@@ -20,11 +20,6 @@ const STAYS: Record<string, readonly string[]> = {
   'what a picture shows: a piece of furniture': [
     'A sign on a table, next to a LeBron James card in a clear, graded case. It has a QR code and says: “Second Row Cards. Scan it to see all my cards.”',
   ],
-  'the past, under "What is new"': [
-    'The pictures of cards are clearer: even light, and the card itself without its sleeve, its toploader or the table.',
-    'Sellers have their inventory and their tables in the menu, and buyers have cards, booths and what they watch.',
-    'Scan slabs, add cards, open a table at a show, make offers, chat, and sell at the booth.',
-  ],
   'the table of a database, for whoever runs the app': [
     'pg-boss refused to build an index, see the table pgboss.bam',
   ],

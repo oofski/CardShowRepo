@@ -84,12 +84,12 @@ test('pictures that are not saved yet are still there after a look at another pa
     (await studio.locator('.studio-plate').boundingBox()) ?? { width: 0, height: 0 };
   await expect(studio).toBeVisible();
   const before = await shape();
-  await sheet.getByRole('button', { name: 'Turn' }).click();
+  await sheet.getByRole('button', { name: 'Rotate' }).click();
   const after = await shape();
   expect(before.height).toBeGreaterThan(before.width);
   expect(after.width).toBeGreaterThan(after.height);
   for (let turns = 0; turns < 3; turns += 1)
-    await sheet.getByRole('button', { name: 'Turn' }).click();
+    await sheet.getByRole('button', { name: 'Rotate' }).click();
   await sheet.getByRole('button', { name: 'Looks good' }).click();
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('img', { name: /^The finished picture/ })).toHaveCount(1);

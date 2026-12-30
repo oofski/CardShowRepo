@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.32',
+    date: '2026-12-30',
+    points: [
+      'The app tells you before you save when it sees a shadow on your card or slab, or when a photo is too dark.',
+      'Photos taken in weak light come out brighter.',
+    ],
+  },
+  {
     version: '1.0.31',
     date: '2026-12-30',
     points: [
@@ -102,12 +110,5 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     version: '1.0.21',
     date: '2026-12-29',
     points: ['The app asks our server for less while you search, so it uses less of your data.'],
-  },
-  {
-    version: '1.0.20',
-    date: '2026-12-29',
-    points: [
-      'Sold prices have a chart now, with a dot for each sale. It appears once a card has its first sale here.',
-    ],
   },
 ];

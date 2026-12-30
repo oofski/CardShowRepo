@@ -1,4 +1,5 @@
 import type { PhotoWarning } from '@app/domain';
+import type { LightCheck, Shape } from '@app/slab';
 
 import type { Answer } from '../../api/call.ts';
 import { otherText } from '../../api/refusals.ts';
@@ -17,8 +18,17 @@ export const WARNINGS: Record<PhotoWarning, string> = {
   grainy: 'The photo is grainy. More light helps.',
 };
 
-/** The app says it about a card without a case, before the photo goes out. The server has no such warning. */
-export const DARK = 'The photo is dark. More light helps.';
+/**
+ * What is wrong with the light of a photo, before it goes out. One thing at a time, and undefined when nobody has to take
+ * it again. The server has no such warning.
+ */
+export function lightWarning(light: LightCheck | undefined, shape: Shape): string | undefined {
+  if (light?.isDark) return 'The photo is too dark. Go to a brighter place.';
+  if (light?.shadow !== 'left') return undefined;
+  return `There is a shadow on the ${shape}. Turn so that the light falls on all of it.`;
+}
+/** Only a person can say whether we have done that well. */
+export const LIGHTENED = 'We lightened a shadow. Is the picture right?';
 
 /** Where a light covers the card, in words. */
 export function whereIsLight(covered: readonly CoveredPlace[]): string {

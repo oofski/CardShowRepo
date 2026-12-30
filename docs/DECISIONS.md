@@ -1236,3 +1236,19 @@ The founder: "The UI needs to be slick and open. I don't like the straight black
 - The boxes of booths (D71) and the two large scan areas of 1.0.24 are gone, because "not boxy" is the newer word of the founder.
 - The website has larger sizes of its own, at the top of `site.css`. Its pictures show the new app.
 - The names of the colours and sizes are in `apps/web/src/look/tokens.css`, and a colour stands nowhere else.
+
+### D75. The light of a photo: a warning before saving, brighter photos, and shadows (2026-12-30)
+
+The founder: "warn me before saving when there's a shadow or the photo is too dark, make dark photos brighter, and lighten shadows where it works."
+
+- **The app says it before a photo is saved**, next to the finished picture. "Take it again" is the main button then, "Use it anyway" the second one, and nobody is stopped. Only one thing is said at a time, and too dark comes first. The server says nothing about it, and the API is the same.
+- **A slab that the phone is sure of still goes out by itself in good light.** With a shadow, a lightened shadow or too little light somebody sees it first. When a second look at the light does not answer, what was known before still counts.
+- **Dark photos get up to 5.5 times the light**, as far as their grain allows. The lightest place says how dark it was. A little white print is enough on a card that is light otherwise, such as an old brown one. A nearly black card gets 2 times at most when only one coloured thing on it is light. In the dark no colour of a lamp is taken back.
+- **A shadow is taken back only with a smooth map of the light**, never by the pixel, so scratches, creases and stains stay. It is found by its edge: each colour loses the same share all along it, and the edge goes on past the rim of the card. A warm and a cold lamp together are known, too.
+- **When a trace could be seen, nothing is done and the warning comes:** a thin line, another colour on one side, a white that differs by more than 5% on the two sides, or a second edge that crosses only a corner.
+- **The shadow is looked for once, on the whole photo.** The phone uses that answer for the sentence and for its small picture, so it shows what the server makes. A browser test compares the two.
+- What the camera wrote into the file (exposure time, ISO, aperture) is not used. It could switch the warning off for a photo that is nearly black.
+
+Numbers, on 660 photos of cards (real and drawn print) with shadows put on by our own code, and the same 660 without: 427 shadows were warned about, 13 lightened and 220 not seen. Of the 398 clear ones 25% got no warning (42% in the first version). Without a shadow 7 of 660 got a false warning, all on a full desk, and no picture was changed. The worst place of a lightened picture was 7.6 dE from the truth (34 before). Some limits were set with a part of these photos.
+
+**Known limits:** Most shadows are only warned about. Both photos of the founder's Wiggins card get the warning, and their pictures stay as they were. A very faint trace can stay on a lightened picture. Shadows are only looked for on cards and slabs, not on boxes and "One more" photos. A black card without light print on a black ground is called too dark. When a photo is saved again as a JPEG, a shadow that is only just so can be judged differently. The first look and the picture take 65% more computing time on the phone (twice as much with a shadow), and the server 25 to 53% more. Nothing was tried on a real phone.
