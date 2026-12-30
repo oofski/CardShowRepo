@@ -19,5 +19,5 @@ export default function CardMarket({ id }: { id: string }) {
     queries.setQueryData([ROUTE, { path: { cardId: newId } }], data);
     replace(`/cards/${newId}${location.search}`);
   }, [newId, id, data, queries]);
-  return <Market by={market} />;
+  return <Market by={market} product={{ cardId: id }} />;
 }

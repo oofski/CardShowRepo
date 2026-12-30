@@ -9,8 +9,8 @@ import { usePayments } from '../../person.tsx';
 import { cameBack, Link } from '../../router.tsx';
 import { cardName, gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
+import { soldDay } from '../../text/times.ts';
 import type { Filters } from './filters.ts';
-import { soldDay } from './SoldPrices.tsx';
 
 type Sale = Answer<'GET /v1/feed'>['sales'][number];
 

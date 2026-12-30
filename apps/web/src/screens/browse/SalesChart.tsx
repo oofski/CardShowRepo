@@ -4,9 +4,9 @@ import { type MouseEvent, useId } from 'react';
 
 import { Axis, type Room, Tooltip, useReading, useRoom } from '../../parts/chart-parts.tsx';
 import { money } from '../../text/money.ts';
+import { soldDay } from '../../text/times.ts';
 import { shortDollars } from '../admin/numbers.ts';
 import { drawSales, nearestTo, RADIUS, type Sale } from './sales-chart.ts';
-import { soldDay } from './SoldPrices.tsx';
 
 interface SalesChartProps {
   title: string;

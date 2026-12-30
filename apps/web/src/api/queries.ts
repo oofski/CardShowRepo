@@ -26,6 +26,7 @@ const KEPT: QueryKey[] = [
   ['GET /v1/deals', { query: { tab: 'pending', limit: 1 } }],
   ['GET /v1/deals', OWN_OFFERS],
   ['GET /v1/shows'],
+  ['GET /v1/cards/wanted'], // counted once an hour
 ];
 const KEPT_MS = 5 * 60_000;
 

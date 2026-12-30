@@ -24,6 +24,7 @@ import { cardName } from '../../text/card-name.ts';
 import { readUnsaved, useUnsavedChoice, writeUnsaved } from '../../unsaved.ts';
 import { nameOf } from '../stock/stock.ts';
 import './capture.css';
+import { type NewCardLeft, newCardForm } from './begin-card.ts';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
 import {
@@ -39,7 +40,7 @@ import { SavedCard } from './SavedCard.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { Studio } from './Studio.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
-import { type Begun, useWhich } from './use-which.ts';
+import { useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
 import { WhoCanSee } from './WhoCanSee.tsx';
 
@@ -53,7 +54,6 @@ interface Picture {
   url: string;
   corners: Corners | undefined;
 }
-type Pictures = Partial<Record<'front' | 'back', Picture>>;
 
 export default function TypeIn() {
   return <AddCard hasPhotoFirst={false} />;
@@ -110,13 +110,7 @@ const EMPTY: Omit<Fields, 'visibility' | 'ships' | 'inCollection'> = {
 };
 
 /** What somebody has typed and not saved. */
-interface Left {
-  isBox: boolean;
-  card: Begun | undefined;
-  box: Begun | undefined;
-  typed: Partial<Fields>;
-  pictures: Pictures;
-}
+type Left = NewCardLeft<Picture>;
 
 /** It is on the phone, and the page says what comes next. */
 interface Saved {
@@ -135,7 +129,7 @@ function NewCard({
   hasPhotoFirst: boolean;
   onAnew: () => void;
 }) {
-  const form = `new card ${isCollection ? 'collection' : sellerId}`;
+  const form = newCardForm(isCollection ? 'collection' : sellerId);
   const list = isCollection ? '/collection' : '/inventory';
   const back = isCollection ? list : '/sell';
   const isInShown = useCollection()?.isShown ?? false;
@@ -162,7 +156,14 @@ function NewCard({
   useEffect(() => {
     const [begun, own] = [{ card: card.begun, box: box.begun }, readable(typed)];
     const isBegun = begun.card !== undefined || begun.box !== undefined || hasPictures;
-    const unsaved: Left = { isBox, ...begun, typed: own, pictures };
+    /** Nothing but what the page of the card has chosen for them. */
+    const isChosen =
+      left?.isChosen === true &&
+      isBox === left.isBox &&
+      typed === left.typed &&
+      pictures === left.pictures &&
+      which.begun?.picked === (isBox ? left.box : left.card)?.picked;
+    const unsaved: Left = { isBox, ...begun, typed: own, pictures, isChosen };
     writeUnsaved(form, isBegun && saved === undefined ? unsaved : undefined);
   });
   useUnsavedChoice(saved?.isAsked === true); // or nobody would ever show it to others
@@ -296,7 +297,7 @@ function NewCard({
       }
     >
       <div className="stack narrow">
-        {left && tries === 0 && (
+        {left && !left.isChosen && tries === 0 && (
           <Note
             kind="info"
             text="Not saved yet."

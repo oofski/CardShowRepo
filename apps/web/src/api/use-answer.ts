@@ -134,11 +134,12 @@ const LONG_AWAY_MS = 5 * 60_000;
 /**
  * The same for a long list. Going back shows it as it was, without a request, unless something about it has changed.
  * After 5 minutes it starts from the top. One that is on the page then loads again when somebody comes back to the app.
+ * `isFresh`: for one page that has all of it, and whose numbers stand beside an answer. It is loaded again as often as that.
  */
 export function useList<R extends ListRoute>(
   route: R,
   input: Input<R> | 'skip',
-  { every }: { every?: number | undefined } = {},
+  { every, isFresh = false }: { every?: number | undefined; isFresh?: boolean } = {},
 ): AskedList<Answer<R>> {
   const { call } = useServices();
   const queries = useQueryClient();
@@ -156,10 +157,12 @@ export function useList<R extends ListRoute>(
     getNextPageParam: (last) => (last as { next: string | null }).next ?? undefined, // see ListRoute
     // Each of them loads all pages again, so only when that is needed. queries.ts has a rule of its own for the shows.
     refetchOnMount:
-      queries.getQueryDefaults(queryKey).refetchOnMount ??
-      (({ state }) => !cameBack() || state.isInvalidated),
-    refetchOnReconnect: ({ state }) => state.error !== null,
-    refetchOnWindowFocus: ({ state }) => Math.abs(Date.now() - state.dataUpdatedAt) > LONG_AWAY_MS,
+      isFresh ||
+      (queries.getQueryDefaults(queryKey).refetchOnMount ??
+        (({ state }) => !cameBack() || state.isInvalidated)),
+    refetchOnReconnect: ({ state }) => isFresh || state.error !== null,
+    refetchOnWindowFocus: ({ state }) =>
+      isFresh || Math.abs(Date.now() - state.dataUpdatedAt) > LONG_AWAY_MS,
     ...watching(every, queries, queryKey),
   });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result;
