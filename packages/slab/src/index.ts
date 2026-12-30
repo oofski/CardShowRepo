@@ -4,8 +4,15 @@ export { type Detection, findOutline } from './detect.ts';
 export { type Filled, fillSpots, type FillProblem } from './fill.ts';
 export { findCard } from './find-card.ts';
 export { findSlab, type FoundSlab, scaleCorners, SMALL_SIDE } from './find-slab.ts';
-export { type Matrix, project, type Raster, rectangleToCorners } from './geometry.ts';
-export { evenLight, isTooDark, type Light, readLight } from './light.ts';
+export { type Matrix, type Plate, project, type Raster, rectangleToCorners } from './geometry.ts';
+export {
+  type Camera,
+  checkLight,
+  evenLight,
+  type Light,
+  type LightCheck,
+  readLight,
+} from './light.ts';
 export {
   cardWidth,
   measure,

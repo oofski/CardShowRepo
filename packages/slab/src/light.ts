@@ -1,10 +1,15 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
-import type { Raster } from './geometry.ts';
+import type { Corners } from '@app/domain';
+
+import type { Around, Plate, Raster } from './geometry.ts';
+import { lightBeside, lookAround } from './find-edge.ts';
+import { readShadow, shadeAt, type ShadeMap, type Shadow } from './shadow.ts';
+import { plateSize, type Shape } from './shape.ts';
 import { BURNT, findSpots, type Grid, readGrid } from './spots.ts';
 
 /**
- * What the light of a photo has done to a card, and what is taken back. All of it is one rule for the value of a pixel,
- * wherever it is on the card, so nothing that is on the card can go.
+ * What the light of a photo has done to a card, and what is taken back. It is one rule for the value of a pixel, and a
+ * smooth map of the light where a shadow lay. Nothing depends on what a pixel shows, so nothing on the card can go.
  */
 export interface Light {
   /** The grey that a sleeve or a flash lays over everything. The same amount for all colours, 0 to 1. */
@@ -15,6 +20,8 @@ export interface Light {
   balance: readonly [number, number, number];
   /** How light its lightest places are now, 0 to 1. What is lighter than that is a lamp that shines back. */
   white: number;
+  /** The light that a shadow has taken, where it can be given back. */
+  shade?: ShadeMap;
 }
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, v) =>
@@ -36,15 +43,70 @@ function ramp(from: number, to: number, value: number): number {
 /** The deepest black of a good photo. */
 const BLACK = 0.007;
 const MOST_VEIL = 0.06;
-/** The white of a card in a good picture, and how far light may be added to reach it. */
+/** The white of a card in a good picture. */
 const WHITE = 0.8;
-const MOST_GAIN = 1.45;
+/** So far light is added when the lightest place could be a colour or a grey, too. */
+const SAFE_GAIN = 1.45;
+/** And so far when the photo itself is dark. More would show its grain. */
+const MOST_GAIN = 5.5;
 /** The share by which one colour may change at most. */
 const MOST_BALANCE = 0.08;
+/** With less light than this share of a good photo the grain and the blur stay, whatever we give back. */
+const TOO_DARK = 0.17;
+/** Below this nothing in a photo is light: no table, no paper and no hand. */
+const NOTHING_LIGHT = 0.12;
+
+/**
+ * The lightest places of a card. On 79 cards in good light, also on black ones, they gave back 0.38 and more: there is
+ * always some white, a name or a border. When they give back less, the photo is dark, and not the card.
+ */
+interface Top {
+  light: number;
+  /** What the lightest hundredth of the card reaches. A sheen on foil is less of it. */
+  usual: number;
+  /** 0 to 1: white or grey, and more than a few letters of it. Then it is paper, and has to look white. */
+  isPaper: number;
+  /** 0 to 1: more than a few letters of anything. */
+  isLarge: number;
+}
+function topOf(cells: readonly (readonly [number, number, number])[]): Top {
+  const lights = cells.map(([r, g, b]) => lightOf(r, g, b)).sort((a, b) => a - b);
+  const light = at(lights, 0.998);
+  const near = cells.filter(([r, g, b]) => lightOf(r, g, b) > 0.75 * light);
+  const grey = at(
+    near.map((cell) => Math.min(...cell) / Math.max(...cell, 1e-6)).sort((a, b) => a - b),
+    0.5,
+  );
+  const share = near.length / Math.max(1, cells.length);
+  const isLarge = ramp(0.005, 0.025, share);
+  return { light, usual: at(lights, 0.99), isPaper: ramp(0.3, 0.55, grey) * isLarge, isLarge };
+}
+
+/** How many times as much light it needs. around: how light it is next to the card, where that is known. */
+function gainFor({ light, usual, isPaper, isLarge }: Top, around = 0): number {
+  const safe =
+    1 +
+    (Math.max(1, Math.min(SAFE_GAIN, WHITE / Math.max(0.01, usual))) - 1) * ramp(0.04, 0.16, usual);
+  // Of a colour only the darkest one that a card can have at its lightest place is sure, and of a few letters less.
+  const least = 0.3 + 0.15 * isLarge;
+  const wanted = (isPaper * WHITE + (1 - isPaper) * least) / Math.max(0.01, light);
+  // What is light next to it says that the light was good, and the card is dark.
+  const most = Math.min(MOST_GAIN, 0.85 / Math.max(0.01, around));
+  return Math.max(safe, 1 + (Math.min(most, wanted) - 1) * ramp(0.025, 0.06, light));
+}
 
 /** Looks how the light was. Lamps that shine back, noise and thin print do not count. */
-export function readLight(plate: Raster, grid: Grid = readGrid(plate)): Light {
-  const cells = usable(grid);
+export function readLight(plate: Plate, grid: Grid = readGrid(plate)): Light {
+  const { around } = plate;
+  const shadow = around === undefined ? undefined : shadowOf(around);
+  const shade = shadow?.state === 'lightened' ? shadow.map : undefined;
+  const beside = around === undefined ? 0 : lightBeside(around);
+  const found = usable(grid, shade);
+  const top = topOf(found);
+  const most = gainFor(top, beside);
+  // In the dark the veil and the greys are darker, too.
+  const scale = Math.max(1, most / SAFE_GAIN);
+  const cells = found.map(([r, g, b]) => [r * scale, g * scale, b * scale] as const);
   const light = cells.map(([r, g, b]) => lightOf(r, g, b)).sort((a, b) => a - b);
   const least = cells.map((cell) => Math.min(...cell)).sort((a, b) => a - b);
   const black = at(light, 0.01);
@@ -59,38 +121,103 @@ export function readLight(plate: Raster, grid: Grid = readGrid(plate)): Light {
     Math.min(MOST_VEIL, 0.9 * Math.max(0, Math.min(black, at(least, 0.1)) - BLACK)) *
     (1 - ramp(0.09, 0.2, black)) *
     ramp(0.2, 0.6, grey);
-  const white = at(light, 0.99);
-  // A card without anything white is as dark as it looks.
-  const gain =
-    1 +
-    (Math.max(1, Math.min(MOST_GAIN, WHITE / Math.max(0.01, white - veil))) - 1) *
-      ramp(0.04, 0.16, white);
-  return { veil, gain, balance: lampColour(cells, veil), white: Math.max(0, white - veil) * gain };
+  const less = (white: number) => Math.max(0, white - veil / scale);
+  const gain = gainFor({ ...top, light: less(top.light), usual: less(top.usual) }, beside);
+  const much = ramp(SAFE_GAIN, 1.7, gain);
+  const white = less(top.usual) + (less(top.light) - less(top.usual)) * much;
+  return {
+    veil: veil / scale,
+    gain,
+    balance: lampColour(cells, veil),
+    white: white * gain,
+    ...(shade === undefined ? {} : { shade }),
+  };
+}
+
+/** The app asks about a photo and makes the picture of it, too. So the shadow is looked for once. */
+const shadows = new WeakMap<Around, Shadow>();
+function shadowOf(around: Around): Shadow {
+  const known = shadows.get(around) ?? readShadow(around);
+  shadows.set(around, known);
+  return known;
+}
+
+/** What a camera writes into its file. It is only known on the phone, so no picture depends on it. */
+export interface Camera {
+  seconds?: number;
+  iso?: number;
+  aperture?: number;
+}
+/** From here on a camera had enough light: a room in the evening with a lamp on. As cameras count it, at ISO 100. */
+const ENOUGH = 4;
+const hadLight = ({ seconds, iso, aperture }: Camera): boolean =>
+  seconds !== undefined &&
+  iso !== undefined &&
+  aperture !== undefined &&
+  Math.log2((aperture ** 2 / seconds) * (100 / iso)) >= ENOUGH;
+
+/** How the light of a photo is. Without the corners only isDark is known. */
+export interface LightCheck {
+  /** Too dark, and what we can give back is not enough for a good picture. */
+  isDark: boolean;
+  /** lightened: taken back, and it worked. left: it is there and stays. */
+  shadow: 'none' | 'lightened' | 'left';
 }
 
 /**
- * Whether a photo has nothing light on it, not on the card and not around it. A black card looks the same as a card in
- * the dark, so readLight() gives such a photo less light back, and the darkest ones none.
+ * Looks at the light of a photo before anybody has saved it. It says what present() does with the same photo and the same
+ * corners. corners: where the card is, in pixels of this photo.
  */
-export function isTooDark(photo: Raster): boolean {
-  const { colour, columns, rows } = readGrid(photo);
-  const light = Array.from({ length: columns * rows }, (_, cell) => {
-    const [r, g, b] = [colour[cell * 3]!, colour[cell * 3 + 1]!, colour[cell * 3 + 2]!];
-    return lightOf(LINEAR[Math.round(r)]!, LINEAR[Math.round(g)]!, LINEAR[Math.round(b)]!);
-  });
-  return (
-    at(
-      light.sort((a, b) => a - b),
-      0.99,
-    ) < 0.12
+export function checkLight(
+  photo: Raster,
+  corners: Corners | undefined,
+  shape: Shape,
+  camera: Camera = {},
+): LightCheck {
+  if (corners === undefined) {
+    const { colour, columns, rows } = readGrid(photo);
+    const light = Array.from({ length: columns * rows }, (_, cell) => {
+      const [r, g, b] = [colour[cell * 3]!, colour[cell * 3 + 1]!, colour[cell * 3 + 2]!];
+      return lightOf(LINEAR[Math.round(r)]!, LINEAR[Math.round(g)]!, LINEAR[Math.round(b)]!);
+    });
+    light.sort((a, b) => a - b);
+    return { isDark: at(light, 0.99) < NOTHING_LIGHT && !hadLight(camera), shadow: 'none' };
+  }
+  const { width, height } = plateSize(corners, photo, shape);
+  const around = lookAround(photo, corners, height / width);
+  const shadow = shadowOf(around);
+  const top = topOf(
+    usable(readGrid(cardOf(around)), shadow.state === 'lightened' ? shadow.map : undefined),
   );
+  // How much light there was, as a share of a good photo. Paper gives back more of it than a colour.
+  const share = top.light / (0.8 * top.isPaper + 0.52 * (1 - top.isPaper));
+  // Black in good light looks the same. But then what lies next to it is much lighter, or the camera knows.
+  const beside = lightBeside(around);
+  const canBeBlack = top.isPaper < 0.5 || beside > 2.5 * top.light || top.light < 0.03;
+  const isBlack = canBeBlack && (beside > NOTHING_LIGHT || hadLight(camera));
+  return { isDark: share < TOO_DARK && !isBlack, shadow: shadow.state };
+}
+
+/** The card alone, as a small picture. */
+function cardOf({ cells, across, down, margin }: Around): Raster {
+  const data = new Uint8Array(across * down * 3);
+  for (let y = 0; y < down; y += 1) {
+    for (let x = 0; x < across; x += 1) {
+      const from = ((y + margin) * (across + 2 * margin) + x + margin) * 3;
+      const to = (y * across + x) * 3;
+      for (let c = 0; c < 3; c += 1) {
+        data[to + c] = DISPLAY[Math.round(Math.max(0, cells[from + c]!) * STEPS)]!;
+      }
+    }
+  }
+  return { data, width: across, height: down, channels: 3 };
 }
 
 const at = (sorted: readonly number[], share: number) =>
   sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
 
 /** The cells in linear light, without those that a light covers and the glow around them. */
-function usable(grid: Grid): (readonly [number, number, number])[] {
+function usable(grid: Grid, shade?: ShadeMap): (readonly [number, number, number])[] {
   const { columns, rows, colour } = grid;
   const covered = new Uint8Array(columns * rows);
   for (const { cells } of findSpots(grid)) {
@@ -101,7 +228,12 @@ function usable(grid: Grid): (readonly [number, number, number])[] {
       }
     }
   }
-  const linear = (value: number) => LINEAR[Math.round(value)]!;
+  const linear = (cell: number, c: number) => {
+    const value = LINEAR[Math.round(colour[cell * 3 + c]!)]!;
+    if (shade === undefined) return value;
+    const [x, y] = [cell % columns, Math.floor(cell / columns)];
+    return value * shadeAt(shade, (x + 0.5) / columns, (y + 0.5) / rows, c);
+  };
   return Array.from(covered, (isCovered, cell) => ({ isCovered, cell })).flatMap(
     ({ isCovered, cell }) => {
       // The outermost cells can hold a line of the table.
@@ -109,13 +241,7 @@ function usable(grid: Grid): (readonly [number, number, number])[] {
       const isRim = x < 2 || y < 2 || x >= columns - 2 || y >= rows - 2;
       return isCovered === 1 || isRim
         ? []
-        : [
-            [
-              linear(colour[cell * 3]!),
-              linear(colour[cell * 3 + 1]!),
-              linear(colour[cell * 3 + 2]!),
-            ] as const,
-          ];
+        : [[linear(cell, 0), linear(cell, 1), linear(cell, 2)] as const];
     },
   );
 }
@@ -168,21 +294,32 @@ const shown = (light: number, before: number): number =>
 /** From this value on everything stays as light as it was. */
 const GLARING = LINEAR[BURNT - 1]!;
 
-/** Gives every pixel its light back, by its value alone. */
-export function evenLight(plate: Raster, { veil, gain, balance, white }: Light): Raster {
+/** Gives every pixel its light back: by its value, and by the light that a shadow has taken from its place. */
+export function evenLight(plate: Raster, { veil, gain, balance, white, shade }: Light): Raster {
   const { data, width, height, channels } = plate;
   const out = new Uint8Array(data.length);
   // Up to a little more than the white of the card light is only given, and from there on less and less. So the glow of a
   // lamp does not grow, and nothing becomes white that was not.
-  const knee = Math.max(0.66, Math.min(0.88, 1.12 * white));
+  // With much light given it bends earlier and more, because there more of a glow would become white.
+  const much = ramp(SAFE_GAIN, 1.7, gain);
+  const knee = Math.max(0.66, Math.min(0.88, (1.12 - 0.12 * much) * white));
   const glaring = (GLARING - veil) * gain;
   const most = (1 - veil) * gain;
-  const steep = (glaring - knee) / (GLARING - knee);
+  const straight = (glaring - knee) / (GLARING - knee);
+  const steep = straight + (1 - straight) * much;
   const [red, green, blue] = balance;
+  const row = shade === undefined ? undefined : new Float32Array(width * 3);
   for (let at = 0; at < data.length; at += 3) {
-    const r = LINEAR[data[at]!]!;
-    const g = LINEAR[data[at + 1]!]!;
-    const b = LINEAR[data[at + 2]!]!;
+    let r = LINEAR[data[at]!]!;
+    let g = LINEAR[data[at + 1]!]!;
+    let b = LINEAR[data[at + 2]!]!;
+    if (shade !== undefined && row !== undefined) {
+      const x = at % row.length;
+      if (x === 0) shadeRow(shade, at / row.length / height, 1 / height, row);
+      r *= row[x]!;
+      g *= row[x + 1]!;
+      b *= row[x + 2]!;
+    }
     const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const strongest = Math.max(r, g, b);
     // The veil goes: the same amount of each colour, and never more than nearly all of the weakest one. So a deep red
@@ -201,7 +338,7 @@ export function evenLight(plate: Raster, { veil, gain, balance, white }: Light):
     let y = (left + (g - light) * colour) * (1 + (green - 1) * share) * gain;
     let z = (left + (b - light) * colour) * (1 + (blue - 1) * share) * gain;
     const top = Math.max(x, y, z);
-    if (top > knee && steep > 1) {
+    if (top > knee && straight > 1) {
       const t = Math.min(1, (top - knee) / (glaring - knee));
       const above = Math.max(0, Math.min(1, (top - glaring) / (most - glaring)));
       const scale =
@@ -216,4 +353,14 @@ export function evenLight(plate: Raster, { veil, gain, balance, white }: Light):
     out[at + 2] = shown(z, data[at + 2]!);
   }
   return { data: out, width, height, channels };
+}
+
+/** The map of a shadow for one row of the picture. */
+function shadeRow(shade: ShadeMap, top: number, size: number, row: Float32Array): void {
+  const width = row.length / 3;
+  for (let x = 0; x < width; x += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      row[x * 3 + c] = shadeAt(shade, (x + 0.5) / width, top + size / 2, c);
+    }
+  }
 }
