@@ -135,7 +135,7 @@ test('the whole way: a buyer finds a card and holds it, a seller sells it, and n
   await button(page, 'Add price alert').click();
   await page.getByLabel('Up to').fill('200');
   await button(page, 'Tell me').click();
-  await expect(page.getByText('We tell you when one is for sale.')).toBeVisible();
+  await expect(page.getByText('We tell you when one is for sale.', { exact: true })).toBeVisible();
   await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill('Can you hold it until two?');
   await button(page, 'Send').click();

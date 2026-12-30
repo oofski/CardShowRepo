@@ -32,7 +32,8 @@ export function placeOf(
   return { state: /; wv\)/.test(userAgent) ? 'elsewhere' : 'by_hand', phone: 'other' };
 }
 
-const isInstalled = () =>
+/** Whether it was opened from its icon, and not in a browser. */
+export const isInstalled = (): boolean =>
   matchMedia('(display-mode: standalone)').matches || Reflect.get(navigator, 'standalone') === true; // only iPhones have it
 
 let present: Install | undefined;

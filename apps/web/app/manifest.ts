@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: appName,
     description: 'The convenient marketplace for card shows',
     lang: 'en',
-    start_url: '/cards',
+    start_url: '/home',
     scope: '/',
     display: 'standalone',
     background_color: '#ffffff',

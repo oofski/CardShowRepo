@@ -13,6 +13,11 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.39',
+    date: '2026-12-30',
+    points: ['As a buyer you now start on Home when you open the app or sign in.'],
+  },
+  {
     version: '1.0.38',
     date: '2026-12-30',
     points: [
@@ -96,15 +101,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'The app says "Booth" everywhere, also on each card. Sellers find "Booths" in their menu.',
       'On a computer the booths of a show stand next to each other as boxes.',
       'The number of a booth is large, so you find it at a glance.',
-    ],
-  },
-  {
-    version: '1.0.27',
-    date: '2026-12-29',
-    points: [
-      'Each deal in your list shows how far it is, with a green bar and its steps.',
-      'The amount of a deal comes first and in bold.',
-      'The names of cards are easier to read, such as "2024 Court Series Marcus Vale RC #12, PSA 10".',
     ],
   },
 ];

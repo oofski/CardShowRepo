@@ -134,7 +134,8 @@ test('a card is on the want list until somebody ends it', async ({ people }) => 
   await check(page);
   await page.getByLabel('Year').fill('2024-25');
   await page.getByRole('button', { name: 'Tell me', exact: true }).click();
-  await expect(page.getByText('We tell you when one is for sale.')).toBeVisible();
+  // Exactly these words: until the list is loaded again, the page still says almost the same.
+  await expect(page.getByText('We tell you when one is for sale.', { exact: true })).toBeVisible();
   const row = page.getByRole('button', { name: new RegExp(rare) });
   await expect(row).toContainText('Up to $400');
   const { wants } = await buyer.ask('GET /v1/wants');

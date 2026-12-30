@@ -107,10 +107,13 @@ hosted(
     const phone = await (await people.addPerson()).open('/');
     await expect(phone.getByRole('contentinfo')).toBeVisible();
     await phone.getByRole('link', { name: 'Sign in', exact: true }).click();
-    await expect(phone).toHaveURL('/cards');
-    await expect(phone.getByRole('heading', { level: 1 })).toHaveText('All cards');
+    await expect(phone).toHaveURL('/home');
+    await expect(phone.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await phone.goto('/sign-in?next=/');
-    await expect(phone).toHaveURL('/cards');
+    await expect(phone).toHaveURL('/home');
 
     await page.goto('/nothing');
     await expect(page.getByRole('link', { name: 'All cards' })).toHaveAttribute('href', '/cards');
