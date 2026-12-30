@@ -74,6 +74,15 @@ async function checkSizes(page: Page, name: string): Promise<void> {
   await resize(page, 390);
 }
 
+/** New cards are the newest of all sellers, and other tests add some at the same time. So here only those of this one. */
+async function onlyCardsOf(page: Page, handle: string): Promise<void> {
+  await page.context().route('**/v1/listings?*', async (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set('seller', handle);
+    await route.continue({ url: url.href });
+  });
+}
+
 /** Changes what the API says about what waits, before the page gets it. */
 async function changeWaiting(page: Page, change: (known: Waiting) => Partial<Waiting>) {
   await page.context().route('**/v1/me/waiting', async (route) => {
@@ -540,7 +549,9 @@ test('a new account sees new cards, and the page stays as it is while somebody t
     await people.addItem(seller, { hasPhoto: true }),
   ];
   const buyer = await people.addPerson();
-  const page = await buyer.open('/home');
+  const page = await buyer.open('/health');
+  await onlyCardsOf(page, seller.handle);
+  await page.goto('/home');
   await expect(heading(page)).toHaveText('New cards');
   await isThere(page);
   await expect(page.getByText('Tap a heart to follow its price.')).toBeVisible();
@@ -589,6 +600,7 @@ test('a stranger sees new cards, and a heart leads to the sign-in and back', asy
   const seller = await people.addSeller();
   const { player } = await people.addItem(seller, { hasPhoto: true });
   await people.addItem(seller, { hasPhoto: true });
+  await onlyCardsOf(page, seller.handle);
   await page.goto('/home');
   await expect(heading(page)).toHaveText('New cards');
   await isThere(page);
