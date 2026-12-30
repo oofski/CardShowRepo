@@ -1,20 +1,26 @@
 'use client';
 import './home.css';
 
-import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
-import { mayPass } from '../../api/repeat.ts';
 import type { Listing } from '../../api/schema.ts';
-import { type Asked, useAnswer } from '../../api/use-answer.ts';
-import { later } from '../../later.ts';
+import { useAnswer } from '../../api/use-answer.ts';
+import { later, loadLater } from '../../later.ts';
 import { Brand } from '../../look/Brand.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { findFocus, Frame, LookUp, PersonIcons, useIsWide } from '../../parts/Frame.tsx';
-import { Loading, Old } from '../../parts/Loaded.tsx';
-import { Refused } from '../../parts/Refused.tsx';
+import { Loading } from '../../parts/Loaded.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { SideChip } from '../../parts/Side.tsx';
-import { useMe, useWho } from '../../person.tsx';
+import { useMe, useShop, useSide, useWho } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { useAccountFirst, useWish } from '../browse/account-first.ts';
@@ -24,12 +30,16 @@ import { NewTerms } from '../people/Legal.tsx';
 import { Favorites } from './Favorites.tsx';
 import { copiesHref, isSameCopy, type Move, moveOf, type Watched } from './moves.ts';
 import { One } from './One.tsx';
+import { isSettled, Problems } from './Problems.tsx';
 import { Fresh, Shelf, type Shown } from './Shelf.tsx';
 import { ShowLine } from './ShowNow.tsx';
+import { NoTitle } from './Title.tsx';
 import { Waits } from './Waits.tsx';
 import { isRunning } from './waits.ts';
 
 const useWantSheet = later(() => import('../browse/WantSheet.tsx'));
+// A page of its own, which nobody who buys has to load.
+const SellerHome = lazy(() => loadLater(() => import('./SellerHome.tsx')));
 
 /**
  * No other page of a phone shows the logo, and only the style knows its address. So a phone without our service worker would
@@ -51,15 +61,15 @@ const NEWEST = { query: { sort: 'newest', limit: 12 } } as const;
 /** Less than that is no row of what people want. */
 const FEWEST_WANTED = 3;
 
-/** An answer has come, or none does for now. */
-const isSettled = ({ data, error }: Asked<unknown>) => data !== undefined || error !== null;
-
 /**
- * Where a buyer begins, and somebody who only looks around: what waits for them, what has become of the cards that they
- * watch, what other people want, and the show. A part without anything in it is not there.
+ * Where everybody begins. Whoever sells and has a shop sees that (SellerHome.tsx). A buyer, and somebody who only looks
+ * around: what waits for them, what has become of the cards that they watch, what other people want, and the show. A part
+ * without anything in it is not there.
  */
 export default function Home() {
   const who = useWho();
+  const isSelling = useSide() === 'seller';
+  const shop = useShop();
   const isWide = useIsWide();
   const { app } = useServices();
   return (
@@ -92,6 +102,17 @@ export default function Home() {
             <NoTitle />
             <Loading onAgain={who.reload} />
           </>
+        ) : isSelling && shop ? (
+          <Suspense
+            fallback={
+              <>
+                <NoTitle />
+                <Loading shapes="page" />
+              </>
+            }
+          >
+            <SellerHome key={shop.sellerId} shop={shop} />
+          </Suspense>
         ) : (
           <Parts />
         )}
@@ -99,13 +120,6 @@ export default function Home() {
     </Frame>
   );
 }
-
-/** As long as nobody knows with what the page begins. */
-const NoTitle = () => (
-  <h1 className="sr" tabIndex={-1}>
-    Home
-  </h1>
-);
 
 function Parts() {
   const isIn = useWho().state === 'account';
@@ -258,46 +272,6 @@ function useCards(began: Began | undefined, isTime: boolean) {
     asked: hasPeople ? [] : [newest],
     reload: hasPeople ? wanted.reload : newest.reload,
   };
-}
-
-/** One line for all that did not come, with one way to try again. What is there stays. */
-function Problems({ all }: { all: readonly Asked<unknown>[] }) {
-  useComeBack(all);
-  const missing = all.filter(({ data, error }) => error !== null && data === undefined);
-  const [first] = missing;
-  if (first !== undefined) {
-    const again = () => {
-      for (const { reload } of missing) reload();
-    };
-    return <Refused by={first} {...(first.error && mayPass(first.error) && { onAgain: again })} />;
-  }
-  const old = all.find(({ isOld }) => isOld);
-  return old ? <Old by={old} /> : null;
-}
-
-const isLost = ({ error }: Asked<unknown>) => error?.code === 'offline';
-
-/**
- * As soon as any part has a new answer, there is a connection, and what was lost is asked for once more. Only what waits looks
- * again by itself, and the page would say "No connection" above it. In a hall the phone often does not notice that itself.
- * Once: what fails again although others come has another reason, and the page must not flicker.
- */
-function useComeBack(all: readonly Asked<unknown>[]): void {
-  const lastAnswer = useRef(0);
-  const tried = useRef(new Set<string>());
-  useEffect(() => {
-    const answeredAt = Math.max(...all.map(({ loadedAt }) => loadedAt));
-    const isNew = answeredAt > lastAnswer.current;
-    lastAnswer.current = answeredAt;
-    for (const one of all) {
-      if (!isLost(one)) {
-        if (one.data !== undefined) tried.current.delete(one.route);
-      } else if (isNew && !tried.current.has(one.route)) {
-        tried.current.add(one.route);
-        one.reload();
-      }
-    }
-  });
 }
 
 const AFTER: Partial<Record<Move['kind'], string>> = { taken: ' for somebody else' };

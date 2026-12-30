@@ -84,9 +84,17 @@ const browser = await chromium.launch();
 
 /** An address of the app that has no screen. It waits for what comes a moment later on every page. */
 const FRAME = '/cards/no/such/page';
+/** It has one face for whoever buys, and one for whoever has a shop, which comes after its title (D81). */
+const HOME = '/home';
 
-/** The files of an address, for a stranger or for somebody who may see all of them. */
-async function filesOf(url: string, who: 'stranger' | 'admin' = 'admin'): Promise<Set<string>> {
+/**
+ * The files of an address, for a stranger or for somebody who may see all of them. The app does not know the shop of an
+ * admin here, because nobody answers it. That of a seller it knows from before.
+ */
+async function filesOf(
+  url: string,
+  who: 'stranger' | 'admin' | 'seller' = 'admin',
+): Promise<Set<string>> {
   const context = await browser.newContext({ serviceWorkers: 'block' }); // it loads the whole app
   const files = new Set<string>();
   const signIn = () => {
@@ -96,7 +104,20 @@ async function filesOf(url: string, who: 'stranger' | 'admin' = 'admin'): Promis
     localStorage.setItem('session', JSON.stringify(session));
     localStorage.setItem('u:a:me', JSON.stringify({ id: 'a', isAdmin: true, sellers }));
   };
-  if (who === 'admin') await context.addInitScript(signIn);
+  const knowShop = (api: string) => {
+    const seller = { handle: 'a', displayName: 'A' };
+    const shop = { sellerId: 's', role: 'owner', plan: 'free', payoutsEnabled: false, seller };
+    const answer = { id: 'a', isAdmin: false, verificationLevel: 1, sellers: [shop] };
+    localStorage.setItem('u:a:me', JSON.stringify({ api, answer }));
+  };
+  if (who !== 'stranger') await context.addInitScript(signIn);
+  if (who === 'seller') {
+    // Its file is for a browser, so nothing in here can import it.
+    const kept = await readFile(new URL('../src/kept.ts', import.meta.url), 'utf8');
+    const [, api] = /KEPT_SINCE = '([\d.]+)'/.exec(kept) ?? [];
+    if (api === undefined) throw new Error('kept.ts does not say which version it keeps');
+    await context.addInitScript(knowShop, api);
+  }
   await context.route('**/*', async (route) => {
     const { origin, pathname } = new URL(route.request().url());
     if (origin !== new URL(url).origin) return route.abort();
@@ -110,7 +131,7 @@ async function filesOf(url: string, who: 'stranger' | 'admin' = 'admin'): Promis
   await page.clock.pauseAt(Date.now() + 1_000);
   await page.goto(url);
   await page.waitForSelector('h1');
-  if (url.endsWith(FRAME)) await page.waitForLoadState('networkidle');
+  if (url.endsWith(FRAME) || who === 'seller') await page.waitForLoadState('networkidle');
   const found = new Set(files);
   await context.close();
   return found;
@@ -160,6 +181,9 @@ try {
     if (who !== 'admin') for (const file of files) all.add(file);
     say(path, await sizeOf(files.difference(frame)), BUDGET.screen);
   }
+  const ofSeller = await filesOf(app + HOME, 'seller');
+  for (const file of ofSeller) all.add(file);
+  say(`${HOME}, with a shop`, await sizeOf(ofSeller.difference(frame)), BUDGET.screen);
   say('all screens but those for admins', await sizeOf(all), BUDGET.all);
 } finally {
   await browser.close();

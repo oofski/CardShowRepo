@@ -445,6 +445,10 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
       path: { bidId: bidForMe },
     },
     'GET /v1/seller/bids query sellerId': mySeller,
+    'GET /v1/seller/sold-lately query sellerId': {
+      ...mySeller,
+      query: 'timeZone=America/Chicago',
+    },
     'GET /v1/seller/bids query itemId': {
       foreign: [theirCopy, theirPrivateCopy, theirHidden],
       own: await addCopy(mine.sellerId, asked),

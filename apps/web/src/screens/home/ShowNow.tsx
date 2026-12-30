@@ -31,7 +31,7 @@ function useShowNow() {
 }
 
 /** Draws the part again at this time. On a quiet day nothing else would do it, and "Open until" would stay all night. */
-function useClock(until: number | undefined): void {
+export function useClock(until: number | undefined): void {
   const [drawn, drawAgain] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
     if (until === undefined) return;
@@ -41,7 +41,7 @@ function useClock(until: number | undefined): void {
 }
 
 /** A dot while it is open, and a ring until then. The words beside it say the same. */
-const Dot = ({ isOpen }: { isOpen: boolean }) => (
+export const Dot = ({ isOpen }: { isOpen: boolean }) => (
   <span className={isOpen ? 'show-dot' : 'show-dot ring'} aria-hidden="true" />
 );
 

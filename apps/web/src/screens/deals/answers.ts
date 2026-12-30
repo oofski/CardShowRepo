@@ -1,7 +1,8 @@
 'use client';
-import { useQueryClient } from '@tanstack/react-query';
+import { type Query, useQueryClient } from '@tanstack/react-query';
 
 import { ABOUT_SALES } from '../../api/about-items.ts';
+import type { Answer, Input } from '../../api/call.ts';
 import type { Offer, Waiting } from '../../api/schema.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -11,7 +12,7 @@ import { useMe } from '../../person.tsx';
 import { go } from '../../router.tsx';
 import { useOwnCard } from '../capture/own-list.ts';
 import { collectionOf } from '../collection/words.ts';
-import { withAnswer } from './turns.ts';
+import { withAnswer, withReplaced } from './turns.ts';
 
 /** After these the page of the offer shows how it ended, and nothing has to be said on top of that. */
 export const JUST_OVER = new Set(['offer_closed', 'not_your_turn', 'hold_over']);
@@ -33,13 +34,32 @@ export function useAnswers() {
   };
 }
 
-/** Puts what somebody has just answered into the list of what waits, so that nothing in it can be answered twice. */
+interface Pages {
+  pages: Answer<'GET /v1/deals'>[];
+}
+/** Whether it is one of the lists of what is not over, of a shop or of all. The number in the menu is no list. */
+const isPending = ({ queryKey: [, input], state: { data } }: Query): boolean =>
+  (input as Partial<Input<'GET /v1/deals'>>).query?.tab === 'pending' &&
+  (data as Partial<Pages> | undefined)?.pages !== undefined;
+
+/** Puts what somebody has just answered into the lists of what waits, so that nothing in them can be answered twice. */
 export function usePutAnswer(): (offerId: string, answer: Offer) => void {
   const queries = useQueryClient();
   return (offerId, answer) => {
     queries.setQueryData<Waiting>(
       ['GET /v1/me/waiting', {}],
       (known) => known && withAnswer(known, offerId, answer),
+    );
+    queries.setQueriesData<Pages>(
+      { queryKey: ['GET /v1/deals'], predicate: isPending },
+      (known) =>
+        known && {
+          ...known,
+          pages: known.pages.map((page) => ({
+            ...page,
+            deals: [...withReplaced(page.deals, offerId, answer)],
+          })),
+        },
     );
   };
 }

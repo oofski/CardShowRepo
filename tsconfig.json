@@ -42,6 +42,7 @@
     "test/app/front.ts",
     "test/app/home-scene.ts",
     "test/app/person.ts",
-    "test/app/phone.ts"
+    "test/app/phone.ts",
+    "test/app/seller-home-scene.ts"
   ]
 }

@@ -1,4 +1,11 @@
-import { type Caller, accounts, type Route, type Scene, verified } from '../permission-table.ts';
+import {
+  type Caller,
+  accounts,
+  members,
+  type Route,
+  type Scene,
+  verified,
+} from '../permission-table.ts';
 import { giveCard } from '../purchase-scene.ts';
 import type { Person } from '../test-api.ts';
 
@@ -42,4 +49,5 @@ export const rows: Record<string, Route> = {
   },
   // Without a level since M5: a purchase has to be found after a new email address too.
   'GET /v1/sales': { query: '?as=buyer', expected: accounts(200) },
+  'GET /v1/seller/sold-lately': { query: '?timeZone=America/Chicago', expected: members(200) },
 };

@@ -14,8 +14,7 @@ export const toKeep = (side: Side, hasShop: boolean): Side | undefined =>
 
 /** Where a side begins. Whoever sells and has no shop yet opens it there. */
 export function firstPage(side: Side, hasShop: boolean): string {
-  if (side === 'buyer') return '/home';
-  return hasShop ? '/inventory' : '/sell';
+  return side === 'buyer' || hasShop ? '/home' : '/sell';
 }
 
 /** From the start of the app and from the person at the top of a page somebody only wants to sign in. */
@@ -26,9 +25,9 @@ export const afterSignUp = (next: string, side: Side | undefined, hasShop: boole
 
 /** Where the app opens from its icon, and where a sign-in leads that is on the way to nothing else. */
 const STARTS = ['/home', '/cards'];
-/** The same for whoever has been here before. Whoever sells stays at All cards, as before, but has no Home. */
+/** The same for whoever has been here before. Whoever sells and has no shop yet stays at All cards, but has no Home. */
 export const startOf = (path: string, side: Side | undefined, hasShop: boolean): string =>
-  STARTS.includes(path) && (side === 'buyer' || (side === 'seller' && path === '/home'))
+  STARTS.includes(path) && side && (side === 'buyer' || hasShop || path === '/home')
     ? firstPage(side, hasShop)
     : path;
 
@@ -38,7 +37,8 @@ const MENUS = {
   stranger: ['home', 'cards', 'booths', 'sell', 'watching'],
   /** What waits is on the first page, so a phone has no place for the deals. On a computer they are in it, see below. */
   buyer: ['home', 'cards', 'booths', 'watching', 'collection'],
-  seller: ['sell', 'inventory', 'tables', 'deals', 'cards'],
+  /** All that is on the page Sell is one tap away from Home. */
+  seller: ['home', 'inventory', 'tables', 'deals', 'cards'],
   sellerWithoutShop: ['sell', 'deals', 'booths', 'watching', 'cards'],
 } satisfies Record<string, Tab[]>;
 

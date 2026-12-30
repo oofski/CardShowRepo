@@ -462,7 +462,7 @@ test('whoever leaves the page of a card before the answer hears what did not wor
     await page.getByRole('link', { name: 'Deals' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   };
-  const goBack = () => page.getByRole('link', { name: 'Sell', exact: true }).click();
+  const goBack = () => page.getByRole('link', { name: 'Home', exact: true }).click();
   const takeDown = async () => {
     await button('More').click();
     await button('Take it down').click();

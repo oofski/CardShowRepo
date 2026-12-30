@@ -79,7 +79,8 @@ test('a phone that is full: all that waits goes out, and the page says what is w
   // The photos are gone from the disk, and with them the room that they took.
   expect(await readStore(page, 'waiting', 'files')).toEqual([]);
   // Before somebody scans twenty slabs that the phone cannot keep.
-  await page.getByRole('link', { name: 'Sell', exact: true }).click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'Add a card', exact: true }).click();
   await page.getByRole('link', { name: 'Scan a slab' }).click();
   await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
 

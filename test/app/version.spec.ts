@@ -842,7 +842,8 @@ test('a new version that came in the background has all cards in a hall without 
   await next.goto('/inventory');
   expect(await nameOf(next)).toBe('Two');
   await expect(card(next)).toBeVisible();
-  await next.getByRole('link', { name: 'Sell', exact: true }).click();
+  await next.getByRole('link', { name: 'Home', exact: true }).click();
+  await next.getByRole('link', { name: 'Add a card', exact: true }).click();
   await expect(next.getByRole('link', { name: 'Scan a slab' })).toBeVisible();
 });
 

@@ -48,7 +48,7 @@ test.each<[string, Parameters<typeof menuOf>, string]>([
     ['buyer', { hasShop: true }],
     'Home, Cards, Booths, Watching, Collection',
   ],
-  ['a seller', ['seller', { hasShop: true }], 'Sell, Inventory, Booths, Deals, Cards'],
+  ['a seller', ['seller', { hasShop: true }], 'Home, Inventory, Booths, Deals, Cards'],
   ['a seller without a shop', ['seller'], 'Sell, Deals, Booths, Watching, Cards'],
 ])('the menu of %s has five entries, and one more for an admin', (_who, [side, more], entries) => {
   const labels = (isAdmin: boolean, isPhone = false) =>
@@ -96,12 +96,19 @@ test.each<[string, Side | undefined, string]>([
 test.each<[string, Side | undefined, string]>([
   ['/cards', 'buyer', '/home'],
   ['/home', 'buyer', '/home'],
-  ['/cards', 'seller', '/cards'],
-  ['/home', 'seller', '/inventory'], // it is the page of a buyer
+  ['/cards', 'seller', '/home'],
+  ['/home', 'seller', '/home'],
+  ['/items/a', 'seller', '/items/a'],
   ['/cards', undefined, '/cards'],
   ['/home', undefined, '/home'],
   ['/cards?q=vale', 'buyer', '/cards?q=vale'],
   ['/items/a', 'buyer', '/items/a'],
 ])('the app that opens at %j begins for a %s at %j', (path, side, begins) => {
   expect(startOf(path, side, true)).toBe(begins);
+});
+
+test('whoever sells and has no shop yet begins as before, and never on a page about a shop', () => {
+  expect(startOf('/cards', 'seller', false)).toBe('/cards');
+  expect(startOf('/home', 'seller', false)).toBe('/sell');
+  expect(firstPage('seller', false)).toBe('/sell');
 });
