@@ -11,7 +11,7 @@ interface Drawn {
 
 /**
  * All pictures of the website, by their place and not by what they show. To put another one there, exchange its files in
- * public/site and its lines here. The files: slab-640.avif in each width, slab-wide-1400.avif for the other cut, and
+ * public/site and its lines here. The files: slab-640.avif in each width, table-wide-1400.avif for the other cut, and
  * slab-1000.webp in the largest width for browsers without AVIF. site.css has the shape on the page.
  *
  * The cards in them are the founder's own. The number and the bar code on every label are covered, because fakes copy them,
@@ -22,7 +22,6 @@ const PICTURES = {
     width: 1000,
     height: 1400,
     widths: [640, 1000],
-    wideWidths: [1000, 1400],
     alt: 'A Mickey Mantle baseball card from 1952 in a clear, graded case.',
   },
   table: {
@@ -30,7 +29,7 @@ const PICTURES = {
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'A booth at a card show with the sign “Table 214” and six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
+    alt: 'A booth at a card show with the sign “Booth 214” and six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
   },
   field: {
     width: 1000,
@@ -79,13 +78,13 @@ const PICTURES = {
   'tile-5': { width: 600, height: 857, widths: [320, 600], alt: '' },
   'app-card': {
     width: 780,
-    height: 1688,
+    height: 1720,
     widths: [780],
-    alt: 'The app: a Bryce Young football card with the grade 10 for $85, with “Table 214” at the Lakeport Card Show and the button “Make offer”.',
+    alt: 'The app: a Bryce Young football card with the grade 10 for $85, with “Booth 214” at the Lakeport Card Show and the button “Make offer”.',
   },
   'app-who': {
     width: 780,
-    height: 696,
+    height: 694,
     widths: [780],
     alt: 'The app asks “Who can see it?” with four answers: everyone, at my next show, coming soon, only my shop.',
   },
@@ -97,7 +96,7 @@ const PICTURES = {
   },
   'app-money': {
     width: 780,
-    height: 1020,
+    height: 936,
     widths: [780],
     alt: 'The app: 9 sales for $486, less what the cards cost, less expenses, is a profit of $69.',
   },
@@ -133,7 +132,7 @@ export function Picture({
   name,
   isFirst = false,
   sizes = '100vw',
-  wide = 'min(56vw, 720px)',
+  wide = 'min(46vw, 660px)',
 }: {
   name: PictureName;
   isFirst?: boolean;
@@ -162,10 +161,10 @@ export function Picture({
   );
 }
 
-/** A picture of the app. `isWhole`: all of it, and not one that goes on below. */
-export function Screen({ name, isWhole = false }: { name: ScreenName; isWhole?: boolean }) {
+/** A picture of the app. */
+export function Screen({ name }: { name: ScreenName }) {
   return (
-    <div className={isWhole ? 'screen whole' : 'screen'}>
+    <div className="screen">
       <picture>
         <source type="image/avif" srcSet={filesOf(name, PICTURES[name].widths)} />
         <Plain name={name} />

@@ -526,7 +526,7 @@ test('a second tap on "Add to my shop" types no price', async ({ people }) => {
   for (const [width, height, key, reducedMotion] of [
     [390, 844, '2', 'no-preference'],
     [844, 390, '1', 'no-preference'],
-    // Whoever wants no movement gets it just as suddenly. The search for cards is above the button, and not above the pad.
+    // Whoever wants no movement gets it just as suddenly.
     [1_440, 900, '5', 'reduce'],
   ] as const) {
     await page.setViewportSize({ width, height });
@@ -534,15 +534,17 @@ test('a second tap on "Add to my shop" types no price', async ({ people }) => {
     await page.goto('/look-up');
     await typeNumber(page, 'PSA', '41852963');
     await expect(addIt(page)).toBeVisible();
-    // The finger comes down again in the lower part of the button, as soon as the number pad is there.
-    const { x, y, hit } = await addIt(page).evaluate(async (element) => {
-      const box = element.getBoundingClientRect();
-      const [x, y] = [box.left + box.width / 2, box.bottom - 6];
+    // The finger comes down again as soon as the number pad is there, on whichever key has come to lie below it.
+    const { x, y, hit } = await addIt(page).evaluate(async (element, words) => {
       if (element instanceof HTMLElement) element.click();
       while (!document.querySelector('.pad')) await new Promise(requestAnimationFrame);
+      const keys = [...document.querySelectorAll('.pad button')];
+      const box = keys.find((one) => one.textContent === words)?.getBoundingClientRect();
+      if (box === undefined) throw new Error(`No ${words}`);
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
       const hit = document.elementFromPoint(x, y)?.closest('button');
       return { x, y, hit: hit?.textContent };
-    });
+    }, key);
     expect(hit).toBeUndefined();
     await expect(page.getByLabel('Price')).toBeFocused();
     // Whoever has seen the number pad uses it with the same tap.

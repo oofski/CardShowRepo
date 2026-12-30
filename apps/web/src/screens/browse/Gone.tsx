@@ -43,7 +43,9 @@ export function Gone({ id, last }: { id: string; last: Listing | undefined }) {
             Look for others
           </Button>
         )}
-        <Button href="/cards">All cards</Button>
+        <Button kind="second" href="/cards">
+          All cards
+        </Button>
       </Missing>
     </Frame>
   );

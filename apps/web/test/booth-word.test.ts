@@ -17,10 +17,8 @@ const STAYS: Record<string, readonly string[]> = {
   'a paper of the lawyer with rows and columns': [
     'a table, or a wide gap (a tab or some spaces). Type one space there',
   ],
-  'what a picture shows, which has the old word or a piece of furniture': [
-    'A booth at a card show with the sign “Table 214” and six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
+  'what a picture shows: a piece of furniture': [
     'A sign on a table, next to a LeBron James card in a clear, graded case. It has a QR code and says: “Second Row Cards. Scan it to see all my cards.”',
-    'The app: a Bryce Young football card with the grade 10 for $85, with “Table 214” at the Lakeport Card Show and the button “Make offer”.',
   ],
   'the past, under "What is new"': [
     'The pictures of cards are clearer: even light, and the card itself without its sleeve, its toploader or the table.',

@@ -285,8 +285,8 @@ test('prices and titles are as large as in the design of the founder', async ({ 
   await expect(page.getByText('$1,289,999.50')).toBeVisible();
   // On a phone a long amount is smaller, because it stays in one line next to another card.
   for (const [width, sizes] of [
-    [390, [26, 20, 17]],
-    [1_200, [26, 26, 17]],
+    [390, [22, 17, 16]],
+    [1_200, [22, 22, 16]],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
     for (const [index, amount] of amounts.entries()) {
@@ -298,7 +298,7 @@ test('prices and titles are as large as in the design of the founder', async ({ 
   for (const [width, price] of [
     [320, 40],
     [390, 44],
-    [1_200, 44],
+    [1_200, 60],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
     await hasSize(page.getByText('$420'), price, `at ${width} px`);
@@ -307,8 +307,8 @@ test('prices and titles are as large as in the design of the founder', async ({ 
   const title = page.locator('h1.title');
   await expect(title).toHaveText('Booths');
   for (const [width, size] of [
-    [390, 18],
-    [1_200, 24],
+    [390, 20],
+    [1_200, 40],
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
     await hasSize(title, size, `at ${width} px`);
@@ -344,7 +344,14 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
         range.selectNodeContents(amount);
         const [line, ...others] = [...range.getClientRects()];
         const { right = 0, bottom = 0 } = line ?? {};
+        const grade = one.querySelector('.badges')?.getBoundingClientRect();
+        if (!grade) throw new Error('No grade');
+        // Beside the amount, and at the most in the room between two tiles.
+        const end = one.getBoundingClientRect().right + 8;
         return {
+          hasGrade: grade.left >= right && grade.right <= end,
+          // With letters of the usual size "PSA 10" is never on two lines.
+          isGradeWhole: percent !== 100 || grade.height < 30,
           amount: amount.textContent,
           isWhole: others.length === 0 && right <= one.getBoundingClientRect().right - 8,
           isClear: right <= heart.left || bottom <= heart.top,
@@ -353,7 +360,7 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
     }, text);
     expect(tiles, `${width} px, ${text}%`).toEqual(
       ['$420', '$9,999.50', '$12,500.50', '$125,000.50', '$1,289,999.50', '$10,000,000'].map(
-        (amount) => ({ amount, isWhole: true, isClear: true }),
+        (amount) => ({ amount, hasGrade: true, isGradeWhole: true, isWhole: true, isClear: true }),
       ),
     );
   }

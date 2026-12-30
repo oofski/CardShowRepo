@@ -122,7 +122,7 @@ const SIZES = [
   [320, 200],
   [1_200, 200],
 ] as const;
-/** On every screen, with a picture of the whole page. No text stands on the border of the list. */
+/** On every screen, with a picture of the whole page. No text goes beyond the sides of its list. */
 async function checkSizes(page: Page, name: string): Promise<void> {
   for (const [width, text] of SIZES) {
     await page.setViewportSize({ width, height: 900 });
@@ -138,8 +138,8 @@ async function checkSizes(page: Page, name: string): Promise<void> {
           return (
             wide > 1 &&
             (cell.scrollWidth > cell.clientWidth + 1 ||
-              left < (box?.left ?? 0) + 8 ||
-              right > (box?.right ?? 0) - 8)
+              left < (box?.left ?? 0) - 0.5 ||
+              right > (box?.right ?? 0) + 0.5)
           );
         })
         .map((cell) => cell.outerHTML.slice(0, 160)),

@@ -74,7 +74,9 @@ export default function ShownCollection({ id }: { id: string }) {
           </Empty>
         ) : (
           <NotHere text="There is no collection here. Perhaps its owner does not show it any more.">
-            <Button href="/cards">All cards</Button>
+            <Button kind="second" href="/cards">
+              All cards
+            </Button>
           </NotHere>
         )}
       </Frame>

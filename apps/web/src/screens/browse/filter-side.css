@@ -1,29 +1,32 @@
+/* The only title of that page. */
+.with-filters .how-many b {
+  font-size: var(--text-h1);
+}
+
 /* The filters beside the cards, on a window that has room for them (all-cards.tsx knows the same width). Their room is there
    from the first moment, so nothing moves when they arrive. */
 @media (min-width: 1200px) {
   .with-filters {
     display: grid;
     grid-template-columns: 14.5rem minmax(0, 1fr);
-    gap: var(--s5);
+    gap: var(--s6);
   }
   .with-filters > :last-child {
     grid-column: 2;
   }
   /* Only this page is wider, or a large window would lose a column of cards. */
-  .frame:has(.with-filters) .top-row,
-  .frame:has(.with-filters) .top > .chips,
-  .frame:has(.with-filters) main {
-    max-width: calc(1160px + 14.5rem + var(--s5));
+  .frame:has(.with-filters) {
+    --page-width: calc(1256px + 14.5rem + var(--s6));
   }
   .with-filters .grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
   }
   .with-filters .line > .bare {
     margin-left: auto;
   }
   /* Stays below the bar, and scrolls by itself. The space around it is for the focus ring, which the edge would cut off. */
   .filter-side {
-    --below-bar: calc(122px + var(--safe-top) + var(--s4) - 5px);
+    --below-bar: calc(121px + var(--safe-top) + var(--s3) - 5px);
     position: sticky;
     top: var(--below-bar);
     align-self: start;
@@ -35,8 +38,7 @@
   }
   /* In one line with the sort above the cards, also before the number is there. */
   .filter-side .how-many {
-    min-height: var(--tap);
-    padding: 11px 0;
+    min-height: calc(1.2 * var(--text-h1));
   }
   .filter-side .two {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));

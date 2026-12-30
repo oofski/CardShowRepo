@@ -15,8 +15,8 @@ export interface Room {
 export const AIR = 2;
 
 /** The size of the letters in a chart: --text-s. */
-export const sizeOf = ({ rem }: Pick<Room, 'rem'>): number => 0.8125 * rem;
-/** About as wide as Inter draws a number. All digits have the same width, and the M of $2M is wider. */
+export const sizeOf = ({ rem }: Pick<Room, 'rem'>): number => 0.875 * rem;
+/** About as wide as our letters draw a number. All digits have the same width, and the M of $2M is wider. */
 export const widthOf = (text: string, size: number): number =>
   (0.65 * text.length + 0.28 * (text.split('M').length - 1)) * size;
 /** Letters are narrower than digits. */

@@ -28,7 +28,9 @@ export default function Sold() {
         <Loading />
       ) : (
         <Empty text="There is nothing here at the moment.">
-          <Button href="/cards">All cards</Button>
+          <Button kind="second" href="/cards">
+            All cards
+          </Button>
         </Empty>
       )}
     </Frame>

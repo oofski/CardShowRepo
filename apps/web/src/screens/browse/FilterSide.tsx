@@ -129,9 +129,7 @@ function Fields({ filters, switches, onFilter }: FilterSideProps) {
         areYearsSettled={isSettled}
         areAmountsSettled={isSettled}
       />
-      <Button kind="second" onTap={clear}>
-        Clear filters
-      </Button>
+      <Button onTap={clear}>Clear filters</Button>
     </div>
   );
 }

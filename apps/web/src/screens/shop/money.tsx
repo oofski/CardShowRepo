@@ -32,6 +32,7 @@ export default function Money() {
       <div className="narrow stack">
         <Chips
           label="Money"
+          isPlain
           isWrapped
           chips={TAB_NAMES.map((one) => ({
             label: TABS[one],

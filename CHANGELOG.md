@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.31 (2026-12-29)
+
+- The app and the website have a new look: open and white, with your blue in place of black, round buttons and no boxes.
+- The pictures on the website show the new app.
+
 ## 1.0.30 (2026-12-29)
 
 - Our own team can try the whole app as a test buyer or a test seller, with example cards and a show that is always on.

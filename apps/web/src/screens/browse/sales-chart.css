@@ -27,9 +27,9 @@
   stroke: var(--blue);
 }
 
-/* How far back, with the number of sales beside it. */
-.sales-range .chips.wrap {
-  width: auto;
+/* How far back, and the number of sales at the other end of the line. */
+.line.sales-range {
+  justify-content: space-between;
 }
 /* High, low and last: beside each other where they fit as a whole. Half of an amount would read as another one. */
 .sales-facts {
@@ -46,7 +46,7 @@
   font-size: var(--text-s);
 }
 .sales-facts dd {
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .sales-facts dd .muted {
@@ -78,13 +78,7 @@
   }
 }
 
-/* The button, and the sheet that it opens. In a panel a line with a card has no room around it, and in a sheet it has. */
+/* The button, and the sheet that it opens. */
 .sales-alert {
   display: grid;
-}
-.panel .sales-alert .row {
-  padding-right: var(--s3);
-}
-.panel .sales-alert .row-main {
-  padding: var(--s3) 0 var(--s3) var(--s4);
 }

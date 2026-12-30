@@ -63,6 +63,7 @@ export default function Deals() {
         <div className="deal-tabs" ref={tabs}>
           <Chips
             label="Deals"
+            isPlain
             chips={LABELS.map(([one, label]) => ({
               label: waiting[one] > 0 ? `${label} (${waiting[one]})` : label,
               isOn: one === (tab === 'closed' ? 'pending' : tab),
@@ -207,7 +208,9 @@ function Pending() {
               )}
               {missing === undefined && yours.length + theirs.length === 0 && (
                 <Empty text="Nothing waits. Open a card and make an offer.">
-                  <Button href="/cards">All cards</Button>
+                  <Button kind="second" href="/cards">
+                    All cards
+                  </Button>
                 </Empty>
               )}
             </>
@@ -310,6 +313,7 @@ function Messages() {
       {talks.length > 1 && (
         <Chips
           label="Which conversations"
+          isPlain
           isWrapped
           chips={talks.map(({ talk, text }, index) => {
             const count = unanswered(all[talk]);

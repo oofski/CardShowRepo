@@ -34,7 +34,9 @@ export default function Booth({ id }: { id: string }) {
           <Button kind="main" href="/shows">
             All booths
           </Button>
-          <Button href="/cards">All cards</Button>
+          <Button kind="second" href="/cards">
+            All cards
+          </Button>
         </NotHere>
       </Frame>
     );
@@ -65,7 +67,7 @@ export default function Booth({ id }: { id: string }) {
               {tableNumber === null && <p>The number of the booth is not known yet.</p>}
               {!isConfirmed && <p className="muted">{NOT_CONFIRMED}</p>}
               <h2>
-                <Link className="out plain" href={`/shows/${show.id}`}>
+                <Link className="out" href={`/shows/${show.id}`}>
                   {show.name}
                 </Link>
               </h2>
@@ -89,7 +91,7 @@ function Cards({ id }: { id: string }) {
         ) : (
           <div className="stack tight">
             <div className="line">
-              <p role="status">
+              <p className="how-many" role="status">
                 <b>{countText(page.total)}</b> <span className="muted">at this booth</span>
               </p>
               <Button icon="search" href={`/cards?boothId=${id}`}>

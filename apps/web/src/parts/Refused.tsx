@@ -50,14 +50,16 @@ export function Refused({ by: { route, error, goesOnAt, reload }, values, onAgai
   const { text, todo } = refusalText(route, error, values);
   const isMissing = route.startsWith('GET ') && meaningOf(route, error) === 'not_found';
   if (isMissing && testing()) return <NotHere text={text} />;
+  // Nothing went wrong when it is only part of a larger plan.
+  const kind = error.code === 'plan_required' ? 'info' : 'bad';
   const again = onAgain ?? reload;
   // Words that stand on the page and not in its address are changed right there.
   if (todo !== undefined && (todo.href !== '' || location.search !== '')) {
-    return <Note kind="bad" text={text} action={{ label: todo.label, href: addressOf(todo) }} />;
+    return <Note kind={kind} text={text} action={{ label: todo.label, href: addressOf(todo) }} />;
   }
   // Somebody has closed the sheet for a code. The same request opens it again.
   const label = needOf(error) !== undefined ? 'Go on' : mayPass(error) ? 'Try again' : undefined;
   return (
-    <Note kind="bad" text={text} {...(again && label && { action: { label, onTap: again } })} />
+    <Note kind={kind} text={text} {...(again && label && { action: { label, onTap: again } })} />
   );
 }

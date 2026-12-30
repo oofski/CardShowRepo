@@ -35,7 +35,7 @@ export function More({ list, label = 'Show more', isAtOnce = false }: MoreProps)
   return (
     <div className="more" ref={end}>
       {isMoreMissing && <p role="alert">That did not load.</p>}
-      <Button isBusy={isLoadingMore} onTap={loadMore}>
+      <Button kind="second" isBusy={isLoadingMore} onTap={loadMore}>
         {isMoreMissing ? 'Try again' : label}
       </Button>
     </div>

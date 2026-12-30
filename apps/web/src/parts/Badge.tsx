@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { gradeText, type Nameable } from '../text/card-name.ts';
 
 interface BadgeProps {
-  /** grade: with a dark frame. The colours say nothing that the word does not say. */
+  /** Only what somebody has to notice has a ground. The colours say nothing that the word does not say. */
   kind?: 'plain' | 'grade' | 'good' | 'warn' | 'bad';
   children: ReactNode;
 }

@@ -13,7 +13,7 @@ export function NewestPeople() {
   const waiting = useAnswer('POST /v1/admin/waitlist/search', NEWEST);
   const accounts = useAnswer('POST /v1/admin/people/search', NEWEST);
   return (
-    <div className="dash-two dash-headed">
+    <div className="dash-two">
       <Newest
         title="Waitlist"
         by={waiting}

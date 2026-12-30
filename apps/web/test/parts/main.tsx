@@ -1,4 +1,4 @@
-import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/hanken-grotesk/wght.css';
 import '../../src/look/tokens.css';
 import '../../src/look/components.css';
 

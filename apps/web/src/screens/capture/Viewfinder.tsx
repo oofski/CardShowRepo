@@ -54,7 +54,7 @@ export function Viewfinder({ camera, video, hasTools = true, children }: Viewfin
           {state === 'opening' && <p role="status">One moment. Your phone may ask you first.</p>}
           {isTrouble && <p role="alert">{TROUBLES[state]}</p>}
           {state !== 'opening' && (
-            <Button kind="second" icon="camera" onTap={camera.open}>
+            <Button kind="main" icon="camera" onTap={camera.open}>
               {isTrouble ? 'Try again' : 'Open the camera'}
             </Button>
           )}

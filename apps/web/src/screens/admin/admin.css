@@ -12,13 +12,15 @@
 /* What the person will read, before it is sent. */
 .admin-preview {
   padding: var(--s3) var(--s4);
-  border-left: 3px solid var(--ink);
-  background: var(--chip);
+  border-radius: var(--r-card);
+  background: var(--sheet);
 }
 /* A link to another site in a line of its own, high enough for a finger. */
 .admin-out {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  font-weight: 600;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }

@@ -46,9 +46,9 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-/** The letters of every page in English, so that they are there when the page is drawn first (inter.css). */
+/** The letters of every page in English, so that they are there when the page is drawn first (hanken.css). */
 const LETTERS = new URL(
-  '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
+  '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2',
   import.meta.url,
 ).toString();
 

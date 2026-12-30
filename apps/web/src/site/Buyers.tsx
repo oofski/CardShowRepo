@@ -77,7 +77,7 @@ export function Buyers({ known }: { known: Known }) {
           <ul>
             {ROW.map((name) => (
               <li key={name}>
-                <Picture name={name} sizes="min(68vw, 288px)" wide="min(22vw, 283px)" />
+                <Picture name={name} sizes="min(71vw, 303px)" wide="min(21vw, 296px)" />
               </li>
             ))}
           </ul>

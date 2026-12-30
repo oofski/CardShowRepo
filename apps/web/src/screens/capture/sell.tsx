@@ -27,7 +27,7 @@ export default function Sell() {
       <div className="stack narrow">
         <WorkingFor />
         {shop === undefined ? <NoShop /> : <Ways shop={shop} />}
-        <Button kind="second" icon="search" href="/look-up">
+        <Button icon="search" href="/look-up">
           Look up a slab
           <small>Only to look. Nothing is saved</small>
         </Button>
@@ -56,7 +56,7 @@ function NoShop() {
       <Button kind="main" isBusy={open.isSending} onTap={send}>
         Open my shop
       </Button>
-      <Button kind="second" icon="collection" href="/collection">
+      <Button icon="collection" href="/collection">
         Only show my collection
         <small>Nothing is for sale there, and it needs no shop</small>
       </Button>
@@ -96,12 +96,12 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
           }}
         />
       )}
-      <div className="stack tight">
+      <div className="stack tight ways">
         <Button kind="main" icon="camera" href="/sell/photo">
           Take a picture
           <small>Any card, graded or not</small>
         </Button>
-        <div className="scan-areas stack tight">
+        <div className="scan-areas">
           <Button kind="second" icon="scan" href="/sell/scan">
             Scan a slab
             <small>Reads the certificate number of a graded card</small>
@@ -111,10 +111,10 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
             <small>Reads the barcode on the box</small>
           </Button>
         </div>
-        <Button kind="second" icon="plus" href="/sell/type">
+        <Button icon="plus" href="/sell/type">
           Type it in
         </Button>
-        <Button kind="second" icon="grid" href="/sell/import">
+        <Button icon="grid" href="/sell/import">
           Add a list
           <small>Faster for many cards</small>
         </Button>

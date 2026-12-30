@@ -110,6 +110,9 @@ export function Site({
       {/* The version is for whoever puts a new one online. People read it in the app. */}
       <footer className="foot" data-version={VERSION}>
         <div className="in">
+          <p className="foot-brand">
+            <Brand appName={appName} />
+          </p>
           <nav aria-label="All pages">
             <ul>
               {foot.map(({ href, label }) => (
