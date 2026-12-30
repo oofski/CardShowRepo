@@ -24,6 +24,7 @@ import {
 } from '@app/providers/testing';
 
 import { startApi } from '../../apps/api/src/start.ts';
+import { startTestWorker } from '../../apps/worker/src/test-world.ts';
 import { startWorker } from '../../apps/worker/src/worker.ts';
 import { findPort, type Site, startWeb } from './web.ts';
 
@@ -47,10 +48,13 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 
 async function start(): Promise<Site> {
   const hasPayments = process.env['PAYMENTS'] === 'on';
-  const database = await createTestDatabase(
-    process.env['TEST_DATABASE_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54329/postgres',
-  );
+  const databaseServer =
+    process.env['TEST_DATABASE_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54329/postgres';
+  const database = await createTestDatabase(databaseServer);
   undo.push(database.drop);
+  // Without payments the app is as it is online, and there our team can test (D73). The other one has no testing mode.
+  const testDatabase = hasPayments ? undefined : await createTestDatabase(databaseServer);
+  if (testDatabase) undo.push(testDatabase.drop);
   const [apiPort, webPort] = [await findPort(), await findPort()];
   const appUrl = `http://127.0.0.1:${webPort}`;
   const apiUrl = `http://127.0.0.1:${apiPort}`;
@@ -86,8 +90,18 @@ async function start(): Promise<Site> {
 
   // Without payments the app is as it is online, where no grader has said yet that we may ask it.
   const grader = createFakeGrader('PSA');
+  // As the settings make it out of TESTING_DATABASE: each connection asks for this name, and there are few of them.
+  const inTestWorld = testDatabase && {
+    ...testDatabase.config,
+    poolMax: 2,
+    mustBe: new URL(testDatabase.config.url).pathname.slice(1),
+  };
   const api = await startApi(
-    { ...config, database: database.config },
+    {
+      ...config,
+      database: database.config,
+      testWorld: inTestWorld && { database: inTestWorld, migrateDatabase: inTestWorld },
+    },
     {
       logger,
       reportError,
@@ -100,6 +114,10 @@ async function start(): Promise<Site> {
   const push = await startFakePushService();
   const phones: FakePhone[] = [];
   undo.push(() => push.close());
+  const storage = createSupabaseStorage({
+    ...config.storage,
+    maxBytes: businessConfig.photos.uploadBytes,
+  });
   const worker = await startWorker({
     database: database.config,
     logger,
@@ -113,13 +131,20 @@ async function start(): Promise<Site> {
         isAllowed: (endpoint) => endpoint.startsWith(push.url),
       }),
     ],
-    storage: createSupabaseStorage({
-      ...config.storage,
-      maxBytes: businessConfig.photos.uploadBytes,
-    }),
+    storage,
     payments: provider,
   });
   undo.push(() => worker.stop(5_000));
+  if (inTestWorld) {
+    const testWorker = startTestWorker({
+      database: inTestWorld,
+      logger,
+      reportError,
+      storage,
+      appUrl,
+    });
+    undo.push(() => testWorker.stop(5_000));
+  }
 
   /** Stripe tells us at once what has happened. */
   async function deliver(): Promise<void> {
@@ -186,6 +211,7 @@ async function start(): Promise<Site> {
     storageUrl: config.storage.url,
     controlUrl: `http://127.0.0.1:${(control.address() as AddressInfo).port}`,
     databaseUrl: database.owner.url,
+    ...(testDatabase && { testDatabaseUrl: testDatabase.owner.url }),
   };
 }
 

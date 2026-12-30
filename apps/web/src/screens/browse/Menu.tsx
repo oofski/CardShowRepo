@@ -5,6 +5,7 @@ import { Button, IconButton } from '../../parts/Button.tsx';
 import type { IconName } from '../../parts/icons.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
+import { testing } from '../../world.ts';
 
 const Close = createContext(() => {});
 
@@ -56,11 +57,15 @@ export function Line({ icon, needsConnection = false, onTap, href, children }: L
 export async function sharePage({ name, path }: { name: string; path: string }): Promise<void> {
   const url = location.origin + path;
   if (typeof navigator.share === 'function') {
+    // Before and after it, because the list of apps can cover the page.
+    const warn = () => testing() && toast('This link only opens in testing mode.');
+    warn();
     // They can also close the list of apps again.
     await navigator.share({ title: name, url }).catch(() => {});
+    warn();
   } else {
     await navigator.clipboard.writeText(url);
-    toast('The link is copied.');
+    toast(`The link is copied.${testing() ? ' It only opens in testing mode.' : ''}`);
   }
 }
 

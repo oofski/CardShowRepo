@@ -7,7 +7,7 @@ import {
   ownedSellerId,
 } from '@app/domain';
 import type { AccessToken, AuthProvider, PaymentProvider } from '@app/providers';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyContextConfig, FastifyInstance, FastifyRequest } from 'fastify';
 
 import { answersFor, type LoadedAccount, type Membership } from './accounts.ts';
 import type { NetworkReader } from './client-address.ts';
@@ -18,6 +18,7 @@ import {
   paymentsOff,
   signedOut,
   signInRequired,
+  testingOver,
   TooManyRequestsError,
 } from './errors.ts';
 import type { Limiter } from './limits.ts';
@@ -58,6 +59,11 @@ export interface SignedIn {
 
 /** Who made a request that was let in. Held weakly, so nothing has to clean it up. */
 const signedIn = new WeakMap<FastifyRequest, SignedIn>();
+/**
+ * The admin at the door of the test world (D73). Behind it the request is one of their test person, so they stand in no other
+ * map: on a page for everybody nobody would write over them there.
+ */
+const atDoor = new WeakMap<FastifyRequest, SignedIn>();
 
 export interface AccessOptions {
   auth: AuthProvider;
@@ -70,7 +76,23 @@ export interface AccessOptions {
   payments: Pick<PaymentProvider, 'isOn'>;
   /** So many wait for the database that it is better to come back later. */
   isBusy: () => boolean;
+  /**
+   * For a door in front of a whole scope: everybody has to pass this rule, whatever a route says itself. Those ask again
+   * for themselves behind it. Whoever may not pass gets testing_over, and adminAtDoor() says who may.
+   */
+  rule?: AccessRule | undefined;
+  /** What verifyToken() of `auth` gets. Without this it is the token in the header. */
+  tokenOf?: ((req: FastifyRequest) => string | undefined) | undefined;
 }
+
+const tokenInHeader = (req: FastifyRequest): string | undefined =>
+  /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
+
+/** The refusal of a door. The app can do something about the ones that it leaves as they are. */
+const atTheDoor = (error: unknown): unknown =>
+  error instanceof HttpError && error.statusCode !== 401 && error.statusCode !== 429
+    ? testingOver()
+    : error;
 
 /** For whom a request counts. The gate takes turns between them. */
 const callers = new WeakMap<FastifyRequest, string>();
@@ -107,7 +129,22 @@ async function refuseIfOver(
  * rule stops the API from starting, so none can be left open by accident.
  */
 export function requireAccess(app: FastifyInstance, options: AccessOptions): void {
+  const { rule, tokenOf = tokenInHeader } = options;
+  /** What the route says, and at a door only what the door says. */
+  const rulesOf = (req: FastifyRequest): FastifyContextConfig =>
+    rule === undefined ? req.routeOptions.config : { access: rule };
+
   app.addHook('onRoute', (route) => {
+    if (rule !== undefined) {
+      // They are in the document already, without the door. And each of them can be refused there, also one for everybody.
+      const refusals = Object.fromEntries(
+        [401, 403, 429].map((status) => [status, errorBodySchema]),
+      );
+      const { response } = route.schema ?? {};
+      const answers = { ...refusals, ...(response as Record<string, unknown> | undefined) };
+      route.schema = { ...route.schema, hide: true, response: answers };
+      return;
+    }
     const access = route.config?.access;
     if (access === undefined) {
       throw new Error(`${String(route.method)} ${route.url} does not say who may use it`);
@@ -146,12 +183,14 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
 
   /** Counts the request, or refuses it before anything is looked up, so that a refusal tells nothing. */
   function count(req: FastifyRequest, userId: string | undefined): void {
-    const { limit } = req.routeOptions.config;
+    const { limit } = rulesOf(req);
     const { limits, limiter } = options;
     const network = userId === undefined ? options.networkFor(req) : undefined;
     const caller = userId ?? `from ${network?.name}`;
-    callers.set(req, caller);
-    if (userId !== undefined) people.set(req, userId);
+    if (rule === undefined) {
+      callers.set(req, caller);
+      if (userId !== undefined) people.set(req, userId);
+    }
     if (limit === 'none' || network?.isOurs) return;
     const counts = [{ key: caller, limits: userId === undefined ? limits.address : limits.person }];
     if (userId !== undefined && limit !== undefined) {
@@ -161,12 +200,15 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     if (seconds > 0) throw new TooManyRequestsError(seconds);
   }
 
-  app.addHook('onRequest', async (req) => {
-    const { access, needsPayments } = req.routeOptions.config;
+  async function check(req: FastifyRequest): Promise<void> {
+    const { access, needsPayments } = rulesOf(req);
     if (access === undefined) throw new Error('A route without an access rule was reached');
-    const token = /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
+    const token = tokenOf(req);
     const checked = token === undefined ? undefined : options.auth.verifyToken(token);
-    const person = await checked?.catch(() => undefined);
+    const person = await checked?.catch((error: unknown) => {
+      if (error instanceof HttpError) throw error; // a clear no, which only the test world has here
+      return undefined;
+    });
     count(req, person?.userId);
     // A write is somebody at a table who has sold a card. A page can be loaded again.
     if ((req.method === 'GET' || req.method === 'HEAD') && options.isBusy()) throw new BusyError();
@@ -191,8 +233,23 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     // After a sign-out on this phone alone its token still counts. That is too long for somebody who can do so much.
     if (account?.isAdmin) await options.auth.checkSession(token);
     if (needsPayments && !options.payments.isOn) throw paymentsOff();
-    signedIn.set(req, { token, claims, account });
+    (rule === undefined ? signedIn : atDoor).set(req, { token, claims, account });
+  }
+
+  app.addHook('onRequest', async (req) => {
+    try {
+      await check(req);
+    } catch (error) {
+      throw rule === undefined ? error : atTheDoor(error);
+    }
   });
+}
+
+/** The admin whom the door has let through. */
+export function adminAtDoor(req: FastifyRequest): LoadedAccount {
+  const account = atDoor.get(req)?.account;
+  if (account === undefined) throw new Error('Nobody has passed the door');
+  return account;
 }
 
 export function signedInOf(req: FastifyRequest): SignedIn {

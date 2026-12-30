@@ -14,6 +14,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { chooseSide, type Shop, useMe, useSettings, useShop } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
+import { testing } from '../../world.ts';
 import { AskForNews } from '../people/AskForNews.tsx';
 import { linesOf } from '../stock/stock.ts';
 import './sell.css';
@@ -41,8 +42,9 @@ function NoShop() {
   const free = useSettings()?.plans[0]?.publishedItemLimit;
   const send = async () => {
     const { answer } = await open.send({});
-    // They are a seller by themselves then, also when they had chosen something else in a team of before.
-    if (answer !== undefined) chooseSide('seller', true);
+    // They are a seller by themselves then, also when they had chosen something else in a team of before. A test buyer stays
+    // one until they choose, because the bar above the page says so.
+    if (answer !== undefined && testing() === undefined) chooseSide('seller', true);
   };
   return (
     <div className="panel stack">

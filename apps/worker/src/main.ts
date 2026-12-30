@@ -9,6 +9,7 @@ import {
 import { createPush, createStripePayments, createSupabaseStorage } from '@app/providers';
 
 import { checkLock } from './photos/lock.ts';
+import { startTestWorker } from './test-world.ts';
 import { startWorker } from './worker.ts';
 
 const config = loadConfig(process.env);
@@ -29,14 +30,15 @@ const { appUrl, pushPrivateKey: privateKey } = config;
 if (privateKey === undefined) logger.info('no key for push, so news stays in the app');
 
 await checkLock({ logger, reportError }); // before the first photo
+const storage = createSupabaseStorage({
+  ...config.storage,
+  maxBytes: businessConfig.photos.uploadBytes,
+});
 const worker = await startWorker({
   database: config.database,
   logger,
   reportError,
-  storage: createSupabaseStorage({
-    ...config.storage,
-    maxBytes: businessConfig.photos.uploadBytes,
-  }),
+  storage,
   graders: [], // none has allowed it yet (question Q3)
   notifiers: privateKey === undefined ? [] : [createPush({ privateKey, appUrl, timeoutMs: 5_000 })],
   payments: createStripePayments({
@@ -48,5 +50,15 @@ const worker = await startWorker({
     retries: 2,
   }),
 });
-exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
+// After the real one, which does not wait for it.
+const testWorker =
+  config.testWorld &&
+  startTestWorker({ database: config.testWorld.database, logger, reportError, storage, appUrl });
+exitOnSignal({
+  logger,
+  deadlineMs: 8_000,
+  stop: async () => {
+    await Promise.all([worker.stop(6_000), testWorker?.stop(6_000)]);
+  },
+});
 logger.info('worker ready'); // scripts/dev.mjs waits for this line

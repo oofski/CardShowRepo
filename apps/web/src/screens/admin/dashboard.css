@@ -22,6 +22,26 @@
   gap: var(--s5);
 }
 
+/* The way into the test world. Its words stay short lines on a wide window. */
+.dash > .note {
+  margin-bottom: var(--s5);
+}
+.dash-testing {
+  max-width: 40rem;
+}
+.dash-testing .muted {
+  font-size: var(--text-s);
+  text-wrap: pretty;
+}
+/* It says something only for a moment, and a screen reader has to know it before. */
+.dash-testing > :empty {
+  margin-top: calc(-1 * var(--s4));
+}
+/* Only the first time takes long enough to be read. */
+.dash-making {
+  animation: come 0.2s 0.4s both;
+}
+
 /* Numbers beside each other. Name, number and word stand on the same lines in all of them. */
 .dash-tiles {
   display: grid;

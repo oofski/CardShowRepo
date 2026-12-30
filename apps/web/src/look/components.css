@@ -196,6 +196,70 @@ h2 > .out {
   text-align: center;
 }
 
+/* The test world. It stays above everything, and its height is --safe-top for all that is below it (Testing.tsx). */
+.test-bar {
+  position: fixed;
+  z-index: 8;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--s4);
+  padding: env(safe-area-inset-top, 0px) var(--s2) 0;
+  background: var(--violet);
+  color: var(--surface);
+  font-size: min(var(--text-m), 7vw); /* so that it never takes more than two lines */
+}
+.test-bar p {
+  padding: var(--s1) 0;
+  font-weight: 600;
+}
+.test-bar div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.test-bar .button {
+  padding: 6px var(--s2);
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.test-bar .button:disabled {
+  opacity: 0.6;
+}
+@media (max-width: 383px) {
+  /* One line on a small phone too. */
+  .test-bar {
+    column-gap: var(--s2);
+    padding-inline: var(--s1);
+    font-size: min(0.875rem, 7vw);
+  }
+  .test-bar .button {
+    padding-inline: var(--s1);
+  }
+}
+/* On a computer the search stands above the line of the page. Only the first of the two leaves room for the bar. */
+.test-bar ~ .frame > .find-cards ~ .top {
+  top: var(--safe-top);
+  padding-top: 0;
+}
+/* A large photo covers the page and not the bar. */
+.test-bar ~ .frame .large {
+  top: var(--safe-top);
+  height: calc(100% - var(--safe-top));
+}
+html:has(.test-bar) {
+  scroll-padding-top: calc(80px + var(--safe-top));
+}
+.test-bar :focus-visible {
+  outline-color: var(--surface);
+  outline-offset: -4px;
+}
+
 /* The frame of each page */
 .frame {
   display: flex;
@@ -1795,6 +1859,7 @@ main .sides + .chips {
   }
 }
 @media print {
+  .test-bar,
   .tabs,
   .find-cards,
   .top,

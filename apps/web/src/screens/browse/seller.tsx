@@ -13,6 +13,7 @@ import { Icon } from '../../parts/icons.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { useMe } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { monthText } from '../../text/times.ts';
@@ -44,11 +45,11 @@ export default function Seller({ id }: { id: string }) {
   if (ratings.error?.status === 404 || ratings.error?.status === 400) {
     return (
       <Frame title="Seller" back="/cards">
-        <Empty text="There is no such shop.">
+        <NotHere text="There is no such shop.">
           <Button kind="second" href="/cards">
             All cards
           </Button>
-        </Empty>
+        </NotHere>
       </Frame>
     );
   }

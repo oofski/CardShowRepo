@@ -1,3 +1,5 @@
+import { inRoom } from '../world.ts';
+
 /** The browser's own database, as promises. Only src/offline uses it. */
 const answerTo = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -14,7 +16,7 @@ export function openDatabase(
   version: number,
   stores: readonly string[],
 ): Promise<IDBDatabase> {
-  const request = indexedDB.open(name, version);
+  const request = indexedDB.open(inRoom(name), version);
   request.onupgradeneeded = () => {
     for (const store of stores) {
       if (request.result.objectStoreNames.contains(store)) continue;

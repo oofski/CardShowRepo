@@ -5,6 +5,7 @@ import type { Answer } from '../../api/call.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
+import { NotHere } from '../../parts/NotHere.tsx';
 import { productHref } from './AboutCard.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
@@ -32,9 +33,11 @@ function useKnown(id: string) {
 export function Gone({ id, last }: { id: string; last: Listing | undefined }) {
   const listed = useKnown(id);
   const known = last ?? listed;
+  // One that was in a list a moment ago is of this world, also while testing.
+  const Missing = known ? Empty : NotHere;
   return (
     <Frame title="Card" back="/cards">
-      <Empty text="This card is not for sale any more.">
+      <Missing text="This card is not for sale any more.">
         {known && (
           <Button kind="main" href={productHref(known)}>
             Look for others
@@ -43,7 +46,7 @@ export function Gone({ id, last }: { id: string; last: Listing | undefined }) {
         <Button kind="second" href="/cards">
           All cards
         </Button>
-      </Empty>
+      </Missing>
     </Frame>
   );
 }

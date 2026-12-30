@@ -5,6 +5,7 @@ import { readEntries } from '../../apps/web/test/stock-waiting.ts';
 import {
   cutConnection,
   expect,
+  findOnPhone,
   type Person,
   readCode,
   restoreConnection,
@@ -19,40 +20,6 @@ test.describe.configure({ timeout: 120_000 });
 /** What waits is sent after some seconds, and after a try that failed the next one comes only after five. */
 const SENT = { timeout: 30_000 };
 const SOON = { timeout: 20_000 };
-
-/** Where one of these texts stands on the phone: 'localStorage: 380'. In all databases, and in all that the worker keeps. */
-const findOnPhone = (page: Page, words: readonly string[]): Promise<string[]> =>
-  page.evaluate(async (all) => {
-    const places: [string, string][] = [
-      ['localStorage', JSON.stringify(Object.entries(localStorage))],
-      ['sessionStorage', JSON.stringify(Object.entries(sessionStorage))],
-      ['cookies', document.cookie],
-      ['the page', document.documentElement.outerHTML],
-    ];
-    const answer = <T>(request: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('Not read'));
-      });
-    for (const { name = '' } of await indexedDB.databases()) {
-      const database = await answer(indexedDB.open(name));
-      for (const store of database.objectStoreNames) {
-        const rows = await answer(database.transaction(store).objectStore(store).getAll());
-        places.push([`${name}/${store}`, JSON.stringify(rows)]);
-      }
-      database.close();
-    }
-    for (const name of await caches.keys()) {
-      const cache = await caches.open(name);
-      for (const request of await cache.keys()) {
-        const kept = await cache.match(request);
-        places.push([`cache: ${request.url}`, `${request.url} ${await kept?.text()}`]);
-      }
-    }
-    return places.flatMap(([place, text]) =>
-      all.filter((word) => text.includes(word)).map((word) => `${place}: ${word}`),
-    );
-  }, words);
 
 const usedCodes = new Map<string, string>();
 async function signIn(page: Page, person: Person): Promise<void> {
@@ -139,7 +106,9 @@ test('after a sign-out only what waits is left, and the next person neither sees
   await expect
     .poll(() => findOnPhone(page, words))
     .toEqual(expect.arrayContaining([`copy/items: ${kept.player}`, 'copy/items: 6114477']));
-  expect(await findOnPhone(page, words)).toContain('localStorage: I can do 350 for both');
+  expect(await findOnPhone(page, words)).toContainEqual(
+    expect.stringMatching(/^localStorage u:.+: I can do 350 for both$/),
+  );
 
   // The hall has no reception when they sell one, and none when they give the phone to the next person.
   await cutConnection(page);

@@ -8,6 +8,7 @@ import { loadChanged } from '../api/queries.ts';
 import { report } from '../report.ts';
 import { run } from '../run.ts';
 import type { Services } from '../services.tsx';
+import { inRoom } from '../world.ts';
 import { dropItem, mustReload, putItem } from './copy.ts';
 import { type Entry, itemIdOf, type PhotoEntry, type Problem } from './entries.ts';
 import { noticing } from './noticing.ts';
@@ -56,7 +57,7 @@ const LANES = {
   photos: { lock: 'waiting-photos', patienceMs: 180_000 },
 } satisfies Record<Lane, { lock: string; patienceMs: number }>;
 /** The word of a tab whose photo is on its way, which takes minutes on a weak connection. */
-const awake = new BroadcastChannel('sending');
+const awake = new BroadcastChannel(inRoom('sending'));
 
 /** It is over as well when somebody has set the clock of the phone back. */
 interface Wait {

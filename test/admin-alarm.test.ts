@@ -17,7 +17,7 @@ let api: TestApi;
 let worker: QuickWorker;
 let admin: Person;
 beforeAll(async () => {
-  api = await startTestApi(inject('databaseServerUrl'));
+  api = await startTestApi(inject('databaseServerUrl'), { withTestWorld: true });
   worker = await startQuickWorker(api);
 });
 beforeEach(async () => {
@@ -189,7 +189,9 @@ describe('what counts as one thing that an admin did', () => {
     expect((await api.call(admin, method, url, body)).statusCode).toBeLessThan(300);
     await watch();
     // A search only looks too. It is a POST, so that what somebody searches stands in no address (D70).
-    const isLook = method === 'GET' || operation.endsWith('/search');
+    // And whoever starts to test does nothing to anybody real (D73).
+    const isLook =
+      method === 'GET' || operation.endsWith('/search') || operation === 'POST /v1/admin/testing';
     const atOnce = operation.startsWith('DELETE /v1/admin/team/') ? ['admin_taken_off'] : [];
     expect(codes()).toEqual(isLook ? [] : [...atOnce, 'adminActions.61']);
   });

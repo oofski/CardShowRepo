@@ -26,6 +26,8 @@ async function isThere(page: Page): Promise<void> {
 
 /** The camera fills these, or somebody goes through them step by step. */
 const WITHOUT = ['/look-up', '/sell/scan', '/sell/type', '/sell/photo', '/collection/new'];
+/** The door for our own team stands alone, as the waitlist does: nobody is in the app yet. */
+const DOOR = '/portal';
 
 for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
   test(`every page of a computer has the search for cards in the same place: ${phone}`, async ({
@@ -54,8 +56,8 @@ for (const phone of ['visitor', 'buyer', 'owner', 'admin'] as const) {
         await resize(page, 1_200);
         await page.goto(url);
         await isThere(page);
-        if (path === '/portal') {
-          await expect(menu(page)).toHaveCount(0); // the door of our team is no page of the app
+        if (path === DOOR) {
+          await expect(menu(page).or(cardSearch(page))).toHaveCount(0);
           return;
         }
         await expect(menu(page)).toBeVisible();

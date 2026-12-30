@@ -6,6 +6,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { QrCode } from '../../parts/QrCode.tsx';
 import { useServices } from '../../services.tsx';
+import { testing } from '../../world.ts';
 
 /** A sign for the table. Whoever scans it sees the cards of this shop, at this show and at every other one. */
 export function TableSign({ seller: { handle, displayName } }: { seller: PublicSeller }) {
@@ -21,11 +22,15 @@ export function TableSign({ seller: { handle, displayName } }: { seller: PublicS
   const address = `${location.origin}/sellers/${handle}`;
   return (
     <>
-      {appEnv !== 'production' && (
-        <Note
-          kind="warn"
-          text="Do not print this yet. The address of the app changes, and a printed code cannot."
-        />
+      {testing() ? (
+        <Note kind="warn" text="Do not print this. The test shop is only in testing mode." />
+      ) : (
+        appEnv !== 'production' && (
+          <Note
+            kind="warn"
+            text="Do not print this yet. The address of the app changes, and a printed code cannot."
+          />
+        )
       )}
       <section className="panel stack sign" aria-label="QR code for my booth">
         <h2 ref={heading} tabIndex={-1}>

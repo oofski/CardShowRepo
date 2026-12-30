@@ -1,3 +1,4 @@
+import { inRoom } from '../world.ts';
 import { keepOpen, readAll, readOne, write } from './database.ts';
 import type { Change, Entry } from './entries.ts';
 
@@ -75,7 +76,7 @@ export const presentEntries = (): readonly Entry[] => entries;
 
 export function subscribe(listener: () => void): () => void {
   if (channel === undefined) {
-    channel = new BroadcastChannel('waiting');
+    channel = new BroadcastChannel(inRoom('waiting'));
     channel.addEventListener('message', lookQuietly);
     lookQuietly();
   }

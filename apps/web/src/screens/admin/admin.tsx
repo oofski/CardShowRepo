@@ -3,12 +3,14 @@ import './dashboard.css';
 
 import { Chips } from '../../parts/Chips.tsx';
 import { Frame } from '../../parts/Frame.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { Business } from './Business.tsx';
 import { NewestPeople } from './NewestPeople.tsx';
 import { DAYS, type Days } from './numbers.ts';
 import { Operations } from './Operations.tsx';
 import { Team } from './Team.tsx';
+import { TestingMode } from './TestingMode.tsx';
 import { Wishes } from './Wishes.tsx';
 
 /** The address of this page. What somebody has chosen stands in it, so it is still so when they come back. */
@@ -25,6 +27,8 @@ export default function Dashboard() {
   return (
     <Frame title="Dashboard" back="/account">
       <div className="dash">
+        {/* endTesting() in world.ts leads here. */}
+        {query.get('testing') === 'over' && <Note kind="info" text="Testing has ended." />}
         <section className="stack" aria-labelledby="business">
           <Chips
             label="Days for the numbers of the business"
@@ -40,6 +44,10 @@ export default function Dashboard() {
             <h2 id="business">Business</h2>
             <Business days={days} />
           </div>
+        </section>
+        <section className="stack" aria-labelledby="testing">
+          <h2 id="testing">Testing mode</h2>
+          <TestingMode />
         </section>
         <section className="stack" aria-labelledby="people">
           <h2 id="people">People</h2>

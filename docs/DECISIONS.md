@@ -1133,7 +1133,7 @@ The founder has compared the app with their own design and said yes to three cha
 - **Whoever types is understood with both words:** "Booth 214", "booth #214", "Table 214" and "214" are all 214, and the field to find a booth takes both too. A place with a name keeps the words of its seller: "Hall 2, Table 14" stays as it is, and the app puts no "Booth" before it. To see whether two sellers are at one booth, the app leaves out the words in front: "North 5" and "Booth North 5" are the same place, and so are "12-A", "12A" and "Booth number 12-A".
 - What was written before keeps its words: news that is stored, and "What is new".
 - A test reads every text in the code and fails when "table" comes back for the place of a seller (`apps/web/test/booth-word.test.ts`). It has a list of the texts that may say it, each with the reason.
-- **Known limit:** four pictures of the website still show the old words: `table` (the sign "Table 214"), `app-card` and `app-who` ("Table 214"), and `app-offer` ("Sold at the table").
+- All pictures of the website say "Booth" since D74.
 
 ### D72. The door for the team (2026-12-29)
 
@@ -1170,3 +1170,53 @@ The founder wants a way to the dashboard on our own domain, for whoever has an e
 - Supabase forgets a sign-in after five minutes at Microsoft, and then also that it began at `/portal`: it sends people to the start of the website. So the web server sends whoever comes there with such a mistake on to `/portal`, which says that it took too long.
 - **Not tried:** a real Microsoft account and a hosted Supabase project. The migration ran on Supabase's own Postgres with its roles.
 - API 1.14.0, which only grew. Migration 0021 adds one column, and remembers who was taken off before.
+
+### D73. Testing mode (2026-12-30)
+
+The founder wants to try every feature as a buyer or as a seller, without a customer seeing any of it. So the dashboard has "Be a buyer" and "Be a seller". One tap, and the whole app is used as that test person, with an example shop and a show that is always on.
+
+- **The test world is a second database in the same Postgres, and the same routes a second time on top of it.** We did not mark test rows in the real tables: about 40 places would have to ask for the mark, and one that is forgotten is seen by customers. Postgres cannot ask one database from another, so nothing can cross, also not in code that somebody writes next year.
+- **No second sign-in.** The app goes on with the sign-in of the admin and says in the address of each request which test person they are. In front of every test route stands the check of the dashboard: a real admin, active, with the second step of the last 12 hours, and only as one of their own two people. Whoever is taken off the team is out with the next request.
+- **Nothing gets out:** no payments, no grader, no messages to phones, no alarms for a person. Photos are in a folder of their own, which is in no backup.
+- **Each connection of the test world asks in which database it is** and gives up anywhere else, in case a pooler does not look at the name.
+- **The real app does not need it.** When the test database is missing, too old or away, only testing says that it is not possible now, and a deploy goes on.
+- **The team shares one test world,** with one show. Each admin has a buyer and a shop with nine example cards of their own. Nobody runs that show, so each start from the dashboard says yes to the booth of the shop again, also after "Change booth" or "Leave".
+
+**In the app** (`apps/web/src/world.ts`):
+
+- **A page belongs to one person and one world for as long as it lives.** Whoever begins, changes the person or stops gets a new page, and every other tab follows. So a late answer or a late tap still goes to the world that it was about.
+- **Nothing that is typed and not saved is lost without a question,** neither here nor in another tab. A tab where somebody stays keeps its own world until nothing is unsaved there.
+- **The test people have a room of their own on the phone:** the same things under other names. Nothing of the admin is cleaned away or read there, and what they have not sent yet waits until they stop. The next start as oneself deletes the room.
+- **The violet bar** stands at the top of every page of the test world, and no page uses that colour. Nothing of the test world shows before the bar is there. "Be the seller" and "Stop testing" work at once, also over a sheet and a large photo. What the test person has not sent yet goes out before that, for five seconds at most.
+- **While testing nobody can change the sign-in of the admin:** the app refuses it by itself, and only renews it. "Your account" has "Stop testing" in place of the sign-out.
+- **It ends by itself** when the app is opened more than 12 hours after testing began, when the second step is too old, when somebody is off the team, or when they have signed out. The dashboard then says "Testing has ended."
+- **Real news that somebody taps opens as oneself.** The address in the message ends with `#own`, because Safari opens it by itself and our service worker never hears of it. While the app is open the phone makes no sound, so the bar says "You have real news."
+- **Something that is not there says what it always says,** and below that "It may also be something real, outside the test world.", with a button that stops testing and opens it. "Share" says that the link only opens in testing mode.
+
+**Known limits:**
+
+- The test world has a catalog of its own, with only the examples and what testers type in. Paying, shipping, bids and stars are not in it, nor are reports to us.
+- It is a little slower than the real app, because each request asks Supabase Auth once more, as those of the dashboard do. Price alerts and other jobs in the background can take half a minute longer.
+- The website is always the real one, and so is its waitlist.
+- When a page is opened for the first time, before the app is on the phone, a real public card can show for a moment.
+- Whoever gets the phone of a tester in the hand taps "Stop testing" and is in the dashboard, as they are without testing.
+- What a test person could not send within five seconds, such as a large photo on bad Wi-Fi, is lost when they stop.
+- Its connections can bring a deploy to 56 of 60, so nobody tests during a deploy or on the day of a show.
+- Real news that is tapped opens at once, and what the test person has typed is gone then.
+- **Not tried:** a hosted Supabase project, and a tap on real news on an iPhone.
+- API 1.15.0, which only grew. Migration 0022 adds the table `app.test_pairs`.
+
+### D74. The new look: open, blue and not boxy (2026-12-30)
+
+The founder: "The UI needs to be slick and open. I don't like the straight black, I think we should have some blue since that is the logo." They saw three directions and chose the calm one: "make it like A, make sure it is not boxy and still very modern." This is the first of four updates, for the whole app and the website. Pages for buyers and sellers with more data follow.
+
+- **The page is white, and nothing on it has a frame.** No box around a list, a tile, a panel or a note. Room keeps two things apart. A text begins exactly below its heading. A hairline stands only between two rows of a list, never above the first, below the last, at a menu or up and down.
+- **Blue is for what one can press, where one is, what is yours and the show that is on.** Text and prices are a very dark blue. Green is only for bids and what somebody gets, red only for a fall or a mistake. There is no black any more. Violet is only for the test world (D73).
+- **Buttons are round.** The one thing to do is solid blue, every other one light blue without an outline, the least important only words. What has a ground can be pressed. A button that is off has none, only a thin line.
+- **What is chosen is never told by colour alone.** It has a short round line, drawn as a border so that high contrast keeps it: below a word, above a tab of the phone, left of an entry in the menu of a computer.
+- **The letters are Hanken Grotesk** (SIL Open Font License) in place of Inter. All of its digits are equally wide, so prices stand below each other. Large things are light (500), names and buttons 600, and nothing is heavier.
+- A dark ground stays only where a picture is judged: the running camera and the picture editor. The sign with the QR code and whatever is printed stay dark on white, so that every phone and printer reads them.
+- From 600 px on everything begins at the margin of the page, and a button is as wide as its words.
+- The boxes of booths (D71) and the two large scan areas of 1.0.24 are gone, because "not boxy" is the newer word of the founder.
+- The website has larger sizes of its own, at the top of `site.css`. Its pictures show the new app.
+- The names of the colours and sizes are in `apps/web/src/look/tokens.css`, and a colour stands nowhere else.

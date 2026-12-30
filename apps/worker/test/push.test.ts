@@ -121,7 +121,7 @@ describe('news.send to phones', () => {
     await send();
     const message = (title: string, path: string) => ({
       web_push: 8030,
-      notification: { title, navigate: `${APP_URL}${path}`, tag: 'news' },
+      notification: { title, navigate: `${APP_URL}${path}#own`, tag: 'news' },
     });
     expect([first.messages, second.messages, other.messages]).toEqual([
       [message('You have a new offer', `/news?id=${newsId}`)],
