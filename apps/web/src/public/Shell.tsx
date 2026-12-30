@@ -2,7 +2,7 @@ import '../screens/browse/browse.css';
 import type { ReactNode } from 'react';
 
 import { Brand } from '../look/Brand.tsx';
-import { FindCards } from '../parts/FindCards.tsx';
+import { FindCards, LookUpWords, SIGN_IN } from '../parts/FindCards.tsx';
 import { Icon } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
 import { menuOf } from '../side.ts';
@@ -49,7 +49,13 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
           Version {VERSION}
         </a>
       </nav>
-      <FindCards>
+      <FindCards
+        lookUp={
+          <a className="look-up" href="/look-up">
+            <LookUpWords />
+          </a>
+        }
+      >
         <Person />
       </FindCards>
       <header className="top">
@@ -77,8 +83,8 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
 }
 
 const Person = ({ className = '' }: { className?: string }) => (
-  <a className={`icon-button ${className}`} href="/account" aria-label="Sign in, or your account">
-    <Icon name="person" />
+  <a className={`sign-in ${className}`} href="/account" aria-label={SIGN_IN}>
+    Sign in
   </a>
 );
 

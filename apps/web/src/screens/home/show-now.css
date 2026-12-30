@@ -1,0 +1,64 @@
+/* The show that is on, or the next one: at the foot of the menu of a computer, and as one line on Home. */
+.show-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--blue);
+  border-radius: 50%;
+  background: var(--blue);
+}
+.show-dot.ring {
+  background: none;
+}
+/* Above the version, which stands at the lower end as long as there is no show. */
+.show-foot {
+  flex: none;
+  margin-top: auto;
+  padding: var(--s5) var(--s3) var(--s2);
+}
+.show-foot + .version-app.version-app {
+  margin-top: 0;
+}
+.show-foot p {
+  position: relative;
+  padding-left: 18px;
+  line-height: 1.4;
+}
+.show-foot .show-dot {
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+}
+.show-foot .muted {
+  font-size: var(--text-s);
+}
+.tabs .show-foot a {
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: fit-content;
+  height: auto;
+  min-height: var(--tap);
+  padding: 10px 18px;
+  color: var(--blue);
+  font-size: var(--text-m);
+  font-weight: 600;
+}
+.show-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+.show-line .muted {
+  margin-left: var(--s1);
+  font-size: var(--text-s);
+}
+.show-line .icon {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--blue);
+}

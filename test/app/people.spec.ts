@@ -192,7 +192,9 @@ test('somebody signs up with a phone number and confirms an email address, which
   await typeCode(page, '123456');
   await chooseName(page);
 
-  await expect(page).toHaveURL(/\/account$/);
+  // From there somebody only wants to sign in, so a new buyer begins at Home.
+  await expect(page).toHaveURL('/home');
+  await page.goto('/account');
   const note = page.locator('.note', { hasText: 'Confirm an email address too' });
   await note.getByRole('button', { name: 'Confirm it' }).click();
   const sheet = page.getByRole('dialog', { name: 'Confirm it is you' });
@@ -654,7 +656,7 @@ test('nobody makes an account before the age is known', async ({ stranger: page 
 
   // The names of others are said below the field, and what was typed stays.
   const handle = await chooseName(page);
-  await expect(heading(page)).toHaveText('All cards');
+  await expect(page).toHaveURL('/home');
   await page.getByRole('link', { name: 'Your account', exact: true }).click();
   await expect(page.getByText(`@${handle}`)).toBeVisible();
 });
@@ -905,6 +907,7 @@ test('the account has what fits the person, and every link leads to a page', asy
     '/account/profile',
     '/collection',
     '/watching',
+    '/deals',
     '/account/blocked',
     '/account/notices',
   ];

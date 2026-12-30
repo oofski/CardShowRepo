@@ -23,11 +23,17 @@ const FRESH_MS = 15_000;
 const KEPT: QueryKey[] = [
   ['GET /v1/notifications/count'],
   ['GET /v1/follows/ids'],
+  ['GET /v1/me/waiting'],
+  ['GET /v1/cards/wanted'],
   ['GET /v1/deals', { query: { tab: 'pending', limit: 1 } }],
   ['GET /v1/deals', OWN_OFFERS],
   ['GET /v1/shows'],
 ];
 const KEPT_MS = 5 * 60_000;
+
+/** What waits for somebody is made of what these say, so it is out of date with each of them. */
+const WAITING = 'GET /v1/me/waiting';
+const WAITING_OF: ReadRoute[] = ['GET /v1/deals', 'GET /v1/sales', 'GET /v1/threads'];
 
 /** After these refusals the app knows something wrong about the person or about payments. */
 const OUT_OF_DATE: Record<string, ReadRoute> = {
@@ -54,7 +60,8 @@ export async function loadChanged(
   queries: QueryClient,
   routes: readonly ReadRoute[],
 ): Promise<void> {
-  const predicate = ({ queryKey: [route] }: Query) => routes.some((one) => one === route);
+  const all = routes.some((one) => WAITING_OF.includes(one)) ? [...routes, WAITING] : routes;
+  const predicate = ({ queryKey: [route] }: Query) => all.some((one) => one === route);
   await queries.cancelQueries({ predicate });
   await queries.invalidateQueries({ predicate });
 }

@@ -1,0 +1,87 @@
+/* The sheet that asks before a yes, and the one that a buyer shows at the booth. */
+.answer-card {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.answer-card b,
+.answer-card .muted,
+.hold-card ~ .muted {
+  display: block;
+}
+.answer-card b {
+  font-size: var(--text-name);
+}
+.answer-photo {
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.answer-photo.none {
+  aspect-ratio: auto;
+}
+.answer-says {
+  text-wrap: balance; /* and never a booth without its number */
+}
+.answer-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.answer-others > .button:last-of-type {
+  margin-right: 0;
+  color: var(--ink-2);
+}
+
+.hold-for {
+  display: block;
+  font-size: var(--text-name);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.sheet-top h2:has(> .hold-for) {
+  font-size: var(--text-h1);
+}
+.hold-proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: end;
+}
+.hold-proof img {
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.hold-proof .none {
+  justify-items: start;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+.hold-proof > div:last-child {
+  container-type: inline-size;
+}
+.hold-large {
+  display: block;
+  font-size: min(5.5rem, calc(100cqw / (var(--letters) * 0.6)));
+  font-weight: var(--weight-price);
+  font-variant-numeric: proportional-nums lining-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.where-it-is {
+  margin-bottom: var(--s3);
+  color: var(--blue);
+}
+.hold-card {
+  display: block;
+  font-size: var(--text-h2);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}

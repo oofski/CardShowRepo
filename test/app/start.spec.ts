@@ -57,18 +57,26 @@ test('the first page is small, each screen too, and the reader of codes is not l
   expect(all.filter((path) => path.endsWith('.ts'))).toEqual([]);
 
   const sizes = new Map<string, number>();
+  let reader = '';
   for (const path of all.filter((one) => one.endsWith('.js'))) {
-    sizes.set(path, gzipSync(await (await page.request.get(path)).body()).length);
+    const body = await (await page.request.get(path)).body();
+    sizes.set(path, gzipSync(body).length);
+    if (body.includes('zxing_reader')) reader = path;
   }
   const sum = (paths: Iterable<string>) =>
     Array.from(paths).reduce((bytes, path) => bytes + (sizes.get(path) ?? 0), 0);
   expect(sum(first)).toBeGreaterThan(50_000);
   expect(sum(first)).toBeLessThan(200_000);
+  // What looks at the photos works away from the page, so nobody waits for it. It got 10 kB more to find a shadow (D75).
+  expect(first).not.toContain(reader);
+  expect(sum([reader])).toBeGreaterThan(20_000);
   for (const path of sizes.keys())
-    if (!first.includes(path)) expect(sum([path]), path).toBeLessThan(40_000);
+    if (!first.includes(path))
+      expect(sum([path]), path).toBeLessThan(path === reader ? 48_000 : 40_000);
   // With the pages for admins and all sheets. A phone loads this once, after the first page, and then only what changes. It
-  // was 650 kB until 1.0.18. `npm run app:size` has the limits that people feel: the first page, and each screen.
-  expect(sum(sizes.keys())).toBeLessThan(700_000);
+  // was 650 kB until 1.0.18 and 700 until 1.0.31, and then came the look at the light of a photo and the pages Home, Show and
+  // the market. `npm run app:size` has the limits that people feel: the first page, and each screen.
+  expect(sum(sizes.keys())).toBeLessThan(760_000);
 });
 
 test.describe('news while the app is closed', () => {

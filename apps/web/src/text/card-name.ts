@@ -97,6 +97,10 @@ export function cardName({ card, sealedProduct, slab, serial }: Nameable): CardN
   return { ...lines, spoken: join([line1, line2, line3, gradeText(slab)], ', ') };
 }
 
+/** What kind of copy it is, for a line of its own: PSA 10, Raw, or Sealed for a box. */
+export const copyName = ({ sealedProduct, slab }: Nameable): string =>
+  sealedProduct ? 'Sealed' : (gradeText(slab) ?? 'Raw');
+
 /** PSA 10. Undefined for a card without a slab. */
 export const gradeText = (slab: Nameable['slab']): string | undefined =>
   slab ? join([slab.grader, slab.grade ?? ''], ' ') : undefined;

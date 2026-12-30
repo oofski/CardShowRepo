@@ -1,0 +1,47 @@
+import type { Show } from '../../api/schema.ts';
+import { dateIn, showDay, showHour } from '../../text/times.ts';
+
+type Timed = Pick<Show, 'days' | 'isOn' | 'timeZone'>;
+
+export interface ShowNow {
+  /** Its doors are open at this moment. A show is on in the night between its days too. */
+  isOpen: boolean;
+  /** "Open until 6:00 PM", "Closed, opens tomorrow at 10:00 AM" or "Sat, Jan 9", on the clock of the show. */
+  text: string;
+}
+
+const DAY_MS = 86_400_000;
+
+/** How a show is now, in a few words. */
+export function showNow({ days, isOn, timeZone }: Timed, now: number): ShowNow {
+  const next = days.find(({ closesAt }) => Date.parse(closesAt) > now);
+  if (next === undefined) return { isOpen: false, text: 'Over' };
+  if (Date.parse(next.opensAt) <= now) {
+    return { isOpen: true, text: `Open until ${showHour(next.closes)}` };
+  }
+  const [today, tomorrow] = [now, now + DAY_MS].map((moment) => dateIn(timeZone, moment));
+  const day =
+    next.date === today ? 'today' : next.date === tomorrow ? 'tomorrow' : showDay(next.date);
+  if (isOn) return { isOpen: false, text: `Closed, opens ${day} at ${showHour(next.opens)}` };
+  const isSoon = day === 'today' || day === 'tomorrow';
+  return { isOpen: false, text: isSoon ? `Opens ${day} at ${showHour(next.opens)}` : day };
+}
+
+/**
+ * The show to speak of: the one where this phone is, or the only one that is on, or the next one. `several`: so many are
+ * on, and nobody has said at which one they are.
+ */
+export function pickShow<T extends Pick<Show, 'id' | 'isOn' | 'isCancelled'>>(
+  shows: readonly T[],
+  chosen: string | undefined,
+): { show: T | undefined; several: number } {
+  const all = shows.filter(({ isCancelled }) => !isCancelled);
+  const on = all.filter(({ isOn }) => isOn);
+  const here = on.find(({ id }) => id === chosen);
+  if (here === undefined && on.length > 1) return { show: undefined, several: on.length };
+  return { show: here ?? on[0] ?? all[0], several: 0 };
+}
+
+/** For the middle of a line: "open until 6:00 PM". A day keeps its capital letter. */
+export const inLine = (text: string): string =>
+  text.replace(/^(?:Open|Opens|Closed|Over)\b/, (word) => word.toLowerCase());

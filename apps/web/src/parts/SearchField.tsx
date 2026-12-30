@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import { Icon } from './icons.tsx';
 
@@ -13,9 +13,18 @@ interface SearchFieldProps {
   onSearch: (text: string) => void;
   /** With each letter, only for what is on the phone already. */
   onText?: (text: string) => void;
+  /** At the end of the field, such as the link to look up a slab. */
+  children?: ReactNode;
 }
 
-export function SearchField({ label, placeholder, value, onSearch, onText }: SearchFieldProps) {
+export function SearchField({
+  label,
+  placeholder,
+  value,
+  onSearch,
+  onText,
+  children,
+}: SearchFieldProps) {
   const id = useId();
   const [present, setPresent] = useState({ value, text: value });
   // Another search came from outside, with the back button for example.
@@ -47,6 +56,7 @@ export function SearchField({ label, placeholder, value, onSearch, onText }: Sea
           if (text === '' && value !== '') onSearch('');
         }}
       />
+      {children}
     </form>
   );
 }

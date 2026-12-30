@@ -49,6 +49,7 @@ export default function Account() {
           <Row href="/account/profile">My name</Row>
           <Row href="/collection">My collection</Row>
           <Row href="/watching">Watching</Row>
+          <Row href="/deals">Deals</Row>
           <Row href="/account/blocked">Blocked people</Row>
           <Row href="/account/notices">Messages from us</Row>
           {hasPayments && <Row href="/account/address">Address</Row>}

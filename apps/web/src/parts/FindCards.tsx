@@ -7,15 +7,28 @@ interface FindCardsProps {
   onSubmit?: ComponentProps<'form'>['onSubmit'];
   /** What somebody has typed into the one that was here before. */
   begun?: Pick<ComponentProps<'input'>, 'defaultValue' | 'autoFocus'> | undefined;
+  /** The link to look up a slab, at the end of the field. */
+  lookUp: ReactNode;
   /** The bell and the person. */
   children: ReactNode;
 }
+
+/** For a screen reader. Somebody can be signed in while the page does not know it yet. */
+export const SIGN_IN = 'Sign in, or your account';
+
+/** What stands in that link. */
+export const LookUpWords = () => (
+  <>
+    <Icon name="scan" />
+    <span>Look up a slab</span>
+  </>
+);
 
 /**
  * The search for cards on every page of a computer, always in the place that it has on All cards. It asks for nothing
  * while somebody types. The web server draws it too, so it has no 'use client', see Shell.tsx.
  */
-export function FindCards({ onSubmit, begun, children }: FindCardsProps) {
+export function FindCards({ onSubmit, begun, lookUp, children }: FindCardsProps) {
   return (
     <div className="find-cards">
       <form className="search" role="search" action="/cards" onSubmit={onSubmit}>
@@ -29,6 +42,7 @@ export function FindCards({ onSubmit, begun, children }: FindCardsProps) {
           placeholder="Search all cards by player, set or number"
           {...begun}
         />
+        {lookUp}
       </form>
       {children}
     </div>

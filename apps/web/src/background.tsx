@@ -16,6 +16,7 @@ import { useServices } from './services.tsx';
 
 /** What can be different when there is news. */
 const NEWS_ABOUT = [
+  'GET /v1/follows',
   'GET /v1/deals',
   'GET /v1/offers/{offerId}',
   'GET /v1/sales',

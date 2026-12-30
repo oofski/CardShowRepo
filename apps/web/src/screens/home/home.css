@@ -1,0 +1,780 @@
+/*
+ * Home. It answers two questions in one look: what waits for me, and what has moved. What runs out first stands large, and
+ * everything else is one line. No line and no ground in any list: room keeps two rows apart, and all cards of a row stand on
+ * one line that nobody draws. There are three forms: below 640, from there on, and from 80rem on with three columns.
+ */
+@media (min-width: 1200px) {
+  /* As wide as All cards, so that the search of every page stands exactly above the cards. */
+  main:has(> .home) {
+    max-width: calc(var(--page-width) + 14.5rem + var(--s6));
+  }
+}
+.home-top {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+  margin-left: 10px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.home-top .logo {
+  width: min(7.75rem, 33vw);
+}
+/* Right below the line at the top, or the third favorite would not be in the first view of a phone. */
+.home > .search {
+  margin: calc(-1 * var(--s3)) 0 10px;
+}
+
+/* ---- What every part has ---- */
+.home-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s5);
+}
+.home-title :is(h1, h2) {
+  text-wrap: balance;
+}
+.home-title :is(a, .button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+  text-decoration: none;
+}
+.home-title > .button.quiet:not(:last-child) {
+  margin-right: 0;
+}
+.home-title p {
+  width: 100%;
+}
+/* The whole line leads to the card. Only a button and a booth do what they say. */
+.home li {
+  position: relative;
+  min-width: 0;
+}
+.home-card {
+  color: inherit;
+  text-decoration: none;
+}
+.home li .home-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.home-card:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+.home li .home-card:focus-visible::after,
+.home-one .home-card:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.home li :is(.button, .icon-button, dd a) {
+  position: relative;
+  z-index: 1;
+}
+.home-name,
+.home-names,
+.home-names > *,
+.home-card span > .muted,
+.home-price,
+.home-move,
+.home-wanted {
+  display: block;
+  min-width: 0;
+}
+.home-name {
+  font-size: var(--text-name);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.home li .muted,
+.home-move,
+.home-wanted,
+.home-kind {
+  font-size: var(--text-s);
+  line-height: 1.45;
+}
+.home .keep {
+  white-space: nowrap;
+}
+.home .one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The text of the API, for as long as the name in parts is on its way. It shows only when that takes a while. */
+.home .guess {
+  animation: come 0.2s 0.4s both;
+}
+.home-move {
+  font-weight: 600;
+}
+.home-move.down {
+  color: var(--green);
+}
+.home-move:is(.same, .taken) {
+  color: var(--ink-2);
+}
+
+/* ---- A card ---- */
+.home-stand {
+  display: block;
+}
+.home-stand img {
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  border-radius: 12px;
+  object-fit: cover;
+  transition: transform var(--fast) ease-out;
+}
+:is(.home-wait, .home-favorite) .home-stand img {
+  border-radius: 8px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-card:hover img {
+    transform: translateY(-4px);
+  }
+}
+/* No ground and no frame. The number of the card stands where the photo would, large and light. */
+.home-stand .none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  padding: 0;
+  background: none;
+  text-align: left;
+  container-type: inline-size;
+}
+.home-stand .none b {
+  margin-left: -0.04em;
+  font-size: max(12px, min(3rem, 100cqw / (var(--letters) * 0.62)));
+  font-weight: var(--weight-price);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.home-stand .none small {
+  font-size: var(--text-s);
+}
+@container (max-width: 100px) {
+  .home-stand .none small {
+    display: none;
+  }
+}
+/* Alone and in a list there is no line on which it has to stand, so there is no empty place above it. */
+:is(.home-first, .home-wait, .home-one, .home-favorites ol:not(.columns)) .home-stand .none {
+  aspect-ratio: auto;
+}
+.home-favorites ol:not(.columns) .home-stand .none {
+  padding-top: var(--s1);
+}
+
+/* Whatever comes first stands right below the search, on every phone in the same place. */
+.home > .search + section {
+  margin-top: 0;
+}
+
+/* ---- What waits ---- */
+.home-first {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  column-gap: 18px;
+  padding: 2px 0 var(--s3);
+}
+.home-left {
+  font-size: var(--price-tile);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.home-first .muted {
+  text-wrap: balance;
+}
+.home-first .button {
+  width: min(100%, 280px);
+  min-height: 48px;
+  margin-top: var(--s2);
+}
+.home-wait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 14px;
+  align-items: center;
+}
+.home-wait .home-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  min-height: 60px;
+}
+.home-wait > .button {
+  padding: 6px 14px;
+}
+.home-wait > .note {
+  grid-column: 1 / -1;
+}
+.home-own {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: var(--tap);
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+.home-own .icon {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--blue);
+}
+.home-each {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-left: 12px;
+  font-weight: 400;
+}
+
+/* ---- The favorites ---- */
+.home-favorites:not(:first-child),
+.home-one:not(:first-child) {
+  margin-top: var(--s4);
+}
+.home-favorite .home-card {
+  display: grid;
+  grid-template: auto 1fr / 50px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  min-height: 82px;
+  padding-bottom: 6px;
+}
+.home-favorite .home-stand {
+  grid-row: 1 / 3;
+}
+.home-favorite .home-names {
+  padding-top: 3px;
+}
+.home-price {
+  padding-top: 2px;
+  text-align: right;
+}
+.home-price .price {
+  font-size: var(--price-tile);
+  line-height: 1.1;
+}
+.home-price .words {
+  font-size: var(--text-name);
+  line-height: 1.4;
+}
+.home-price .home-move {
+  white-space: nowrap;
+}
+.home-facts {
+  grid-area: 2 / 2 / 3 / -1;
+  align-self: start;
+  margin-top: 1px;
+}
+.home-bid {
+  color: var(--green);
+  font-size: var(--price-line);
+}
+
+/* ---- What people want, and new cards ---- */
+.home-shelf,
+.home-fresh:not(:first-child) {
+  margin-top: 36px;
+}
+.home-shelf ul {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(44%, 5.6rem), 1fr)
+  ); /* three, and two with large text */
+  gap: var(--s5) 14px;
+  margin-top: var(--s4);
+}
+.home-shelf li,
+.home-shelf .home-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid; /* all cards stand on one line, and their words begin on one */
+  row-gap: 0;
+}
+.home-shelf .home-stand,
+.home-fresh .home-stand {
+  align-self: end;
+}
+.home-shelf .home-stand + span {
+  padding-top: 10px;
+}
+.home-fresh ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px var(--s4);
+  margin-top: var(--s3);
+}
+.home-fresh li {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.home-fresh .home-card {
+  display: grid;
+}
+.home-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--s1) -10px 0 0;
+}
+.home-buy .price:not(.words) {
+  font-size: var(--price-tile);
+}
+.home-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  margin-top: var(--s6);
+  font-size: var(--text-name);
+}
+.home-line :is(a, .button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: var(--text-name);
+  font-weight: 600;
+  text-decoration: none;
+}
+.home-end {
+  margin-top: var(--s5);
+}
+
+/* ---- One card alone ---- */
+.home-one .home-card {
+  display: block;
+  width: min(200px, 60%);
+  margin: var(--s4) auto var(--s5);
+}
+.home-one .home-card:has(.none) {
+  width: 100%;
+  margin: var(--s2) 0 var(--s4);
+}
+.home-one-name {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.home-one .price-page {
+  margin: var(--s3) 0 6px;
+  font-weight: var(--weight-price);
+}
+.home-one .home-move {
+  font-size: var(--text-m);
+}
+.home-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: var(--s4);
+}
+.home-does .button {
+  flex: 1 1 9rem;
+  min-height: var(--tap-main);
+}
+
+/* On a small phone, or with larger letters, one thing goes below the other. */
+@media (max-width: 639px) {
+  .home-waits,
+  .home-favorites {
+    container-type: inline-size;
+  }
+  @container (max-width: 21rem) {
+    .home-wait .one-line {
+      white-space: normal;
+    }
+  }
+  @container (max-width: 18.5rem) {
+    .home-wait {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 6px 0;
+    }
+    .home-wait > .button {
+      justify-self: start;
+      margin: 6px 0 0 54px;
+    }
+  }
+  @container (max-width: 14rem) {
+    .home-first {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .home-first .home-stand {
+      width: 100px;
+    }
+    .home-favorite .home-card {
+      grid-template: auto auto 1fr / 50px minmax(0, 1fr);
+      padding-bottom: var(--s4);
+    }
+    .home-favorite .home-stand {
+      grid-row: 1 / 4;
+    }
+    .home-price {
+      grid-area: 2 / 2;
+      text-align: left;
+    }
+    .home-facts {
+      grid-area: 3 / 2;
+    }
+  }
+  /* What people want: the first one is large, and the others stand beside their words. */
+  .home-fresh.wanted ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-fresh.wanted li {
+    grid-template: auto auto 1fr / 132px minmax(0, 1fr);
+    grid-row: auto;
+    column-gap: 20px;
+  }
+  .home-fresh.wanted .home-card {
+    grid-row: 1 / 4;
+    align-self: start;
+  }
+  .home-fresh.wanted .home-buy {
+    grid-row: 2;
+    align-self: start;
+  }
+  .home-fresh.wanted .home-names {
+    grid-area: 1 / 2;
+  }
+  .home-fresh.wanted li:first-child {
+    grid-template: auto auto auto / minmax(0, 1fr) auto;
+  }
+  .home-fresh.wanted li:first-child .home-card {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    width: min(260px, 72%);
+    margin-bottom: var(--s4);
+  }
+  .home-fresh.wanted li:first-child .home-card:has(.none) {
+    justify-self: start;
+  }
+  /* Beside its words the number begins where they begin. */
+  .home-fresh.wanted .home-stand .none {
+    aspect-ratio: auto;
+  }
+  .home-fresh.wanted li:first-child .home-names {
+    grid-area: 2 / 1;
+  }
+  .home-fresh.wanted li:first-child .home-buy {
+    grid-area: 2 / 2;
+    margin-top: -4px;
+  }
+  .home-fresh.wanted li:first-child .home-wanted {
+    grid-column: 1;
+  }
+  .home-fresh.wanted li:first-child .price:not(.words, .long) {
+    font-size: min(var(--price-page), 12.5vw);
+    font-weight: var(--weight-price);
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+}
+
+/* ---- From 640 on ---- */
+@media (min-width: 640px) {
+  .home-first {
+    grid-template-columns: 158px minmax(0, 1fr);
+    column-gap: 28px;
+    padding-bottom: 20px;
+  }
+  .home-first .muted {
+    font-size: var(--text-m);
+  }
+  .home-favorites ol:not(.columns) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: var(--s3) 48px;
+  }
+  /* Six in one row or three in each of two, so that none stands alone. */
+  .home-shelf {
+    container-type: inline-size;
+  }
+  .home-shelf ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+  @container (min-width: 41rem) {
+    .home-shelf ul {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .home-fresh ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+  .home-one {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 260px) minmax(0, 1fr);
+    column-gap: 48px;
+  }
+  .home-one .home-title {
+    grid-area: 1 / 2;
+  }
+  .home-one .home-card,
+  .home-one .home-card:has(.none) {
+    grid-area: 1 / 1 / 3 / 2;
+    width: 100%;
+    margin: 0;
+  }
+  .home-one > div:last-child {
+    padding-top: var(--s5);
+  }
+  .home-does .button {
+    flex: none;
+  }
+}
+
+/* ---- A computer ---- */
+@media (min-width: 900px) {
+  .home {
+    padding: var(--s3) 0 var(--s6);
+  }
+}
+@media (min-width: 80rem) {
+  /* The first one with its card, the title in the free corner above its words, and the others beside it. */
+  .home-waits {
+    display: grid;
+    grid-template: auto repeat(4, 68px) 1fr / 236px 28px 212px 40px minmax(0, 1fr);
+  }
+  .home-title {
+    margin-top: -5px;
+  }
+  .home-waits .home-title {
+    z-index: 1;
+    grid-area: 1 / 3 / 2 / -1;
+    margin-bottom: var(--s4);
+  }
+  .home-waits ol {
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+  }
+  .home-first {
+    grid-area: 1 / 1 / -1 / 4;
+    grid-template: subgrid / subgrid;
+    column-gap: 0;
+    padding: 0;
+  }
+  .home-first .home-card {
+    grid-area: 1 / 1 / -1 / 2;
+  }
+  .home-first > div {
+    grid-area: 2 / 3 / -1 / 4;
+    padding-top: var(--s1);
+  }
+  .home-left {
+    margin-bottom: var(--s2);
+    font-size: var(--text-h2);
+  }
+  .home-first .button {
+    width: auto;
+    min-height: var(--tap-main);
+    margin-top: 20px;
+    padding-inline: 26px;
+  }
+  .home-wait {
+    grid-column: 5;
+    grid-template-columns: minmax(0, 1fr) auto 152px;
+    column-gap: var(--s4);
+  }
+  .home-wait:nth-child(2) {
+    grid-row: 2;
+  }
+  .home-wait:nth-child(3) {
+    grid-row: 3;
+  }
+  .home-wait:nth-child(4) {
+    grid-row: 4;
+  }
+  .home-wait:nth-child(5) {
+    grid-row: 5;
+  }
+  .home-wait > .button {
+    padding-inline: var(--s3);
+  }
+  .home-when {
+    white-space: nowrap;
+  }
+  .home-own {
+    margin-top: var(--s3);
+  }
+
+  /* What has moved most is the largest, and the heading stands in the corner that is free above the others. */
+  .home-favorites {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
+    column-gap: 48px;
+  }
+  .home-favorites:not(:first-child),
+  .home-one:not(:first-child) {
+    margin-top: 32px;
+  }
+  .home-favorites .home-title {
+    z-index: 1;
+    grid-area: 1 / 2 / 2 / -1;
+    align-self: start;
+  }
+  .home-favorites ol {
+    display: grid;
+    grid-area: 1 / 1 / span 6 / -1;
+    grid-template: subgrid / subgrid;
+  }
+  .home-favorite,
+  .home-favorite .home-card,
+  .home-favorite dl {
+    display: grid;
+    grid-template: subgrid / minmax(0, 1fr);
+    min-height: 0;
+    padding: 0;
+  }
+  .home-favorite {
+    grid-row: 1 / span 6;
+  }
+  .home-favorite .home-card {
+    grid-row: 1 / span 3;
+  }
+  .home-favorite dl {
+    grid-row: 4 / span 3;
+  }
+  .home-favorite .home-stand {
+    grid-row: 1;
+    align-self: end;
+    width: min(184px, 100%);
+  }
+  .home-favorite:nth-child(2) .home-stand {
+    width: min(144px, 100%);
+  }
+  .home-favorite:nth-child(3) .home-stand {
+    width: min(132px, 100%);
+  }
+  .home-favorite:nth-child(4) .home-stand {
+    width: min(123px, 100%);
+  }
+  .home-favorite .home-price {
+    grid-row: 2;
+    padding-top: var(--s4);
+    text-align: left;
+  }
+  .home-favorite .home-names {
+    grid-row: 3;
+    padding: 14px 0 10px;
+  }
+  .home-price .price:not(.words) {
+    font-size: 1.75rem;
+    font-weight: var(--weight-price);
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .home-favorite dl > div {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+  .home-favorite dt {
+    flex: none;
+    width: 116px;
+    color: var(--ink-2);
+    font-size: var(--text-s);
+  }
+  .home-favorite:not(:first-child) dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .home-favorite dd {
+    font-weight: 600;
+  }
+  .home-favorite dd .muted {
+    font-weight: 400;
+  }
+  .home-favorite dd a {
+    display: flex;
+    align-items: center;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    text-decoration: none;
+  }
+
+  .home-shelf {
+    margin-top: 64px;
+  }
+  .home-shelf ul {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: 32px;
+    margin-top: var(--s5);
+  }
+  .home-shelf .home-stand + span {
+    padding-top: 18px;
+  }
+
+  /* From the large one to the small ones, with the title in the corner that is free above them. */
+  .home-fresh {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1.1fr) minmax(0, 0.85fr) minmax(0, 0.72fr) minmax(0, 0.66fr) minmax(0, 0.62fr)
+      minmax(0, 0.58fr);
+    column-gap: 20px;
+  }
+  .home-fresh .home-title {
+    z-index: 1;
+    grid-area: 1 / 3 / 2 / -1;
+    align-self: start;
+  }
+  .home-fresh ul {
+    grid-area: 1 / 1 / span 4 / -1;
+    grid-template: subgrid / subgrid;
+    column-gap: 20px;
+    margin: 0;
+  }
+  .home-fresh .home-wanted {
+    padding-top: var(--s4);
+  }
+  .home-buy {
+    margin-top: 10px;
+  }
+
+  .home-one {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    column-gap: 88px;
+  }
+  .home-line {
+    margin-top: 72px;
+  }
+}
+/* Between a small computer and a large one everything is a little closer. */
+@media (min-width: 80rem) and (max-width: 87.49rem) {
+  .home-waits {
+    grid-template-columns: 200px 24px 196px 28px minmax(0, 1fr);
+  }
+  .home-favorites {
+    column-gap: 32px;
+  }
+}

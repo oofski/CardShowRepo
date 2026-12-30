@@ -19,9 +19,10 @@ import { SCREENS } from '../src/screens.ts';
 const KB = 1_000;
 /**
  * A page of the website, the first page of the app with everything that it needs, each screen on top of that, and what a
- * phone loads without an admin.
+ * phone loads without an admin. The last one was 550 until 1.0.32: it loads after the first page, and three pages come with
+ * Home, Show and the page of a card for sellers (D77).
  */
-const BUDGET = { website: 150 * KB, first: 200 * KB, screen: 40 * KB, all: 550 * KB };
+const BUDGET = { website: 150 * KB, first: 200 * KB, screen: 40 * KB, all: 600 * KB };
 const BUILD = new URL('../.next/', import.meta.url);
 
 async function findPort(): Promise<number> {

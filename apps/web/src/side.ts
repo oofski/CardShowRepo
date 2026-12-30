@@ -14,32 +14,28 @@ export const toKeep = (side: Side, hasShop: boolean): Side | undefined =>
 
 /** Where a side begins. Whoever sells and has no shop yet opens it there. */
 export function firstPage(side: Side, hasShop: boolean): string {
-  if (side === 'buyer') return '/cards';
+  if (side === 'buyer') return '/home';
   return hasShop ? '/inventory' : '/sell';
 }
 
 /** From the start of the app and from the person at the top of a page somebody only wants to sign in. */
-const NOWHERE = ['/cards', '/account'];
-/** Where somebody goes who has just got their account: to what they wanted before, or to the first page for selling. */
+const NOWHERE = ['/home', '/cards', '/account'];
+/** Where somebody goes who has just got their account: to what they wanted before, or to where their side begins. */
 export const afterSignUp = (next: string, side: Side | undefined, hasShop: boolean): string =>
-  side === 'seller' && NOWHERE.includes(next) ? firstPage(side, hasShop) : next;
+  side !== undefined && NOWHERE.includes(next) ? firstPage(side, hasShop) : next;
 
 /** What the menu has. The bar of a phone has room for five. */
 const MENUS = {
   /** The web server draws this one for everybody, see Shell.tsx. */
-  stranger: ['cards', 'booths', 'sell', 'watching', 'deals'],
-  buyer: [
-    'cards', // one on each line, so that another one takes a place with one line
-    'booths',
-    'watching',
-    'deals',
-    'collection',
-  ],
+  stranger: ['home', 'cards', 'booths', 'sell', 'watching'],
+  /** What waits is on the first page, so a phone has no place for the deals. On a computer they are in it, see below. */
+  buyer: ['home', 'cards', 'booths', 'watching', 'collection'],
   seller: ['sell', 'inventory', 'tables', 'deals', 'cards'],
   sellerWithoutShop: ['sell', 'deals', 'booths', 'watching', 'cards'],
 } satisfies Record<string, Tab[]>;
 
 const ENTRIES: Record<Tab, { label: string; icon: IconName; href: string }> = {
+  home: { label: 'Home', icon: 'home', href: '/home' },
   cards: { label: 'Cards', icon: 'grid', href: '/cards' },
   booths: { label: 'Booths', icon: 'booth', href: '/shows' },
   sell: { label: 'Sell', icon: 'scan', href: '/sell' },
@@ -56,13 +52,14 @@ const ENTRIES: Record<Tab, { label: string; icon: IconName; href: string }> = {
 export function menuOf(side?: Side, { hasShop = false, isAdmin = false } = {}) {
   const menu = side === 'seller' && !hasShop ? 'sellerWithoutShop' : (side ?? 'stranger');
   const five: readonly Tab[] = MENUS[menu];
-  const entries = five.map((tab) => ({ tab, ...ENTRIES[tab], only: undefined }));
   // A computer has room for more than five (.only-wide). The one for admins stands apart.
+  const wide = (tab: Tab) => ({ tab, ...ENTRIES[tab], only: 'only-wide' });
+  const entries = five.map((tab) => ({ tab, ...ENTRIES[tab], only: undefined }));
+  const more =
+    menu === 'buyer' ? [...entries.slice(0, 4), wide('deals'), ...entries.slice(4)] : entries;
   return [
-    ...entries,
-    ...(five.includes('collection')
-      ? []
-      : [{ tab: 'collection' as const, ...ENTRIES.collection, only: 'only-wide' }]),
+    ...more,
+    ...(menu === 'stranger' || five.includes('collection') ? [] : [wide('collection')]),
     ...(isAdmin
       ? [{ tab: 'dashboard' as const, ...ENTRIES.dashboard, only: 'only-wide apart' }]
       : []),

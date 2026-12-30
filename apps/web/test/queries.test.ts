@@ -72,6 +72,20 @@ test('what loads for the first time while something changes shows how it is afte
   leave();
 });
 
+test.each([
+  ['GET /v1/deals', true],
+  ['GET /v1/sales', true],
+  ['GET /v1/threads', true],
+  ['GET /v1/follows', false],
+] as const)('when %s has changed, what waits on Home has too: %s', async (route, isToo) => {
+  pretendBrowser();
+  const queries = createQueries();
+  const key = ['GET /v1/me/waiting', {}];
+  queries.setQueryData(key, 'known');
+  await loadChanged(queries, [route]);
+  expect(queries.getQueryState(key)?.isInvalidated).toBe(isToo);
+});
+
 test('a version that the API does not take any more is replaced', () => {
   pretendBrowser();
   lookAgain(createQueries(), refuse('update_required'));

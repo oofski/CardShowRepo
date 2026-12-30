@@ -31,6 +31,11 @@ const create = (page: Page) => page.getByRole('button', { name: 'Create my accou
 const yes = (page: Page, day = 'March 1, 2026') =>
   page.getByRole('checkbox', { name: `I agree to the terms Those of ${day}.`, exact: true });
 const news = (page: Page) => page.locator('.note', { hasText: 'We have new terms.' });
+/** The account is made. Whoever buys and was on the way to nothing else begins at Home. */
+async function isAtHome(page: Page): Promise<void> {
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
+}
 
 const DAY_MS = 24 * 60 * 60_000;
 /** The day in so many days, in UTC. */
@@ -133,7 +138,7 @@ test('without a text the pages say so, and nobody is asked for anything', async 
   await read(page, '/welcome');
   const handle = await typeName(page);
   await create(page).click();
-  await expect(heading(page)).toHaveText('All cards');
+  await isAtHome(page);
   expect(await keptOf(world, handle)).toEqual({
     version: null,
     isNow: null,
@@ -332,7 +337,7 @@ test.describe('in the app', () => {
     await page.getByLabel('Short name').fill(handle);
     await yes(page).check();
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     expect(await keptOf(world, handle)).toEqual({
       version: HOLDS,
       isNow: true,
@@ -351,7 +356,7 @@ test.describe('in the app', () => {
     await expect(page.getByText('Please read what we do with your data.')).toBeVisible();
     await typeName(page);
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     await expect(news(page)).toHaveCount(0);
   });
 
@@ -366,6 +371,9 @@ test.describe('in the app', () => {
     const card = await people.addItem(seller);
     const buyer = await people.addPerson();
     const phone = await buyer.open('/cards');
+    await expect(news(phone)).toBeVisible();
+    // Where a buyer begins, it stands too.
+    await phone.goto('/home');
     await expect(news(phone)).toBeVisible();
     const other = await buyer.open('/cards');
     await expect(news(other)).toBeVisible();
@@ -440,7 +448,7 @@ test.describe('in the app', () => {
     await expect(tab.getByRole('article')).toContainText('This version is not in force any more.');
     await tab.close();
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     expect((await keptOf(world, handle))?.['version']).toBe(OLD);
     await expect(news(page)).toHaveCount(0);
 
@@ -481,7 +489,7 @@ test.describe('in the app', () => {
     await expect(create(page)).toBeDisabled();
     await yes(page, legalDay(next)).check();
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     expect((await keptOf(world, handle))?.['version']).toBe(next);
   });
 
@@ -500,7 +508,7 @@ test.describe('in the app', () => {
     await page.getByLabel('Short name').fill(handle);
     await expect(page.getByRole('checkbox')).toHaveCount(1);
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     expect((await keptOf(world, handle))?.['version']).toBeNull();
   });
 
@@ -516,10 +524,10 @@ test.describe('in the app', () => {
     const handle = await typeName(page);
     await yes(page).check();
     await create(page).click();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     expect((await keptOf(world, handle))?.['version']).toBe(HOLDS);
     await page.reload();
-    await expect(heading(page)).toHaveText('All cards');
+    await isAtHome(page);
     await page.waitForLoadState('networkidle');
     await expect(news(page)).toHaveCount(0);
   });
