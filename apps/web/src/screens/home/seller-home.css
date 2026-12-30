@@ -395,6 +395,11 @@ html:has(.desk-thumb) {
   .desk-more {
     container-type: inline-size;
   }
+  /* One card alone is never so high that its name and its price are below the first view. */
+  .desk .desk-only .stand .cut {
+    width: min(100%, 17rem * var(--a));
+    margin-inline: auto;
+  }
   @container (max-width: 18.6rem) {
     .desk-offer {
       grid-template-columns: 88px minmax(0, 1fr);
