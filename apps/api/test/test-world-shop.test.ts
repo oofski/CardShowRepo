@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from 'vitest';
 
 import { EXAMPLES } from '../src/test-world/examples.ts';
+import { NEIGHBORS } from '../src/test-world/neighbors.ts';
 import { openTestWorld } from '../src/test-world/world.ts';
 import { buildBareApp } from './bare-app.ts';
 import { outcomeOf } from './permission-table.ts';
@@ -25,6 +26,10 @@ afterAll(() => two.close());
 
 const addAdmin = (values = {}) =>
   two.real.addPerson({ hasSecondFactor: true }, { isAdmin: true, displayName: 'Sam', ...values });
+/** Each neighbor has files of its own too (D80). They come once, for the whole team. */
+const PICTURES_OF_NEIGHBORS = NEIGHBORS.flatMap(({ stock }) =>
+  stock.filter(({ picture }) => picture !== undefined),
+).length;
 const start = (admin: Person) => two.real.call(admin, 'POST', '/v1/admin/testing');
 async function ask<T>(who: { id: string }, path: string, admin = two.admin): Promise<T> {
   const response = await two.askAs(admin, who.id, 'GET', `/v1${path}`);
@@ -129,7 +134,12 @@ it('has nine examples with a picture, in all the states that there are', async (
     expect(big?.width).toBeGreaterThanOrEqual(600);
     expect(small?.width).toBeLessThanOrEqual(400);
   }
-  const sizes = [...real.storage.files].filter(([key]) => key.startsWith('testing/photos/'));
+  const all = [...real.storage.files].filter(([key]) => key.startsWith('testing/photos/'));
+  expect(all.length).toBe((EXAMPLES.length + PICTURES_OF_NEIGHBORS) * 2);
+  const links = own.flatMap(({ photos }) => photos.map((photo) => photo.links.large));
+  const sizes = all.filter(([key]) =>
+    links.some((link) => link.includes(`/${key.split('/')[2]}/`)),
+  );
   expect(sizes.length).toBe(EXAMPLES.length * 2);
   expect(sizes.reduce((sum, [, { body }]) => sum + body.length, 0)).toBeLessThan(700_000);
 });
@@ -210,6 +220,9 @@ it('gives a shop its booth back that has changed it or left, because nobody else
     (await ask<{ booths: Booth[] }>(pair.seller, '/seller/booths')).booths[0] ?? 'none';
   const before = await own();
   if (before === 'none') throw new Error('No booth');
+  const news = () =>
+    world.database.query('select id, kind, count from app.notifications order by id');
+  const known = await news(); // of the example offers
   const change = async (
     method: 'PATCH' | 'DELETE',
     id: string,
@@ -242,7 +255,8 @@ it('gives a shop its booth back that has changed it or left, because nobody else
     expect(await own()).toEqual({ ...before, id: expect.any(String) as string });
   }
   expect(await asEveryoneSeesIt()).toMatchObject({ isConfirmed: true });
-  expect(await world.database.query('select from app.notifications')).toEqual([]);
+  expect(await news()).toEqual(known);
+  expect(known.filter(({ kind }) => kind === 'booth_changed')).toEqual([]);
 });
 
 describe('a start that breaks', () => {
@@ -276,7 +290,9 @@ describe('a start that breaks', () => {
     const theirs = [...real.storage.files.keys()].filter((key) =>
       key.startsWith('testing/photos/'),
     );
-    expect(new Set(theirs.map((key) => key.split('/')[2])).size).toBe(EXAMPLES.length * 2); // of two shops
+    expect(new Set(theirs.map((key) => key.split('/')[2])).size).toBe(
+      EXAMPLES.length * 2 + PICTURES_OF_NEIGHBORS, // of two shops, and those at the other booths
+    );
     expect((await ask<{ items: Card[] }>(pair.seller, '/items', admin)).items).toHaveLength(9);
     const isTheirs = and(eq(auditLog.actorId, admin.id), eq(auditLog.action, 'testing.started'));
     expect(await real.db.$count(auditLog, isTheirs)).toBe(1);
@@ -317,7 +333,9 @@ describe('a test world that nobody can use', () => {
       maxBytes: businessConfig.photos.uploadBytes,
     });
     const logger = { warn: () => {}, error: () => {} };
-    const testWorld = openTestWorld({ database, storage, appUrl: APP_ORIGIN, logger });
+    const reportError = () => {};
+    const options = { database, storage, appUrl: APP_ORIGIN, logger, reportError };
+    const testWorld = openTestWorld(options);
     const { app } = await buildBareApp({
       pool,
       storage,

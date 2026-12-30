@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.37 (2026-12-30)
+
+- Testing mode comes alive: neighbors at the test show, offers that wait for you, and favorites whose price has moved.
+
 ## 1.0.36 (2026-12-30)
 
 - New button for sellers: “See the market”, on your own cards, on every card page, and after looking up a slab.

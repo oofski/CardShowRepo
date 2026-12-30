@@ -668,7 +668,7 @@ async function insertOffer(
 }
 
 /** The same as offerStatus = 'open', in a form that has an index. */
-const isOpen = and(eq(offers.status, 'open'), gt(offers.expiresAt, sql`now()`));
+export const isOpen = and(eq(offers.status, 'open'), gt(offers.expiresAt, sql`now()`));
 
 type Reader = Pick<Database, 'select' | 'execute' | '$count'>;
 

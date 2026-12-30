@@ -73,6 +73,8 @@ export interface WantInput {
  * Puts a card on the list of someone. When its number is there already, that entry only gets the new price. If it was
  * for another player it becomes this card, because one of the two was a mistake.
  *
+ * With `keepKnown` that entry stays as it is, for whoever adds something that the person has not asked for.
+ *
  * Call rememberMatches() in another transaction after this one: a card that is published at this moment is then either
  * found by it, or told by the job.
  */
@@ -80,6 +82,7 @@ export async function addWant(
   tx: Transaction,
   userId: string,
   { cardId, card, copy, maxPriceCents, ...slab }: WantInput,
+  { keepKnown = false } = {},
 ): Promise<{ wantId: string; isNew: boolean }> {
   const { grader, grade } = readSlab(copy, slab);
   // One after the other, so that the same request at the same moment finds this one, and the limit holds.
@@ -100,7 +103,7 @@ export async function addWant(
     .for('update');
   if (known !== undefined) {
     const isRight = isSamePlayer(known.card, wanted.card);
-    if (!isRight || known.maxPriceCents !== maxPriceCents) {
+    if (!keepKnown && (!isRight || known.maxPriceCents !== maxPriceCents)) {
       const card = isRight ? known.card : wanted.card;
       await tx.update(wantItems).set({ card, maxPriceCents }).where(eq(wantItems.id, known.id));
     }

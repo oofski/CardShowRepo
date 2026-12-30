@@ -99,6 +99,8 @@ export async function startTwoWorlds(
   );
   const made = await real.call(admin, 'POST', '/v1/admin/testing');
   if (made.statusCode !== 200) throw new Error(`No test shop: ${made.body}`);
+  await testWorld.opened.filler.isDone(); // or it would still write while a test looks
+  if (testWorld.problems.length > 0) throw testWorld.problems[0];
   const pair = made.json<Pair>();
   for (const { id } of [pair.buyer, pair.seller]) doors.set(id, admin);
   return {

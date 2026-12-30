@@ -47,7 +47,13 @@ export async function startApi(
   });
   const testWorld =
     config.testWorld &&
-    openTestWorld({ database: config.testWorld.database, storage, appUrl: config.appUrl, logger });
+    openTestWorld({
+      database: config.testWorld.database,
+      storage,
+      appUrl: config.appUrl,
+      logger,
+      reportError,
+    });
   const { pushPrivateKey } = config;
   const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
   const app = await buildApp({
