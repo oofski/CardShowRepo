@@ -45,10 +45,14 @@ const isStillTesting = (page: Page, who: 'buyer' | 'seller') =>
   expect(bar(page)).toContainText(`Testing as a ${who}`);
 async function isTesting(page: Page, who: 'buyer' | 'seller'): Promise<void> {
   await isStillTesting(page, who);
-  await expect(page).toHaveURL(who === 'buyer' ? '/cards' : '/inventory');
-  // Every admin of this run has a shop there, so nobody knows which cards come first for a buyer.
-  const card = who === 'buyer' ? /Booth \d+/ : /Mickey Mantle/;
-  await expect(page.getByRole('main').getByRole('link', { name: card }).first()).toBeVisible();
+  await expect(page).toHaveURL(who === 'buyer' ? '/home' : '/inventory');
+  const main = page.getByRole('main');
+  // Every admin of this run has a shop there, so nobody knows which cards come first for a buyer. Only that one leads to it.
+  const card =
+    who === 'buyer'
+      ? main.locator('a[href^="/items/"]')
+      : main.getByRole('link', { name: /Mickey Mantle/ });
+  await expect(card.first()).toBeVisible();
 }
 /** The cards of the own test shop. All tests in here share the test world, as our team does, and each admin has one. */
 async function openShop(page: Page): Promise<void> {
@@ -957,7 +961,7 @@ test('the bar and the box fit on every screen, also with large letters and with 
   await setSize([390, 100]);
   await begin(page, 'buyer');
   for (const [who, paths] of [
-    ['buyer', ['/cards', '/shows', '/account']],
+    ['buyer', ['/home', '/cards', '/shows', '/account']],
     ['seller', ['/inventory', '/sell/scan', '/admin']],
   ] as const) {
     if (who === 'seller') await be(page, who);

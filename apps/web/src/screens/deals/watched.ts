@@ -13,14 +13,18 @@ import { LOOK_MS } from '../../within.ts';
 /** What the other side has done shows within this time. */
 export const WATCH_MS = 10_000;
 
-/** The same as useAnswer(), and again and again for as long as something can still happen. */
+/** The same as useAnswer(), with its `goodFor`, and again and again for as long as something can still happen. */
 export function useWatched<R extends ReadRoute>(
   route: R,
-  input: Input<R>,
+  input: Input<R> | 'skip',
   every: (known: Answer<R>) => number | undefined,
+  goodFor?: number,
 ): Asked<Answer<R>> {
   const known = useQueryClient().getQueryData<Answer<R>>([route, input]);
-  return useAnswer(route, input, { every: known === undefined ? WATCH_MS : every(known) });
+  return useAnswer(route, input, {
+    every: known === undefined ? WATCH_MS : every(known),
+    ...(goodFor !== undefined && { goodFor }),
+  });
 }
 
 /** Asks once more after a tap, for what has to be known before something goes out. After that time it is no connection. */

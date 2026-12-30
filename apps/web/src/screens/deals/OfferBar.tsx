@@ -1,41 +1,16 @@
 'use client';
-import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { Offer } from '../../api/schema.ts';
-import { useAnswer } from '../../api/use-answer.ts';
-import { useSend } from '../../api/use-send.ts';
-import { dropItem } from '../../offline/copy.ts';
-import { ask, choose } from '../../parts/ask.tsx';
+import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { useMe, usePayments } from '../../person.tsx';
-import { go } from '../../router.tsx';
+import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { totalOf } from '../../text/states.ts';
-import { useOwnCard } from '../capture/own-list.ts';
-import { collectionHref, collectionOf } from '../collection/words.ts';
+import { collectionHref } from '../collection/words.ts';
+import { JUST_OVER, type useAnswers, useHandOver } from './answers.ts';
 import { isHandedOver } from './deal-steps.ts';
 
-/** Everything that is sent with one tap. */
-export function useAnswers() {
-  const refresh = ['GET /v1/offers/{offerId}', 'GET /v1/deals'] as const;
-  // Somebody has the card on hold now, or not any more.
-  const all = [...ABOUT_SALES, 'GET /v1/items'] as const;
-  return {
-    accept: useSend('POST /v1/offers/{offerId}/accept', { refresh: all }),
-    decline: useSend('POST /v1/offers/{offerId}/decline', { refresh }),
-    withdraw: useSend('POST /v1/offers/{offerId}/withdraw', { refresh }),
-    letGo: useSend('POST /v1/reservations/{reservationId}/cancel', { refresh: all }),
-    // The number of cards in the own collection too.
-    done: useSend('POST /v1/reservations/{reservationId}/done', {
-      refresh: [...all, 'GET /v1/me'],
-    }),
-  };
-}
-
 export type OfferSheetName = 'counter' | 'buy' | 'sold';
-
-/** After these the page shows how the offer ended, and nothing has to be said on top of that. */
-const JUST_OVER = new Set(['offer_closed', 'not_your_turn', 'hold_over']);
 
 interface OfferBarProps {
   offer: Offer;
@@ -192,15 +167,7 @@ function HeldCard({
   by: { letGo, done },
 }: Pick<OfferBarProps, 'offer' | 'by'>) {
   const isBuyer = you === 'buyer';
-  const cardOf = useOwnCard();
-  const shops = useMe()?.sellers ?? [];
-  // Whoever works in a shop can have a collection of their own too, and only the card says where it is.
-  const item = useAnswer(
-    'GET /v1/items/{itemId}',
-    isBuyer || itemId === null ? 'skip' : { path: { itemId } },
-  ).data;
-  const shop = shops.find(({ sellerId }) => sellerId === item?.sellerId);
-  const isInShop = shop !== undefined || (item === undefined && shops.length > 0);
+  const finish = useHandOver({ you, other, hold, itemId }, done);
   async function end() {
     if (hold === null) return;
     const isSure = await ask({
@@ -211,26 +178,6 @@ function HeldCard({
       careful: true,
     });
     if (isSure) await letGo.send({ path: { reservationId: hold.id } });
-  }
-  async function finish() {
-    if (hold === null) return;
-    // Whose it is comes with the card, and somebody can be faster than that.
-    const whose = item === undefined ? 'the collection' : collectionOf(shop?.role !== 'staff');
-    const books =
-      ' It does not count in the sales of your shop or under “Money”. If you want it there, tap “Sold” on the card instead.';
-    const said = await choose<'done' | 'card' | 'no'>({
-      title: `Does ${other.displayName} have the card?`,
-      text: `It then leaves ${whose} for good. You cannot take this back.${isInShop ? books : ''}`,
-      options: [
-        { value: 'done', label: 'It is done' },
-        ...(isInShop ? [{ value: 'card' as const, label: 'Open the card' }] : []),
-        { value: 'no', label: 'Not yet' },
-      ],
-    });
-    if (said === 'card' && itemId !== null) go(cardOf(itemId));
-    if (said !== 'done') return;
-    const { answer } = await done.send({ path: { reservationId: hold.id } });
-    if (answer !== undefined && itemId !== null) await dropItem(itemId);
   }
   return (
     <>

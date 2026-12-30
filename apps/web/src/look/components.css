@@ -320,6 +320,17 @@ main {
 .find-cards > .search {
   margin-left: 10px;
 }
+/* For a stranger, in the place of the bell and the person. It ends on the margin. */
+.sign-in {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 10px;
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
 .title {
   flex: 1;
   min-width: min(100%, 6rem);
@@ -507,7 +518,7 @@ main {
 /* A phone has no room for the chip beside what waits to be sent. The row would get a second line, and the cards below
    it would move under the finger. */
 @media (max-width: 479px) {
-  .top-end:has(.unsent) .side-chip {
+  .top-row:has(.unsent) .side-chip {
     display: none;
   }
 }
@@ -564,6 +575,14 @@ main {
   .top-end .side-chip,
   .find-cards .side-chip {
     display: none;
+  }
+  /* Nothing stands above a page that has its title itself, but what waits to be sent. */
+  .top.bare .top-row {
+    min-height: 0;
+    padding-block: 0;
+  }
+  .top.bare::after {
+    content: none;
   }
   /* The arrow stands in the margin, so that the title is exactly above the text. */
   .top-row > .icon-button:first-child {
@@ -720,6 +739,56 @@ main {
   width: 22px;
   height: 22px;
   color: var(--ink-2);
+}
+
+/* The way to look up a slab, at the end of the field. The words keep clear of it. */
+.search .look-up {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.search .look-up .icon {
+  position: static;
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.search:has(.look-up) input {
+  padding-right: calc(7.2rem + 52px);
+}
+@media (max-width: 899px) {
+  .search .look-up {
+    font-size: var(--text-s);
+  }
+  .search:has(.look-up) input {
+    padding-right: calc(6.2rem + 50px);
+  }
+}
+/* As soon as somebody types, their words get its room. The keys still find it, and it comes back for them. */
+.search:has(input:focus:not(:placeholder-shown)) .look-up {
+  opacity: 0;
+  pointer-events: none;
+}
+.search.search:has(input:focus:not(:placeholder-shown)) input {
+  padding-right: var(--s3);
+}
+/* On a small phone the words say enough, and the example in the field gets the room of the drawing. */
+@media (max-width: 389px) {
+  .search .look-up .icon {
+    display: none;
+  }
+  .search:has(.look-up) input {
+    padding-right: calc(6.2rem + 24px);
+  }
 }
 
 /* Chips */

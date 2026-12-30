@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { gradeText, type Nameable } from '../text/card-name.ts';
+import { copyName, type Nameable } from '../text/card-name.ts';
 
 interface BadgeProps {
   /** Only what somebody has to notice has a ground. The colours say nothing that the word does not say. */
@@ -18,11 +18,11 @@ export type Badged = Nameable & {
 };
 
 /** The grade, and what makes the card special when somebody has said so. */
-export function CardBadges({ of: { card, sealedProduct, slab } }: { of: Badged }) {
-  const grade = sealedProduct ? 'Sealed' : (gradeText(slab) ?? 'Raw');
+export function CardBadges({ of }: { of: Badged }) {
+  const { card, slab } = of;
   return (
     <div className="badges">
-      <Badge kind="grade">{grade}</Badge>
+      <Badge kind="grade">{copyName(of)}</Badge>
       {card?.isRookie && <Badge>RC</Badge>}
       {card?.isAutograph && <Badge>Auto</Badge>}
       {slab && !card && <Badge kind="warn">Name this card</Badge>}

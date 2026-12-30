@@ -309,7 +309,7 @@ test('starting, switching and stopping open a new page, and other tabs notice ea
   for (const { settle } of [mine, other]) await settle();
   const record = JSON.parse(recordOf()) as Testing;
   mine.startTesting(record);
-  expect(went).toEqual(['/cards']);
+  expect(went).toEqual(['/home']);
   expect(JSON.parse(kept['testing'] ?? '')).toEqual(record);
   expect([mine.world.hasMoved(), other.world.hasMoved()]).toEqual([false, true]);
   // Until the new page is there, the old one stays what it was.
@@ -435,7 +435,7 @@ test('the bar makes a page wait that somebody wants to leave, and nothing else d
   expect(kept['testing']).toBeUndefined();
   startTesting(JSON.parse(recordOf()) as Testing);
   world.endTesting();
-  expect(went).toEqual(['/items/i', '/cards', '/admin?testing=over']);
+  expect(went).toEqual(['/items/i', '/home', '/admin?testing=over']);
 });
 
 test('a page asks before it follows another tab, but not when somebody has signed out', async () => {

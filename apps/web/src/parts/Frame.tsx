@@ -6,13 +6,13 @@ import {
   use,
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
+import { later } from '../later.ts';
 import { Brand } from '../look/Brand.tsx';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
@@ -20,11 +20,11 @@ import { useCollection, useMe, useShop, useSide, useWho } from '../person.tsx';
 import { back as goBack, go, Link, useAddress } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
-import { menuOf } from '../side.ts';
+import { menuOf, type Side } from '../side.ts';
 import { VERSION } from '../version.ts';
 import { testing } from '../world.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
-import { FindCards } from './FindCards.tsx';
+import { FindCards, LookUpWords, SIGN_IN } from './FindCards.tsx';
 import { Icon } from './icons.tsx';
 import { SideChip, SideSheet, SideSheetOpener } from './Side.tsx';
 
@@ -33,6 +33,8 @@ interface FrameProps {
   title: string;
   /** Only a screen reader gets the title, because the page shows it in another place. */
   isTitleHidden?: boolean;
+  /** The page has its <h1> itself, below this. Then a computer has no line above the page. */
+  hasOwnTitle?: boolean;
   /** Shows an arrow: to the page before, or to this address when somebody came in from outside. */
   back?: string;
   /** Shows an X in place of the arrow, for something that somebody does step by step. */
@@ -73,11 +75,22 @@ function begunOn(path: string) {
 
 /** What had the focus last, on this page or on the one before. */
 let focused: Element | undefined;
+/**
+ * It has gone: the title of the page that was still empty, or the button that has done its work. Then the title gets the
+ * focus. A page with parts that come one after the other looks for it itself.
+ */
+export function findFocus(): void {
+  const isLost = document.activeElement === document.body && focused?.isConnected === false;
+  // At the end of a list the browser knows the place, and the title is far away from it.
+  if (isLost && focused?.closest('.more') === null)
+    document.querySelector('h1')?.focus({ preventScroll: true });
+}
 
 /** What every page has around it. */
 export function Frame({
   title,
   isTitleHidden = false,
+  hasOwnTitle = false,
   back,
   isFlow = false,
   icons,
@@ -92,15 +105,10 @@ export function Frame({
   const isBelowSearch = hasSearch && isWide && !isLocked;
   const isHidden = isTitleHidden || (top !== undefined && !isBelowSearch);
   const [isSideOpen, setSideOpen] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
   const { path } = useAddress();
   useLayoutEffect(() => {
     lastPath = path;
-    // It has gone: the title of the page that was still empty, or the button that has done its work.
-    const isLost = document.activeElement === document.body && focused?.isConnected === false;
-    // At the end of a list the browser knows the place, and the title is far away from it.
-    if (isLost && focused?.closest('.more') === null)
-      heading.current?.focus({ preventScroll: true });
+    findFocus();
   });
   return (
     <SideSheetOpener value={setSideOpen}>
@@ -112,11 +120,11 @@ export function Frame({
       >
         {!isLocked && <Tabs />}
         {isBelowSearch && (
-          <FindCards onSubmit={findCards} begun={begunOn(path)}>
+          <FindCards onSubmit={findCards} begun={begunOn(path)} lookUp={<LookUp />}>
             <PersonIcons />
           </FindCards>
         )}
-        <header className="top">
+        <header className={hasOwnTitle ? 'top bare' : 'top'}>
           <div className="top-row">
             {back !== undefined && (
               <IconButton
@@ -125,9 +133,11 @@ export function Frame({
                 onTap={() => goBack(back)}
               />
             )}
-            <h1 ref={heading} className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
-              {title}
-            </h1>
+            {!hasOwnTitle && (
+              <h1 className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
+                {title}
+              </h1>
+            )}
             {top ?? (isTitleHidden && <span className="title" />)}
             <div className="top-end">
               <Unsent />
@@ -152,14 +162,16 @@ export function Frame({
 
 /** The tab that the present screen belongs to, from screens.ts. */
 export const CurrentTab = createContext<Tab | undefined>(undefined);
+/** Whether this is still the page that the web server has drawn. Then nothing comes into the menu, and nobody asks for it. */
+export const IsAsDrawn = createContext(false);
 
-/** Whether the window is at least so wide, as a hook. The styles have the same width. */
-export function fromWidth(pixels: number): () => boolean {
-  const query = `(min-width: ${pixels}px)`;
+/** Whether the window is at least so wide, as a hook: in pixels, or as '80rem'. The styles have the same width. */
+export function fromWidth(width: number | string): () => boolean {
+  const query = `(min-width: ${typeof width === 'number' ? `${width}px` : width})`;
   const watch = (listener: () => void) => {
-    const width = matchMedia(query);
-    width.addEventListener('change', listener);
-    return () => width.removeEventListener('change', listener);
+    const media = matchMedia(query);
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
   };
   return function useIsWide() {
     return useSyncExternalStore(
@@ -169,19 +181,34 @@ export function fromWidth(pixels: number): () => boolean {
     );
   };
 }
-const useIsWide = fromWidth(900);
+export const useIsWide = fromWidth(900);
+
+/** The way to look up a slab, inside the search for cards. The web server draws the same as a plain link. */
+export const LookUp = () => (
+  <Link className="look-up" href="/look-up">
+    <LookUpWords />
+  </Link>
+);
+
+/** Only for whoever buys or looks around, and only on a computer. A page does without it at first. */
+const useShowFoot = later(() => import('../screens/home/ShowNow.tsx'));
 
 function Tabs() {
   const tab = use(CurrentTab);
   const isWide = useIsWide();
   const hasShop = useShop() !== undefined;
   const isAdmin = useMe()?.isAdmin === true;
-  const tabs = menuOf(useSide(), { hasShop, isAdmin });
-  // Where the bar of a phone has no place for it, the own collection is a part of the page Watching.
+  const side = useSide();
+  const tabs = menuOf(side, { hasShop, isAdmin });
+  // Where the bar of a phone has no place for them, the own collection is a part of the page Watching, and the deals of Home.
   const isAway = !isWide && tabs.some((one) => one.tab === tab && one.only !== undefined);
-  const current = tab === 'collection' && isAway ? 'watching' : tab;
-  const waiting = useDealsCount();
+  const current = (isAway && tab && PART_OF[tab]) || tab;
+  const waiting = useWaitingCount(side);
   const { app } = useServices();
+  const isStranger = useWho().state === 'nobody';
+  const isAsDrawn = use(IsAsDrawn);
+  const hasShow = isWide && !isAsDrawn && (side === 'buyer' || isStranger);
+  const foot = useShowFoot(hasShow);
   return (
     <nav className="tabs" aria-label="Main">
       <div className="brand-line">
@@ -197,7 +224,7 @@ function Tabs() {
             <Link href={href} aria-current={one === current ? 'page' : undefined}>
               <Icon name={icon} />
               {label}
-              {one === 'deals' && waiting > 0 && (
+              {one === (side === 'buyer' ? 'home' : 'deals') && waiting > 0 && (
                 <>
                   <span className="count" aria-hidden="true">
                     {waiting > 99 ? '99+' : waiting}
@@ -209,6 +236,7 @@ function Tabs() {
           </li>
         ))}
       </ul>
+      {hasShow && foot && <foot.ShowInMenu />}
       <a className="version-app" href="/whats-new">
         Version {VERSION}
       </a>
@@ -216,14 +244,17 @@ function Tabs() {
   );
 }
 
-/** How many offers, sales and purchases wait for this person. */
-function useDealsCount(): number {
-  const isIn = useMe() !== undefined;
-  const { data } = useAnswer(
+const PART_OF: Partial<Record<Tab, Tab>> = { collection: 'watching', deals: 'home' };
+
+/** How much waits for this person: for whoever buys what stands on Home, and for whoever sells what stands at Deals. */
+function useWaitingCount(side: Side | undefined): number {
+  const home = useAnswer('GET /v1/me/waiting', side === 'buyer' ? {} : 'skip').data;
+  const deals = useAnswer(
     'GET /v1/deals',
-    isIn ? { query: { tab: 'pending', limit: 1 } } : 'skip',
-  );
-  return data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems;
+    side === 'seller' ? { query: { tab: 'pending', limit: 1 } } : 'skip',
+  ).data;
+  if (side === 'buyer') return home?.count ?? 0;
+  return deals === undefined ? 0 : deals.waiting + deals.waitingSales + deals.paymentProblems;
 }
 
 /** Nothing else tells somebody about an offer that is over in half an hour. */
@@ -234,15 +265,26 @@ export function useNewsCount(): { unread: number; isMore: boolean } | undefined 
   return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', looks).data;
 }
 
-/** On which side somebody is, the bell and the person, for the top of a page. On a computer the menu has the side. */
-export function PersonIcons() {
+/**
+ * On which side somebody is, the bell and the person, for the top of a page. On a computer the menu has the side.
+ * `hasSide`: false where the page has the chip in another place.
+ */
+export function PersonIcons({ hasSide = true }: { hasSide?: boolean }) {
   const news = useNewsCount();
   const isIn = useMe() !== undefined;
-  if (!isIn) return <IconButton icon="person" label="Sign in, or your account" href="/account" />;
+  const isStranger = useWho().state === 'nobody';
+  if (isStranger) {
+    return (
+      <Link className="sign-in" href="/account" aria-label={SIGN_IN}>
+        Sign in
+      </Link>
+    );
+  }
+  if (!isIn) return <IconButton icon="person" label={SIGN_IN} href="/account" />;
   const count = news?.unread ? `${news.unread}${news.isMore ? '+' : ''}` : undefined;
   return (
     <>
-      <SideChip />
+      {hasSide && <SideChip />}
       <IconButton
         icon="bell"
         label={count === undefined ? 'News' : `News, ${count} new`}

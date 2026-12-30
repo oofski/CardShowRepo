@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.38',
+    date: '2026-12-30',
+    points: [
+      'Home is the new first page for buyers: what waits for you, how the prices of your favorites have moved, and new cards.',
+      'At a booth, tap “Show the seller”: the card, the booth and your price, for as long as the hold lasts.',
+    ],
+  },
+  {
     version: '1.0.37',
     date: '2026-12-30',
     points: [
@@ -97,13 +105,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
       'Each deal in your list shows how far it is, with a green bar and its steps.',
       'The amount of a deal comes first and in bold.',
       'The names of cards are easier to read, such as "2024 Court Series Marcus Vale RC #12, PSA 10".',
-    ],
-  },
-  {
-    version: '1.0.26',
-    date: '2026-12-29',
-    points: [
-      'The dashboard shows who joined the waitlist and who has an account, with email, phone number and date. You can search both lists.',
     ],
   },
 ];

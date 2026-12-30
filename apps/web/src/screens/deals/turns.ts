@@ -1,4 +1,4 @@
-import type { Offer, Sale } from '../../api/schema.ts';
+import type { Offer, Sale, Waiting } from '../../api/schema.ts';
 
 export type Deal = { offer: Offer } | { sale: Sale };
 
@@ -10,6 +10,9 @@ const isToPay = ({ you, channel, hold, sale }: Offer): boolean =>
 /** The two have agreed on a card that was only shown, and now arrange how to pay and hand it over. */
 const isToArrange = ({ inCollection, hold }: Offer): boolean =>
   inCollection && hold?.isActive === true;
+
+/** The API counts only the turns of an offer that is open. */
+const isYours = (offer: Offer): boolean => offer.isYourTurn || isToPay(offer) || isToArrange(offer);
 
 /** When it ends by itself. null = never, or it is over: a hold keeps its time also when it has ended before. */
 export function endOf(deal: Deal): string | null {
@@ -26,13 +29,28 @@ export function sortDeals(
   sales: readonly Sale[],
 ): { yours: Deal[]; theirs: Deal[] } {
   const deals: Deal[] = [...offers.map((offer) => ({ offer })), ...sales.map((sale) => ({ sale }))];
-  const isYours = (deal: Deal) =>
-    'sale' in deal
-      ? deal.sale.isYourTurn
-      : deal.offer.isYourTurn || isToPay(deal.offer) || isToArrange(deal.offer);
+  const isTurn = (deal: Deal) => ('sale' in deal ? deal.sale.isYourTurn : isYours(deal.offer));
   const timeOf = (deal: Deal) => Date.parse(endOf(deal) ?? '') || Infinity;
   return {
-    yours: deals.filter(isYours).sort((a, b) => Math.sign(timeOf(a) - timeOf(b)) || 0),
-    theirs: deals.filter((deal) => !isYours(deal)),
+    yours: deals.filter(isTurn).sort((a, b) => Math.sign(timeOf(a) - timeOf(b)) || 0),
+    theirs: deals.filter((deal) => !isTurn(deal)),
+  };
+}
+
+/**
+ * What waits for somebody, right after they have answered one of these offers. The list itself is on its way by then, and in
+ * a full hall it can need a while. `answer`: what the API has said to it, which is a new offer after another price.
+ */
+export function withAnswer(known: Waiting, offerId: string, answer: Offer): Waiting {
+  const offers = known.offers.filter(({ id }) => id !== offerId);
+  if (offers.length === known.offers.length) return known;
+  if (isYours(answer)) return { ...known, offers: [...offers, answer] };
+  const { count, theirs } = known;
+  const isAsked = answer.status === 'open';
+  return {
+    ...known,
+    count: count - 1,
+    offers,
+    theirs: isAsked ? { count: theirs.count + 1, offers: [...theirs.offers, answer] } : theirs,
   };
 }

@@ -12,6 +12,7 @@ import { go } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { amountText, totalOf } from '../../text/states.ts';
 import { useIsHere } from '../../here.ts';
+import { JUST_OVER } from './answers.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 
 interface AcceptSheetProps {
@@ -32,11 +33,12 @@ export function AcceptSheet({ offer, isOpen, onClose }: AcceptSheetProps) {
 function AcceptForm({ offer: latest, onClose }: Pick<AcceptSheetProps, 'offer' | 'onClose'>) {
   // The two can bargain on with another phone. What this buys stays the same, so nobody pays more than they have read.
   const [offer] = useState(latest);
-  const isOver = latest.id !== offer.id || !latest.isYourTurn;
   const isHere = useIsHere();
   const paying = usePaying('now');
   const { card } = paying;
   const accept = useSend('POST /v1/offers/{offerId}/accept', { refresh: ABOUT_SALES });
+  const isRefused = JUST_OVER.has(accept.error?.code ?? '');
+  const isOver = isRefused || latest.id !== offer.id || !latest.isYourTurn;
   const total = money(totalOf(offer));
 
   async function send() {
@@ -63,7 +65,7 @@ function AcceptForm({ offer: latest, onClose }: Pick<AcceptSheetProps, 'offer' |
       {isOver && !accept.isSending && (
         <Note kind="warn" text="This offer has changed. Close this and look at it again." />
       )}
-      <Refused by={accept} onAgain={send} />
+      {!isRefused && <Refused by={accept} onAgain={send} />}
       <Button
         kind="main"
         isBusy={accept.isSending}

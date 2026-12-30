@@ -14,6 +14,7 @@ import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
 import { useIsHere } from '../../here.ts';
+import { JUST_OVER, usePutAnswer } from './answers.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 import { tellSent } from './send-typed.ts';
 import { chargeOf, readTerms, ShippingTerms, termsOf } from './Terms.tsx';
@@ -56,7 +57,9 @@ function CounterForm({
     refresh: ['GET /v1/offers/{offerId}', 'GET /v1/deals'],
   });
   const problems = problemsOf(counter.error);
-  const isOver = offer.id !== answered.id || !offer.isYourTurn;
+  const isRefused = JUST_OVER.has(counter.error?.code ?? '');
+  const isOver = isRefused || offer.id !== answered.id || !offer.isYourTurn;
+  const putAnswer = usePutAnswer();
   const read = readTerms(terms);
   const isHere = useIsHere();
 
@@ -72,6 +75,7 @@ function CounterForm({
       },
     });
     if (answer === undefined) return;
+    putAnswer(answered.id, answer);
     tellSent(answer, 'Your answer is sent.', 'Your answer');
     if (isHere.current) onDone();
   }
@@ -118,11 +122,13 @@ function CounterForm({
       {isOver && (
         <Note kind="warn" text="This offer has changed. Close this and look at it again." />
       )}
-      <Refused
-        by={counter}
-        values={{ price: priceCents === null ? undefined : money(priceCents) }}
-        onAgain={send}
-      />
+      {!isRefused && (
+        <Refused
+          by={counter}
+          values={{ price: priceCents === null ? undefined : money(priceCents) }}
+          onAgain={send}
+        />
+      )}
       <Button
         kind="main"
         isSubmit={FORM}
