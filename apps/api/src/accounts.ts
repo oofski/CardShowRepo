@@ -297,9 +297,13 @@ export async function moderateUser(
 }
 
 /** Perhaps somebody else has the account of the one who did it, and there may be no other admin left to see it. */
-export function alarmAboutAdmin(reportError: ReportError, requestId: string): void {
-  const alarm = { name: 'AdminAlarm', code: 'admin_suspended' };
-  reportError(Object.assign(new Error('An admin was suspended'), alarm), { requestId });
+export function alarmAboutAdmin(
+  reportError: ReportError,
+  requestId: string,
+  code: 'admin_suspended' | 'admin_taken_off' = 'admin_suspended',
+): void {
+  const alarm = { name: 'AdminAlarm', code };
+  reportError(Object.assign(new Error('An admin has lost their rights'), alarm), { requestId });
 }
 
 /** What a person who is suspended cannot end themselves any more. The caller holds them. */

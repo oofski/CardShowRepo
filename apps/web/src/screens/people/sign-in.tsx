@@ -21,7 +21,8 @@ export default function SignIn() {
   const { query } = useAddress();
   const next = safePath(query.get('next'));
   const [step, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
-  const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : 'email');
+  const first = query.get('by') === 'phone' ? 'phone' : 'email'; // from /portal, which has named the phone
+  const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : first);
   const [hasSwitched, setSwitched] = useState(false);
 
   const keep = ({ to, sentAt }: CodeStep) => {

@@ -73,6 +73,7 @@ const app = {
   privacy: [],
   turnstileKey: undefined,
   stripeKey: undefined,
+  hasMicrosoft: false,
 };
 
 function Book() {

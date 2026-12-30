@@ -178,7 +178,10 @@ export async function startTestApi(
     /** Gets every line that the API logs, as in production. */
     logs?: string[];
   } & Partial<
-    Pick<AppDependencies, 'limits' | 'limiter' | 'clientAddress' | 'isLocal' | 'graders'>
+    Pick<
+      AppDependencies,
+      'limits' | 'limiter' | 'clientAddress' | 'isLocal' | 'graders' | 'teamEmailDomain'
+    >
   > = {},
 ): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];

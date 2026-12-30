@@ -61,7 +61,7 @@ describe('app_service', () => {
     await expect(app.query(statement)).rejects.toMatchObject(NOT_ALLOWED);
   });
 
-  it('may not make an admin, only take that right away and suspend one', async () => {
+  it('may not make an admin of just anybody, only take that right away and suspend one', async () => {
     const [person, admin] = [newHandle(), newHandle()];
     await expect(app.query(addUser, [person, true])).rejects.toMatchObject(NOT_ALLOWED);
     await app.query(addUser, [person, false]);
@@ -73,6 +73,7 @@ describe('app_service', () => {
       app.query(`update app.users set ${set} where handle = $1`, [admin]);
     await change(`status = 'suspended', is_admin = true`); // drizzle can name a column that stays
     await change('is_admin = false');
+    // An admin can let somebody in again whom they have taken off, but nobody who is locked out (team.test.ts).
     await expect(change('is_admin = true')).rejects.toMatchObject(NOT_ALLOWED);
   });
 

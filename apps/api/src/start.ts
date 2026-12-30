@@ -60,6 +60,7 @@ export async function startApi(
     jobs,
     pushKey: pushPrivateKey === undefined ? undefined : publicPushKey(pushPrivateKey),
     adminsNeedSecondFactor: config.adminsNeedSecondFactor,
+    teamEmailDomain: config.teamEmailDomain,
     limits: businessConfig.limits,
     clientAddress: config.clientAddress,
     isLocal: config.isLocal,

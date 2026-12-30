@@ -22,13 +22,13 @@ const OFF = 'Take them off';
 
 interface TableProps {
   label: string;
-  kind: 'accounts' | 'waiting' | 'waiting with-off';
+  kind: 'accounts' | 'waiting' | 'waiting with-off' | 'team';
   columns: readonly string[];
   children: ReactNode;
 }
 
 /** Columns where there is room for them, and one row for each person where there is not. */
-function Table({ label, kind, columns, children }: TableProps) {
+export function Table({ label, kind, columns, children }: TableProps) {
   return (
     <div className="people-room">
       <table className={`people ${kind}`} aria-label={label}>

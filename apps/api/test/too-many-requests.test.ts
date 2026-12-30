@@ -71,6 +71,8 @@ const ROUTES_OF: Record<LimitedRoute, string[]> = {
     'POST /v1/admin/changes',
     'PATCH /v1/admin/changes/{changeId}',
     'DELETE /v1/admin/changes/{changeId}',
+    'POST /v1/admin/team/{handle}',
+    'DELETE /v1/admin/team/{handle}',
   ],
 };
 

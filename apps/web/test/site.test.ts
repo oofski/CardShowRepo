@@ -381,7 +381,10 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     const strange = links.filter(
       ({ href }) => ![...known, ...own, 'mailto:help@example.com'].includes(href),
     );
-    expect(strange).toEqual(isOpen(where) ? [] : [{ href: '/cards', text: 'Open the app' }]);
+    expect(strange).toEqual([
+      ...(isOpen(where) ? [] : [{ href: '/cards', text: 'Open the app' }]),
+      { href: '/portal', text: 'Team sign in' },
+    ]);
     expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the app uses them
     // The button at the top, but not to the page itself.
     const [head = ''] = html.split('</header>');

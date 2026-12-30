@@ -846,13 +846,32 @@ test('an admin without an authenticator app is led to where they get one', async
   const admin = await people.addPerson();
   await world.query('update app.users set is_admin = true where id = $1', [admin.id]);
   const page = await admin.open('/account');
-  await refuse(page, 'GET /v1/blocks', { status: 403, code: 'second_factor_required', times: 2 });
+  await refuse(page, 'GET /v1/blocks', { status: 403, code: 'second_factor_required', times: 3 });
   await page.getByRole('link', { name: 'Blocked people' }).click();
+  // Nobody is asked for a code that they cannot have.
+  const sheet = page.getByRole('dialog', { name: 'Set up your second step' });
+  const setUp = sheet.getByRole('button', { name: 'Set it up' });
+  await expect(setUp).toBeFocused();
+  await expect(sheet.getByText(/^You decide about other people here/)).toBeVisible();
+  await expect(codeField(page)).toHaveCount(0);
+  await check(page);
+  await takePicture(page, 'second-step-first');
+  await setUp.click();
+  await expect(page).toHaveURL(/\/admin\/code$/);
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  // The sign-in server does not say whether they have one. Then a code that they type helps.
+  await page.goBack();
+  await page.route(`${world.authUrl}/user`, (route) =>
+    route.fulfill(refusal(500, 'unexpected_failure')),
+  );
+  await page.getByRole('button', { name: 'Go on' }).click();
+  await expect(codeField(page)).toBeVisible();
+  await page.unroute(`${world.authUrl}/user`);
   await typeCode(page, '123456');
   await expect(problem(page)).toHaveText('You have no authenticator app yet. Set it up first.');
   await page.getByRole('button', { name: 'Set it up' }).click();
   await expect(page).toHaveURL(/\/admin\/code$/);
-  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 // ---- The account ----

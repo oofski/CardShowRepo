@@ -190,6 +190,7 @@ describe('what counts as one thing that an admin did', () => {
     await watch();
     // A search only looks too. It is a POST, so that what somebody searches stands in no address (D70).
     const isLook = method === 'GET' || operation.endsWith('/search');
-    expect(codes()).toEqual(isLook ? [] : ['adminActions.61']);
+    const atOnce = operation.startsWith('DELETE /v1/admin/team/') ? ['admin_taken_off'] : [];
+    expect(codes()).toEqual(isLook ? [] : [...atOnce, 'adminActions.61']);
   });
 });

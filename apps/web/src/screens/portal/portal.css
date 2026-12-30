@@ -1,0 +1,85 @@
+/* The door for our team. It looks like the page of the waitlist (.joining in site.css), whose styles the app does not have. */
+.portal {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--safe-top) max(20px, env(safe-area-inset-right, 0px))
+    calc(var(--s5) + var(--safe-bottom)) max(20px, env(safe-area-inset-left, 0px));
+  background: var(--page);
+}
+.portal-brand {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 60px;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.portal main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s4);
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+  /* The same space as at the top, so that the words stand in the middle of the window. */
+  padding: 0 0 60px;
+  text-align: center;
+}
+.portal h1 {
+  font-size: clamp(2.1rem, 10.6vw, 2.5rem); /* all of it in one line, also on the narrowest phone */
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 900px) {
+  .portal h1 {
+    font-size: 3.5rem;
+  }
+}
+.portal h1:focus {
+  outline: 0;
+}
+.portal .note {
+  max-width: 26rem;
+  text-align: start;
+}
+.portal-ways {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  max-width: 26rem;
+  margin-top: var(--s3);
+}
+.portal-ways .button.main {
+  width: 100%;
+}
+.portal-note {
+  color: var(--ink-2);
+}
+.portal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+.portal-step {
+  width: 100%;
+  max-width: 26rem;
+}
+.portal-wait {
+  width: 100%;
+  max-width: 26rem;
+}

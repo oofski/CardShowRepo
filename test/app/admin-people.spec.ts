@@ -105,6 +105,11 @@ const section = (page: Page, name: string) =>
 const rows = (page: Page) =>
   page.getByRole('row').filter({ hasNot: page.getByRole('columnheader') });
 const row = (page: Page, text: string) => rows(page).filter({ hasText: text });
+/** Those of one list. The dashboard has three: whoever waits, everybody with an account, and our own team. */
+const listed = (page: Page, list?: string) =>
+  (list === undefined ? page : section(page, list))
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader') });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 
@@ -166,7 +171,8 @@ test('the dashboard shows who is new, and leads to everybody', async ({ people }
 
   const list = section(page, 'Waitlist');
   await expect(list).toContainText('60 people');
-  await expect(rows(page).filter({ has: page.getByRole('rowheader') })).toHaveCount(10);
+  await expect(listed(page, 'Waitlist')).toHaveCount(5);
+  await expect(listed(page, 'Everybody with an account')).toHaveCount(5);
   await expect(list.getByRole('row', { name: /^jordan\.lee0@example\.com/ })).toContainText(
     '(202) 555-0100',
   );
@@ -242,12 +248,15 @@ for (const count of [0, 1, 5, 60]) {
       ['/admin/waitlist', 'waitlist', 'Show more'],
     ] as const) {
       await page.goto(path);
-      const all = path === '/admin' ? 2 * Math.min(count, 5) : count;
       if (more && count > 30) await expect(rows(page)).not.toHaveCount(0);
       // The next page comes by itself before somebody is at the end.
       if (more && count > 30) await rows(page).last().scrollIntoViewIfNeeded();
-      await expect(rows(page).filter({ has: page.getByRole('rowheader') })).toHaveCount(all);
-      if (path === '/admin') {
+      if (path !== '/admin') await expect(listed(page)).toHaveCount(count);
+      else {
+        for (const list of ['Waitlist', 'Everybody with an account']) {
+          await expect(listed(page, list)).toHaveCount(Math.min(count, 5));
+        }
+        await expect(listed(page, 'Your team')).not.toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'Is everything running?' })).toBeVisible();
       }
       await checkSizes(page, `${name}-${count}`);
