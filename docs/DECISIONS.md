@@ -1133,7 +1133,7 @@ The founder has compared the app with their own design and said yes to three cha
 - **Whoever types is understood with both words:** "Booth 214", "booth #214", "Table 214" and "214" are all 214, and the field to find a booth takes both too. A place with a name keeps the words of its seller: "Hall 2, Table 14" stays as it is, and the app puts no "Booth" before it. To see whether two sellers are at one booth, the app leaves out the words in front: "North 5" and "Booth North 5" are the same place, and so are "12-A", "12A" and "Booth number 12-A".
 - What was written before keeps its words: news that is stored, and "What is new".
 - A test reads every text in the code and fails when "table" comes back for the place of a seller (`apps/web/test/booth-word.test.ts`). It has a list of the texts that may say it, each with the reason.
-- **Known limit:** four pictures of the website still show the old words: `table` (the sign "Table 214"), `app-card` and `app-who` ("Table 214"), and `app-offer` ("Sold at the table").
+- All pictures of the website say "Booth" since D74.
 
 ### D72. The door for the team (2026-12-29)
 
@@ -1205,3 +1205,18 @@ The founder wants to try every feature as a buyer or as a seller, without a cust
 - Real news that is tapped opens at once, and what the test person has typed is gone then.
 - **Not tried:** a hosted Supabase project, and a tap on real news on an iPhone.
 - API 1.15.0, which only grew. Migration 0022 adds the table `app.test_pairs`.
+
+### D74. The new look: open, blue and not boxy (2026-12-30)
+
+The founder: "The UI needs to be slick and open. I don't like the straight black, I think we should have some blue since that is the logo." They saw three directions and chose the calm one: "make it like A, make sure it is not boxy and still very modern." This is the first of four updates, for the whole app and the website. Pages for buyers and sellers with more data follow.
+
+- **The page is white, and nothing on it has a frame.** No box around a list, a tile, a panel or a note. Room keeps two things apart. A text begins exactly below its heading. A hairline stands only between two rows of a list, never above the first, below the last, at a menu or up and down.
+- **Blue is for what one can press, where one is, what is yours and the show that is on.** Text and prices are a very dark blue. Green is only for bids and what somebody gets, red only for a fall or a mistake. There is no black any more. Violet is only for the test world (D73).
+- **Buttons are round.** The one thing to do is solid blue, every other one light blue without an outline, the least important only words. What has a ground can be pressed. A button that is off has none, only a thin line.
+- **What is chosen is never told by colour alone.** It has a short round line, drawn as a border so that high contrast keeps it: below a word, above a tab of the phone, left of an entry in the menu of a computer.
+- **The letters are Hanken Grotesk** (SIL Open Font License) in place of Inter. All of its digits are equally wide, so prices stand below each other. Large things are light (500), names and buttons 600, and nothing is heavier.
+- A dark ground stays only where a picture is judged: the running camera and the picture editor. The sign with the QR code and whatever is printed stay dark on white, so that every phone and printer reads them.
+- From 600 px on everything begins at the margin of the page, and a button is as wide as its words.
+- The boxes of booths (D71) and the two large scan areas of 1.0.24 are gone, because "not boxy" is the newer word of the founder.
+- The website has larger sizes of its own, at the top of `site.css`. Its pictures show the new app.
+- The names of the colours and sizes are in `apps/web/src/look/tokens.css`, and a colour stands nowhere else.

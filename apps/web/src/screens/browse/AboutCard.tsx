@@ -100,7 +100,11 @@ export function AboutCard({
           <section className="panel">
             <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
               <div className="seller-buttons">
-                {!isOwn && <Button onTap={onMessage}>Message seller</Button>}
+                {!isOwn && (
+                  <Button kind="second" onTap={onMessage}>
+                    Message seller
+                  </Button>
+                )}
                 <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
               </div>
             </PersonLine>

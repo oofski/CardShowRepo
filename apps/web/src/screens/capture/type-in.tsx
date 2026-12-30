@@ -321,7 +321,7 @@ function NewCard({
         )}
         {!isBox && (
           <section className="panel stack tight" aria-label="Pictures">
-            <h2 className="legend">Pictures</h2>
+            <h2>Pictures</h2>
             {SIDES.some((side) => pictures[side]) && (
               <div className="pictures">
                 {SIDES.map((side) => {

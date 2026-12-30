@@ -8,7 +8,12 @@
 }
 .dash h2 {
   font-size: var(--text-h1);
-  letter-spacing: -0.01em;
+}
+.dash h3 {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 /* What belongs together is closer than what does not. */
 .dash-parts {
@@ -37,22 +42,18 @@
   animation: come 0.2s 0.4s both;
 }
 
-/* Numbers beside each other, with thin lines between them. Name, number and word stand on the same lines in all of them. */
+/* Numbers beside each other. Name, number and word stand on the same lines in all of them. */
 .dash-tiles {
   display: grid;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--line);
+  gap: 0 var(--s4);
+  margin-top: var(--s2);
 }
 .dash-tiles > div {
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
   align-content: start;
-  padding: var(--s4);
-  background: var(--surface);
+  padding-bottom: var(--s5);
 }
 @container (min-width: 17rem) {
   .dash-tiles {
@@ -78,9 +79,7 @@
   display: block;
   margin: -12px 0;
   padding: 12px 0;
-  color: inherit;
-  text-decoration-color: var(--field-line);
-  text-underline-offset: 4px;
+  text-decoration: none;
 }
 .dash-tiles dt a::after {
   content: '';
@@ -92,17 +91,17 @@
 }
 .dash-tiles dt a:focus-visible::after {
   outline: 3px solid var(--blue);
-  outline-offset: -3px;
+  outline-offset: 2px;
 }
 .dash-number {
   margin: 2px 0;
-  font-size: min(2rem, 11vw);
-  font-weight: 700;
+  font-size: min(var(--text-h1), 11vw);
+  font-weight: var(--weight-large);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
 .dash-tiles.dash-now .dash-number {
-  font-size: 1.5rem;
+  font-size: var(--text-h2);
 }
 .dash-change {
   color: var(--ink-2);
@@ -118,18 +117,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
   align-items: start;
-  gap: var(--s4);
-}
-/* The same for parts with a heading of their own. */
-.dash-two.dash-headed {
-  row-gap: var(--s5);
+  gap: var(--s6);
 }
 /* One part that is as wide as each of two. */
 .dash-two.dash-one {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
 }
 .dash-sum {
-  padding-right: var(--s1);
   font-variant-numeric: tabular-nums;
 }
 
@@ -168,7 +162,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--green-ink);
 }
 .dash-state.dash-wrong {
   color: var(--red-ink);
@@ -192,12 +185,13 @@
   }
 }
 .dash-wish {
-  padding: var(--s4);
+  padding: var(--s4) 0;
 }
 .dash-wish + .dash-wish {
   border-top: 1px solid var(--line);
 }
 .dash-answer {
-  padding-left: var(--s3);
-  border-left: 3px solid var(--ink);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-card);
+  background: var(--sheet);
 }

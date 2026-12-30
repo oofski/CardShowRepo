@@ -20,6 +20,9 @@
   overflow-wrap: anywhere;
   text-decoration: none;
 }
+.portal .logo {
+  background-image: url('../../../logo/logo-cobalt.svg');
+}
 .portal main {
   display: flex;
   flex-direction: column;
@@ -35,9 +38,9 @@
 }
 .portal h1 {
   font-size: clamp(2.1rem, 10.6vw, 2.5rem); /* all of it in one line, also on the narrowest phone */
-  font-weight: 750;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  font-weight: var(--weight-large);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -72,8 +75,11 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  color: var(--ink);
-  text-underline-offset: 0.2em;
+  font-weight: 600;
+  text-decoration: none;
+}
+.portal-link:hover {
+  text-decoration: underline;
 }
 .portal-step {
   width: 100%;

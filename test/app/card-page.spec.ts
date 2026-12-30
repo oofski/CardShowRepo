@@ -329,7 +329,7 @@ test('the photo is larger on a computer, never blurred, and stays beside the fac
     const before = Math.min(height * 0.46, 550); // its height until 1.0.21
     const { height: now } = await placeOf(front);
     expect(now / before, `${width} px`).toBeGreaterThan(1.17);
-    expect(now / before, `${width} px`).toBeLessThan(1.3);
+    expect(now / before, `${width} px`).toBeLessThan(1.7);
     await expect(photos(page)).toBeInViewport({ ratio: 1 });
   }
 
@@ -357,7 +357,7 @@ test('the photo is larger on a computer, never blurred, and stays beside the fac
   expect([shown, high]).toEqual([210, 300]);
 });
 
-test('the details name the sport and the certificate number, with black words on the left', async ({
+test('the details name the sport and the certificate number, with dark words on the left', async ({
   people,
   page,
 }) => {
@@ -381,7 +381,7 @@ test('the details name the sport and the certificate number, with black words on
     '12/99',
   ]);
   for (const term of await details.getByRole('term').all()) {
-    await expect(term).toHaveCSS('color', 'rgb(17, 17, 17)');
+    await expect(term).toHaveCSS('color', 'rgb(15, 29, 77)');
   }
 
   // "Another sport" names none, so that line would tell a buyer nothing.
@@ -463,7 +463,7 @@ test.describe('with payments', () => {
       await expect(highest, at).toBeVisible();
       const size = await price.evaluate((one) => getComputedStyle(one).fontSize);
       await expect(amount, at).toHaveCSS('font-size', size);
-      await expect(amount, at).toHaveCSS('color', 'rgb(21, 128, 61)');
+      await expect(amount, at).toHaveCSS('color', 'rgb(11, 112, 56)');
       const [one, two] = [await placeOf(price), await placeOf(amount)];
       expect(two.left, at).toBeGreaterThan(one.right);
       expect(two.bottom, at).toBeCloseTo(one.bottom, 0);

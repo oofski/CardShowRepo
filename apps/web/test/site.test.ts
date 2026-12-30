@@ -391,7 +391,7 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     expect(head.match(/class="button/g) ?? []).toHaveLength(path === '/sign-up' ? 0 : 1);
   });
 
-  it('has a black button for the one thing that its reader should do', async () => {
+  it('has a solid button for the one thing that its reader should do', async () => {
     const asked = isOpen(where)
       ? {
           '/': ['/sign-up'], // and the search
@@ -747,8 +747,7 @@ describe('the home page', () => {
   it('says at which show a table is, because two can be on', async () => {
     const whereIn = async (values: Partial<Listing>, payments = false) => {
       api.listings = [listing(values)];
-      const [, where = ''] =
-        /<p class="where">.*?<\/svg>(.*?)<\/p>/.exec((await home(payments)).html) ?? [];
+      const [, where = ''] = /<p class="where">(.*?)<\/p>/.exec((await home(payments)).html) ?? [];
       return where;
     };
     const past = '2020-01-09T14:00:00Z';

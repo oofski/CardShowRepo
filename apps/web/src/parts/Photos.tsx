@@ -66,6 +66,7 @@ export function Photos({ photos, name, onBroken }: PhotosProps) {
       {photos.length > 1 && (
         <Chips
           label="Side"
+          isPlain
           isWrapped
           chips={labels.map((label, place) => ({
             label,

@@ -7,7 +7,6 @@ import { cardName } from '../text/card-name.ts';
 import { placeText } from '../text/place.ts';
 import { Badge, CardBadges } from './Badge.tsx';
 import { Heart } from './Heart.tsx';
-import { Icon } from './icons.tsx';
 import { Picture } from './Picture.tsx';
 import { Price } from './Price.tsx';
 
@@ -30,10 +29,7 @@ export function CardTile({ listing }: { listing: Listing }) {
           <p className="set">{line2}</p>
           {line3 !== '' && <p className="kind">{line3}</p>}
           <Price price={listing.price} />
-          <p className="where">
-            <Icon name="pin" />
-            {placeText(listing, now(), payments)}
-          </p>
+          <p className="where">{placeText(listing, now(), payments)}</p>
         </div>
       </Link>
       <Heart target={{ itemId: listing.id }} name={spoken} />

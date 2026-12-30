@@ -374,7 +374,9 @@ function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage 
           </div>
         ) : (
           <Empty text={query.has('testing') ? 'Testing has ended.' : NOT_FOR_THEM}>
-            <Button href="/cards">All cards</Button>
+            <Button kind="second" href="/cards">
+              All cards
+            </Button>
           </Empty>
         )}
       </Frame>

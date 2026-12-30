@@ -30,7 +30,9 @@ export default function ManageShow({ id }: { id: string }) {
     return (
       <Frame title="This is not here." back="/shows">
         <NotHere text="The address is wrong, or it is only for others.">
-          <Button href="/shows">All shows</Button>
+          <Button kind="second" href="/shows">
+            All shows
+          </Button>
         </NotHere>
       </Frame>
     );
@@ -82,7 +84,8 @@ function Run({
   return (
     <>
       <section className="panel stack tight">
-        <h2>{show.name}</h2>
+        {/* The title of the page says it already. */}
+        <h2 className="sr">{show.name}</h2>
         <p>
           {show.venue}, {show.city}, {show.region}
         </p>
