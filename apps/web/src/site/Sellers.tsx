@@ -78,7 +78,7 @@ export function Sellers({ known }: { known: Known }) {
             one card, or for many at once.
           </p>
         </div>
-        <Screen name="app-who" isWhole />
+        <Screen name="app-who" />
       </Pair>
       <Full picture={<Picture name="sign" wide="min(92vw, 1240px)" />}>
         <h2>One code for your whole booth.</h2>
@@ -96,7 +96,7 @@ export function Sellers({ known }: { known: Known }) {
             {spanText(times?.boothHoldMinutes)}, and the buyer comes to you.
           </p>
         </div>
-        <Screen name="app-offer" isWhole />
+        <Screen name="app-offer" />
       </Pair>
       <Loud lines={['Get paid at your booth.', 'We take no fee.']}>
         <p className="lead">
@@ -114,7 +114,7 @@ export function Sellers({ known }: { known: Known }) {
               your profit. The {planned.team.price} plan also shows it for each show.
             </p>
           </div>
-          <Screen name="app-money" isWhole />
+          <Screen name="app-money" />
         </Pair>
       )}
       {isSoldOnline && (

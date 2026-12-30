@@ -11,7 +11,10 @@ import { AddressLines } from './AddressForm.tsx';
 
 type Parcel = NonNullable<SaleDetail['shipment']>;
 
-/** Where the card goes and which parcel it is in. Only what the API still shows to this person. */
+/**
+ * Where the card goes and which parcel it is in. Only what the API still shows to this person. The children stand below the
+ * parcel that this person has sent.
+ */
 export function SaleParcels({ sale, children }: { sale: SaleDetail; children?: ReactNode }) {
   const { you, shipTo, returnTo, shipment, returnShipment } = sale;
   if ([shipTo, returnTo, shipment, returnShipment].every((one) => one === null)) return null;
@@ -19,24 +22,29 @@ export function SaleParcels({ sale, children }: { sale: SaleDetail; children?: R
   return (
     <section className="panel stack">
       {returnTo !== null && (
-        <div>
+        <section className="stack tight">
           <h2>Send it back to</h2>
           <AddressLines address={returnTo} />
-        </div>
+        </section>
       )}
-      {returnShipment !== null && <OneParcel title="The way back" parcel={returnShipment} />}
+      {returnShipment !== null && (
+        <OneParcel title="The way back" parcel={returnShipment}>
+          {isBuyer && children}
+        </OneParcel>
+      )}
       {/* Not while it goes back, or the buyer reads two addresses and sends it to themselves. */}
       {shipTo !== null && returnTo === null && (
-        <div>
+        <section className="stack tight">
           <h2>{isBuyer ? 'It goes to' : 'Send it to'}</h2>
           <AddressLines address={shipTo} />
-        </div>
+        </section>
       )}
-      {shipment !== null && <OneParcel title="The parcel" parcel={shipment} />}
-      {isBuyer && shipment !== null && sale.state === 'shipped' && (
-        <Missing shippedAt={shipment.shippedAt} />
+      {shipment !== null && (
+        <OneParcel title="The parcel" parcel={shipment}>
+          {isBuyer && sale.state === 'shipped' && <Missing shippedAt={shipment.shippedAt} />}
+          {!isBuyer && children}
+        </OneParcel>
       )}
-      {children}
     </section>
   );
 }
@@ -49,10 +57,18 @@ function Missing({ shippedAt }: { shippedAt: string }) {
   return <p className="muted">Does it not come? You can say so from {dayText(from, now())} on.</p>;
 }
 
-function OneParcel({ title, parcel }: { title: string; parcel: Parcel }) {
+function OneParcel({
+  title,
+  parcel,
+  children,
+}: {
+  title: string;
+  parcel: Parcel;
+  children?: ReactNode;
+}) {
   const { carrier, trackingNumber, trackingUrl, shippedAt, deliveredBy, looksWrong } = parcel;
   return (
-    <div className="stack tight">
+    <section className="stack tight">
       <h2>{title}</h2>
       <p>
         {carrierName(carrier)}{' '}
@@ -72,6 +88,7 @@ function OneParcel({ title, parcel }: { title: string; parcel: Parcel }) {
         <p className="muted">Somebody has to sign for it at the door.</p>
       )}
       {looksWrong && <Note kind="warn" text="Look at this number again. It does not look right." />}
-    </div>
+      {children}
+    </section>
   );
 }

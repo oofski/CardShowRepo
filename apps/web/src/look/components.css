@@ -68,6 +68,10 @@ img {
 a {
   color: var(--blue);
 }
+b,
+strong {
+  font-weight: 600;
+}
 button,
 input,
 select,
@@ -161,8 +165,8 @@ h2:focus {
   font-weight: 600;
   text-decoration: none;
 }
-.out.plain {
-  color: inherit;
+h2 > .out {
+  font-weight: inherit;
 }
 .as-typed {
   white-space: pre-line;
@@ -300,16 +304,16 @@ main {
   position: absolute;
   top: 3px;
   right: 1px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding: 0 0.4em;
+  border-radius: var(--r-pill);
   background: var(--blue);
   color: var(--surface);
-  font-size: 11px;
+  font-size: clamp(12px, var(--text-tab), 14px); /* with large text it still fits on its drawing */
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: 1.5em;
   text-align: center;
 }
 .tabs {
@@ -344,6 +348,19 @@ main {
 .tabs a[aria-current] {
   color: var(--blue);
   font-weight: 600;
+}
+/* A short round line at what is chosen, for whoever does not see the colour. A border, which high contrast keeps. */
+.tabs li a[aria-current]::before,
+.chips.plain :is([aria-pressed='true'], [aria-current])::after {
+  content: '';
+  position: absolute;
+  border: 0 solid var(--blue);
+  border-top-width: 3px;
+  border-radius: 2px;
+}
+.tabs li a[aria-current]::before {
+  top: 2px;
+  width: 28px;
 }
 .tabs .count {
   top: 4px;
@@ -450,6 +467,18 @@ main {
 .side-choice[aria-pressed='true'] {
   color: var(--blue);
 }
+/* On whatever is wider than a phone a narrow part begins at the margin too, below the title, and a button is only as wide as
+   it needs, except in a sheet. */
+@media (min-width: 600px) {
+  .narrow,
+  .bar-inside {
+    margin-left: 0;
+  }
+  .stack > .button:not(.sheet *, .quiet) {
+    align-self: flex-start;
+    min-width: 14rem;
+  }
+}
 /* On a computer the way through the app is on the left, and the page beside it, below the search for cards. */
 .brand-line,
 .find-cards,
@@ -476,10 +505,9 @@ main {
   .top-row > .icon-button:first-child {
     margin-left: -38px;
   }
-  /* And what is narrow begins below the title, too. */
-  .narrow,
-  .bar-inside {
-    margin-left: 0;
+  /* The menu begins there and would lie over the ring. */
+  .top-row > .icon-button:first-child:focus-visible {
+    outline-offset: -3px;
   }
   .bar {
     padding-inline: max(var(--edge), 50% - var(--page-width) / 2 + var(--edge));
@@ -489,11 +517,6 @@ main {
   }
   .top-row > .title + .search {
     margin-right: 6px;
-  }
-  /* A button is only as wide as it needs, except in a sheet. */
-  .stack > .button:not(.sheet *, .quiet) {
-    align-self: flex-start;
-    min-width: 14rem;
   }
   /* The same place as on All cards, which is as wide as filter-side.css says. It scrolls away with the page. The line of
      the page below it stays in view, as it does on a phone. */
@@ -580,6 +603,13 @@ main {
   }
   .tabs li a:not([aria-current]) {
     color: var(--ink);
+  }
+  .tabs li a[aria-current]::before {
+    top: calc(50% - 10px);
+    left: 0;
+    width: 3px;
+    height: 20px;
+    border-width: 0 0 0 3px;
   }
   .tabs li a:hover {
     color: var(--blue);
@@ -690,6 +720,7 @@ main .chips.wrap.plain {
   padding: 0;
 }
 .chips.plain .chip {
+  position: relative;
   padding: 0 var(--s3);
   border: 0;
   background: none;
@@ -698,6 +729,9 @@ main .chips.wrap.plain {
 .chips.plain :is([aria-pressed='true'], [aria-current]) {
   color: var(--blue);
   font-weight: 600;
+}
+.chips.plain :is([aria-pressed='true'], [aria-current])::after {
+  inset: auto var(--s3) 3px;
 }
 
 /* How many cards: the title of a list, as light and large as others. */
@@ -859,6 +893,15 @@ main .chips.wrap.plain {
 .tile .price.long {
   font-size: var(--text-name);
 }
+/* On a small phone a price of six digits and "BGS 9.5" fit beside each other. */
+@media (max-width: 389px) {
+  .tile .price:not(.words) {
+    font-size: var(--price-line);
+  }
+  .tile .price.long {
+    font-size: var(--text-m);
+  }
+}
 @media (min-width: 700px) {
   .tile .price.long {
     font-size: var(--price-tile);
@@ -918,6 +961,9 @@ main .chips.wrap.plain {
   border-radius: var(--r-pill);
   font-size: var(--text-s);
   font-weight: 600;
+}
+.tile .badge {
+  white-space: nowrap;
 }
 .badge.plain {
   color: var(--ink-2);
@@ -1011,9 +1057,6 @@ main .chips.wrap.plain {
   flex-direction: column;
   line-height: 1.38;
 }
-.row-text b {
-  font-weight: 600;
-}
 .row-text .muted,
 .row-kind {
   font-size: var(--text-s);
@@ -1084,14 +1127,13 @@ main .chips.wrap.plain {
 :is(.button, .chip, .icon-button):active {
   transform: scale(0.98);
 }
+/* What is off has no ground: whatever has one can be pressed. */
 .button:disabled {
-  background: var(--chip);
+  border-color: var(--line);
+  background: none;
   color: var(--ink-2);
   cursor: default;
   transform: none;
-}
-.button.quiet:disabled {
-  background: none;
 }
 .button[aria-busy='true'] {
   cursor: progress;
@@ -1151,11 +1193,12 @@ main .chips.wrap.plain {
   overflow-wrap: anywhere;
 }
 .person > :first-child a {
+  position: relative;
+  z-index: 1; /* above the line below it, so that a finger hits all of it */
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
   margin: -10px 0;
-  color: inherit;
   font-weight: 600;
   text-decoration: none;
 }
@@ -1173,6 +1216,12 @@ main .chips.wrap.plain {
 
 .page-name {
   font-size: var(--text-h1);
+}
+/* Below the title of a page, which is as large on a computer. */
+@media (min-width: 900px) {
+  .line > .page-name {
+    font-size: var(--text-h2);
+  }
 }
 .page-name ~ .price-page {
   margin-top: var(--s3);
@@ -1370,7 +1419,8 @@ details[open] > summary::after {
 }
 /* There the browser takes all other colours away. */
 @media (forced-colors: active) {
-  .button.quiet {
+  .button.quiet,
+  .chips.plain .chip:not([aria-pressed='true'], [aria-current]) {
     text-decoration: underline;
   }
   .chips:not(.plain) .chip:is([aria-pressed='true'], [aria-current]) {
@@ -1542,11 +1592,27 @@ main.empty {
   aspect-ratio: 7 / 10;
   margin-bottom: 7rem;
 }
-.shape.rows {
+/* Two soft lines of words, and no box: what comes has none either. */
+.shape:is(.rows, .page) {
+  display: grid;
+  align-content: center;
+  gap: 10px;
   height: 84px;
+  background: none;
 }
 .shape.page {
   height: 160px;
+}
+.shape:is(.rows, .page)::before,
+.shape:is(.rows, .page)::after {
+  content: '';
+  width: min(100%, 13rem);
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--sheet);
+}
+.shape:is(.rows, .page)::after {
+  width: min(70%, 9rem);
 }
 @keyframes come {
   from {
@@ -1598,10 +1664,18 @@ main .sides + .chips {
   justify-content: center;
   margin-top: var(--s2);
 }
-@media (min-width: 900px) {
+@media (min-width: 600px) {
   .sides,
   main .sides + .chips {
     justify-content: flex-start;
+  }
+  /* In a narrow column the row ends where the column does, and both sides of a card fit into it. */
+  .narrow .sides {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .narrow :is(.sides img, .sides .none) {
+    height: min(46svh, 392px);
   }
 }
 .photo-page {
@@ -1616,14 +1690,14 @@ main .sides + .chips {
   max-height: none;
   padding: 0;
   border: 0;
-  background: var(--ink);
+  background: var(--page);
 }
 .large .icon-button {
   position: fixed;
   z-index: 1;
   top: calc(var(--s2) + var(--safe-top));
   right: var(--s2);
-  background: var(--surface);
+  background: var(--chip);
 }
 .large > button:last-child {
   display: grid;
@@ -1636,7 +1710,9 @@ main .sides + .chips {
 }
 .large img {
   margin: auto;
-  max-height: 100dvh;
+  max-width: calc(100% - 2 * var(--s4));
+  max-height: calc(100dvh - 2 * var(--s4));
+  border-radius: var(--r-card);
 }
 .large .near img {
   max-width: none;

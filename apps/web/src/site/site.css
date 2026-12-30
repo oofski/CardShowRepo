@@ -78,10 +78,6 @@
   font-size: var(--show-3);
   line-height: 1.25;
 }
-.site b,
-.site strong {
-  font-weight: 600;
-}
 .lead {
   font-size: var(--lead);
   line-height: 1.42;
@@ -176,8 +172,17 @@
   text-decoration: none;
 }
 .head-links a[aria-current] {
+  position: relative;
   color: var(--blue);
   font-weight: 600;
+}
+/* The line of the app below a chosen word */
+.head-links a[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 3px;
+  border-top: 3px solid var(--blue);
+  border-radius: 2px;
 }
 .head-in {
   display: inline-flex;
@@ -248,10 +253,10 @@
 }
 .pic-piles img,
 .pic-tile img,
-.pic-end-buyers img,
-.pic-end-sellers img {
+.pic-end-buyers img {
   filter: brightness(1.15);
 }
+/* The file of end-sellers has the white ground already, because its slab has a clear side that would be gone with it. */
 /* It goes on below its edge, so it needs a ground. This one is that of the app. */
 .pic-scan {
   isolation: isolate;
@@ -270,6 +275,11 @@
     linear-gradient(to right, transparent, #000 5%, #000 95%, transparent),
     linear-gradient(to bottom, transparent, #000 3.5%, #000 96.5%, transparent);
   mask-composite: intersect;
+}
+
+/* The shadow of the high pile goes on beyond the picture. */
+.pic-piles {
+  mask-image: linear-gradient(to right, #000 99%, transparent);
 }
 
 /* The shape of each picture on a phone. By name, because our policy refuses style attributes. */
@@ -304,9 +314,13 @@
   aspect-ratio: var(--small, 4 / 5);
 }
 /* On a phone a card without a ground has the whole width. */
-.case.beside .pic:not(.pic-field),
-.piles .pic {
+.case.beside .pic:not(.pic-field) {
   margin-inline: calc(-1 * var(--side));
+}
+/* The piles themselves begin and end where the words do. */
+.piles .pic {
+  width: 105.4%;
+  margin-inline: -4.6% 0;
 }
 @media (min-width: 900px) {
   .case.beside > .in {
@@ -462,30 +476,20 @@
 .screen {
   background: var(--sheet);
   border-radius: var(--r-sheet);
-  padding: 28px 28px 0;
+  padding: 28px;
   display: grid;
   justify-items: center;
-  overflow: hidden;
 }
 .screen picture {
   display: block;
   width: 100%;
-  max-width: 330px;
+  max-width: 360px; /* the same for all, so that the app is as large in each of them */
 }
 /* Its shape comes from its width and height, so the place is there before the picture. */
 .screen img {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--r-card) var(--r-card) 0 0;
-}
-.screen.whole {
-  padding-bottom: 28px;
-}
-.screen.whole picture {
-  max-width: 420px;
-}
-.screen.whole img {
   border-radius: var(--r-card);
 }
 
@@ -629,6 +633,7 @@
   }
   .piles .pic {
     aspect-ratio: 5 / 4;
+    width: auto;
     margin-inline: 0;
   }
 }

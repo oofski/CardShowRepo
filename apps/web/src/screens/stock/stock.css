@@ -74,10 +74,17 @@
   font-size: min(var(--text-button), 7cqi);
 }
 @container (min-width: 20rem) and (max-width: 24rem) {
-  /* On a phone the button is beside the card, and its words take two lines. */
+  /* On a phone the button is beside the card. Ten of them below each other would be louder than the cards, so there it is
+     only its words. */
   .stock-list .row > .button {
-    max-width: 6rem;
-    padding: 6px 10px;
+    padding-inline: 0;
+    border: 0;
+    background: none;
+  }
+  @media (forced-colors: active) {
+    .stock-list .row > .button {
+      text-decoration: underline;
+    }
   }
 }
 @media (min-width: 1100px) {

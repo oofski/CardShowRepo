@@ -30,6 +30,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
+  max-width: 560px; /* as the bar of a page */
   margin-top: var(--s4);
 }
 .card-buttons:empty {

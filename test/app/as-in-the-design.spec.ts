@@ -500,3 +500,66 @@ test('a switch that is on is blue, and its knob has moved', async ({ people, pag
   expect((await look(other)).moved).toBe(0);
   await takePicture(page, 'design-switch-contrast');
 });
+
+test('what is chosen has a line and not only a colour, also in high contrast', async ({
+  people,
+}) => {
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/watching');
+  await isThere(page);
+  const lineAt = (what: Locator, side: '::before' | '::after') =>
+    what.evaluate((one, name) => {
+      const { content, borderTopWidth, borderLeftWidth, borderTopColor } = getComputedStyle(
+        one,
+        name,
+      );
+      const thick = Math.max(Number.parseFloat(borderTopWidth), Number.parseFloat(borderLeftWidth));
+      return content === 'none' ? 0 : borderTopColor === 'rgba(0, 0, 0, 0)' ? 0 : thick;
+    }, side);
+  const word = (name: string) => page.getByRole('group').getByRole('link', { name, exact: true });
+  const tab = (name: string) => menu(page).getByRole('link', { name, exact: true });
+  for (const forcedColors of ['none', 'active'] as const) {
+    await page.emulateMedia({ forcedColors });
+    for (const width of [390, 1_200]) {
+      await resize(page, width);
+      expect(await lineAt(tab('Watching'), '::before'), `${width} px`).toBe(3);
+      expect(await lineAt(tab('Deals'), '::before'), `${width} px`).toBe(0);
+      expect(await lineAt(word('Cards'), '::after'), `${width} px`).toBe(3);
+      expect(await lineAt(word('Sellers'), '::after'), `${width} px`).toBe(0);
+    }
+  }
+});
+
+test('the name of a seller is blue, and a finger hits it in all of its height', async ({
+  people,
+  page,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
+  const card = await people.addItem(seller);
+  await page.goto(`/items/${card.id}`);
+  const name = page.getByRole('link', { name: 'Northside Cards', exact: true });
+  await expect(name).toHaveCSS('color', 'rgb(29, 78, 216)');
+  await name.scrollIntoViewIfNeeded();
+  const height = await name.evaluate((one) => {
+    const { x, y, width, height: all } = one.getBoundingClientRect();
+    let hit = 0;
+    for (let at = 0.5; at < all; at += 1)
+      if (document.elementFromPoint(x + width / 2, y + at) === one) hit += 1;
+    return hit;
+  });
+  expect(height).toBeGreaterThanOrEqual(44);
+});
+
+test('on a tablet the text begins at the margin, below the title', async ({ people }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/account');
+  for (const path of ['/account', '/sell', '/inventory', '/deals', '/seller/money']) {
+    await page.goto(path);
+    await isThere(page);
+    for (const width of [600, 820]) {
+      await resize(page, width);
+      const box = await page.locator('main .narrow').first().boundingBox();
+      expect(box?.x, `${path} at ${width}`).toBe(16);
+    }
+  }
+});

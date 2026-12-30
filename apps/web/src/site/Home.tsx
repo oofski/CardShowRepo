@@ -142,7 +142,7 @@ export function Home({
             ]}
           />
         </div>
-        <Screen name="app-offer" isWhole />
+        <Screen name="app-offer" />
       </Pair>
       <Full picture={<Picture name="table" wide="min(92vw, 1240px)" />}>
         <h2>Buyers ask. You bring it.</h2>

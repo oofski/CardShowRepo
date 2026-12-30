@@ -94,7 +94,7 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
           }}
         />
       )}
-      <div className="stack tight">
+      <div className="stack tight ways">
         <Button kind="main" icon="camera" href="/sell/photo">
           Take a picture
           <small>Any card, graded or not</small>

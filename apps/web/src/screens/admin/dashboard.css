@@ -75,13 +75,13 @@
 }
 .dash-number {
   margin: 2px 0;
-  font-size: min(2.25rem, 11vw);
+  font-size: min(var(--text-h1), 11vw);
   font-weight: var(--weight-large);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
 .dash-tiles.dash-now .dash-number {
-  font-size: 1.5rem;
+  font-size: var(--text-h2);
 }
 .dash-change {
   color: var(--ink-2);

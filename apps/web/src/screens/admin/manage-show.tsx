@@ -83,7 +83,8 @@ function Run({
   return (
     <>
       <section className="panel stack tight">
-        <h2>{show.name}</h2>
+        {/* The title of the page says it already. */}
+        <h2 className="sr">{show.name}</h2>
         <p>
           {show.venue}, {show.city}, {show.region}
         </p>

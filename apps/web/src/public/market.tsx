@@ -138,7 +138,7 @@ function Copies({ appName, market, list, path, payments, now }: CopiesProps) {
         {card && grades.length > 1 && (
           // On a phone the row moves sideways, and a keyboard has to reach it.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1, nothing in it takes the focus
-          <div className="chips" role="group" aria-label="Grade" tabIndex={0}>
+          <div className="chips plain" role="group" aria-label="Grade" tabIndex={0}>
             <span className="chip" aria-current="page">
               {`All (${count})`}
             </span>
@@ -155,7 +155,7 @@ function Copies({ appName, market, list, path, payments, now }: CopiesProps) {
         {list?.total.count === 0 && <Empty text="Nobody has one for sale at the moment." />}
         {list !== undefined && list.total.count > 0 && (
           <section className="stack tight" data-nosnippet="">
-            <p>
+            <p className="how-many">
               <b>{countText(list.total, ['copy', 'copies'])}</b>
             </p>
             <Tiles listings={list.listings} now={now} payments={payments} />

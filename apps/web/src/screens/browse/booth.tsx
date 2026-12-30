@@ -66,7 +66,7 @@ export default function Booth({ id }: { id: string }) {
               {tableNumber === null && <p>The number of the booth is not known yet.</p>}
               {!isConfirmed && <p className="muted">{NOT_CONFIRMED}</p>}
               <h2>
-                <Link className="out plain" href={`/shows/${show.id}`}>
+                <Link className="out" href={`/shows/${show.id}`}>
                   {show.name}
                 </Link>
               </h2>

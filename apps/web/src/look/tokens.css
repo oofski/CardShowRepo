@@ -29,7 +29,8 @@
   --blue-ink: #173fb0;
   --blue-tint: #eaf0fe; /* a second button, what is chosen, and your own row */
 
-  /* rem, so that a larger text on the phone makes all of it larger. No other sizes. */
+  /* rem, so that a larger text on the phone makes all of it larger. No other sizes in the app. The website has larger ones of
+     its own, at the top of site.css. */
   --text-tab: 0.75rem; /* 12: the bar at the bottom and counts, nothing else */
   --text-s: 0.875rem; /* 14: badges and the second line */
   --text-m: 1rem; /* 16: text */

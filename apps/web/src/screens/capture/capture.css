@@ -10,6 +10,11 @@
   background: var(--ink);
   color: var(--surface);
 }
+/* Dark only where there is a picture to judge. */
+.finder:not(:has(> video)) {
+  background: var(--sheet);
+  color: inherit;
+}
 .finder video {
   position: absolute;
   inset: 0;
@@ -104,7 +109,7 @@ main:has(> .scan-page) {
   max-width: 560px;
   margin: 0 auto;
 }
-@media (min-width: 900px) {
+@media (min-width: 600px) {
   .scan-page {
     margin-left: 0; /* below the title */
   }

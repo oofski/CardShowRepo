@@ -258,7 +258,7 @@ test('on a computer with letters twice as large nothing of the list is cut off',
   await takePicture(page, 'look-inventory-200');
 });
 
-test('the two scans are large soft areas without a frame, and all ways keep their order', async ({
+test('the two scans are round soft buttons without a frame, higher than a finger, and all ways keep their order', async ({
   people,
 }) => {
   const seller = await people.addSeller();
@@ -289,10 +289,16 @@ test('the two scans are large soft areas without a frame, and all ways keep thei
       });
       expect([frame, colour]).toEqual(['rgba(0, 0, 0, 0)', 'rgb(234, 240, 254)']);
       const { height, width: wide } = await boxOf(area);
-      expect(height).toBeGreaterThanOrEqual(130);
+      expect(height).toBeGreaterThanOrEqual(68);
       // On a phone below each other and as wide as the page, on a computer beside each other.
       expect(wide).toBeGreaterThanOrEqual(width < 900 ? width - 2 * 16 : 270);
     }
+    // Beside each other both begin at the same height, however long their words are.
+    const [slab, box] = [
+      await boxOf(ways.filter({ hasText: 'Scan a slab' }).locator('svg')),
+      await boxOf(ways.filter({ hasText: 'Scan a sealed box' }).locator('svg')),
+    ];
+    if (width >= 900) expect(Math.abs(slab.y - box.y)).toBeLessThan(1);
     expect(await cutOff(page), `${width} px and ${percent}%`).toEqual([]);
     await check(page);
     await takePicture(page, `look-sell-${percent}`);
