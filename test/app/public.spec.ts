@@ -570,7 +570,10 @@ test('each says what it is to whoever runs no script, and nothing that is only t
 
   // The web server can still have the list from before these shows.
   const shows = await readWhole(request, '/shows', later);
-  expect(shows.words).toMatch(/ Open until .* All booths See all cards .* After that Later Show/);
+  // The booths of the one that is on. When another test has one at the same time, it asks at which one somebody is.
+  expect(shows.words).toMatch(
+    / (?:Open until .* All booths See all cards|Which show are you at\? .*, open until) .* After that Later Show/,
+  );
   expect(shows).toMatchObject({
     status: 200,
     title: 'Card shows and their booths · Dealt Cards',
@@ -618,7 +621,9 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   world,
 }) => {
   const name = `Seller ${letters()}`;
-  const seller = await people.addSeller({ displayName: name, table: '214' });
+  const showName = `Card Show ${letters()}`;
+  const showId = await people.addShow({ name: showName });
+  const seller = await people.addSeller({ displayName: name, table: '214', showId });
   const item = await people.addItem(seller, {
     costCents: 7_654_321,
     priceCents: 42_000,
@@ -637,8 +642,8 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   const secrets = [...words, ...numbers, '24,680'];
   for (const [path, text] of [
     [`/cards/${card?.id}`, '2 copies'],
-    [`/shows/${seller.showId}`, 'All booths'],
-    ['/shows', 'See all cards'],
+    [`/shows/${showId}`, 'All booths'],
+    ['/shows', showName],
     [`/items/${item.id}`, item.player],
     [`/items/${teaser.id}`, 'Coming soon.'],
   ] as const) {
