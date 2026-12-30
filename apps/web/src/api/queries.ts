@@ -38,9 +38,11 @@ const KEPT: QueryKey[] = [
 ];
 const KEPT_MS = 5 * 60_000;
 
-/** What waits for somebody is made of what these say, so it is out of date with each of them. */
-const WAITING = 'GET /v1/me/waiting';
-const WAITING_OF: ReadRoute[] = ['GET /v1/deals', 'GET /v1/sales', 'GET /v1/threads'];
+/** What waits for somebody, and their list for a show, are made of what others say. So they are out of date with each of them. */
+const MADE_OF: readonly [ReadRoute, readonly ReadRoute[]][] = [
+  ['GET /v1/me/waiting', ['GET /v1/deals', 'GET /v1/sales', 'GET /v1/threads']],
+  ['GET /v1/shows/{showId}/mine', ['GET /v1/deals', 'GET /v1/follows', 'GET /v1/wants']],
+];
 
 /** After these refusals the app knows something wrong about the person or about payments. */
 const OUT_OF_DATE: Record<string, ReadRoute> = {
@@ -67,7 +69,8 @@ export async function loadChanged(
   queries: QueryClient,
   routes: readonly ReadRoute[],
 ): Promise<void> {
-  const all = routes.some((one) => WAITING_OF.includes(one)) ? [...routes, WAITING] : routes;
+  const made = MADE_OF.filter(([, of]) => routes.some((one) => of.includes(one)));
+  const all = [...routes, ...made.map(([route]) => route)];
   const predicate = ({ queryKey: [route] }: Query) => all.some((one) => one === route);
   await queries.cancelQueries({ predicate });
   await queries.invalidateQueries({ predicate });

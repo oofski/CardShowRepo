@@ -777,15 +777,17 @@ test('the number of what waits stands at Home for a buyer, and at Deals for a se
   await expect(page.locator('main').locator(`a[href="/items/${id}"]`)).toHaveCount(0);
 });
 
+/** With a word for a screen reader while one is on. */
+const SHOW = /^Show(?:, one is on)?$/;
 test('a phone has five entries, and the deals of a buyer are two taps away', async ({ people }) => {
   const page = await (await people.addPerson()).open('/account');
   const entries = menu(page).locator('li a').filter({ visible: true });
-  await expect(entries).toHaveText(['Home', 'Cards', 'Booths', 'Watching', 'Collection']);
+  await expect(entries).toHaveText(['Home', 'Cards', SHOW, 'Watching', 'Collection']);
   await page.locator('main').getByRole('link', { name: 'Deals' }).click();
   await expect(heading(page)).toHaveText('Deals');
   await expect(tab(page, 'Home')).toHaveAttribute('aria-current', 'page');
   await resize(page, 1_200);
-  await expect(entries).toHaveText(['Home', 'Cards', 'Booths', 'Watching', 'Deals', 'Collection']);
+  await expect(entries).toHaveText(['Home', 'Cards', SHOW, 'Watching', 'Deals', 'Collection']);
   await expect(tab(page, 'Deals')).toHaveAttribute('aria-current', 'page');
 });
 
@@ -826,7 +828,7 @@ test('the show says whether it is open, when it opens, or that there are several
   };
   await open(first);
   await expect(line).toHaveText(/^Lakeport Card Show open until \d+:\d\d [AP]M$/);
-  await expect(line).toHaveAttribute('href', `/shows/${first}`);
+  await expect(line).toHaveAttribute('href', '/shows'); // where the menu leads too
   await open(night);
   await expect(line).toHaveText(/^Two Day Show closed, opens to(?:day|morrow) at \d+:\d\d [AP]M$/);
   await expect(line.locator('.ring')).toBeVisible();

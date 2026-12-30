@@ -1,5 +1,5 @@
 import '../screens/browse/browse.css';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { Brand } from '../look/Brand.tsx';
 import { FindCards, LookUpWords, SIGN_IN } from '../parts/FindCards.tsx';
@@ -10,8 +10,12 @@ import { VERSION } from '../version.ts';
 
 interface ShellProps {
   appName: string;
-  title: string;
+  /** Without it the page has its <h1> itself, and a phone the logo above it. */
+  title?: string;
   tab: Tab;
+  /** What the search of a computer finds here, when that is not every card, and at which show. */
+  find?: ComponentProps<typeof FindCards>['about'];
+  showId?: string | undefined;
   /** Where the arrow leads. Without it, the person is there. */
   back?: string;
   icons?: ReactNode;
@@ -26,7 +30,18 @@ interface ShellProps {
  * Nothing in this folder uses a part of the app that has 'use client', but only <App> itself. Else the build cuts the app
  * into other pieces, and every phone loads a hundred kilobytes more.
  */
-export function Shell({ appName, title, tab, back, icons, bar, children }: ShellProps) {
+export function Shell({
+  appName,
+  title,
+  tab,
+  find,
+  showId,
+  back,
+  icons,
+  bar,
+  children,
+}: ShellProps) {
+  const isBare = title === undefined;
   return (
     <div className={bar ? 'frame has-bar' : 'frame'}>
       <nav className="tabs" aria-label="Main">
@@ -50,24 +65,38 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
         </a>
       </nav>
       <FindCards
+        about={find}
         lookUp={
-          <a className="look-up" href="/look-up">
-            <LookUpWords />
-          </a>
+          <>
+            {showId !== undefined && <input type="hidden" name="showId" value={showId} />}
+            <a className="look-up" href="/look-up">
+              <LookUpWords />
+            </a>
+          </>
         }
       >
         <Person />
       </FindCards>
-      <header className="top">
+      <header className={isBare ? 'top bare' : 'top'}>
         <div className="top-row">
           {back !== undefined && (
-            <a className="icon-button" href={back} aria-label="Back">
+            <a
+              className={`icon-button${isBare ? ' only-narrow' : ''}`}
+              href={back}
+              aria-label="Back"
+            >
               <Icon name="back" />
             </a>
           )}
-          <h1 className="title">{title}</h1>
+          {isBare ? (
+            <div className="phone-top only-narrow">
+              <Brand appName={appName} />
+            </div>
+          ) : (
+            <h1 className="title">{title}</h1>
+          )}
           <div className="top-end">
-            {back === undefined && <Person className="only-narrow" />}
+            {(back === undefined || isBare) && <Person className="only-narrow" />}
             {icons}
           </div>
         </div>

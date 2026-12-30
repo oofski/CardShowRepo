@@ -479,6 +479,66 @@ main {
   text-indent: 110%;
   white-space: nowrap;
 }
+/* A card as it stands on Home and at a show, see Stand.tsx. */
+.home-stand {
+  display: block;
+}
+.home-stand img {
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  border-radius: 12px;
+  object-fit: cover;
+  transition: transform var(--fast) ease-out;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  a:hover .home-stand img {
+    transform: translateY(-4px);
+  }
+}
+/* No ground and no frame. The number of the card stands where the photo would, large and light. */
+.home-stand .none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 100%;
+  aspect-ratio: 7 / 10;
+  padding: 0;
+  background: none;
+  text-align: left;
+  container-type: inline-size;
+}
+.home-stand .none b {
+  margin-left: -0.04em;
+  font-size: max(12px, min(3rem, 100cqw / (var(--letters) * 0.62)));
+  font-weight: var(--weight-price);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.home-stand .none small {
+  font-size: var(--text-s);
+}
+@container (max-width: 100px) {
+  .home-stand .none small {
+    display: none;
+  }
+}
+/* On a phone, at the top of Home and of Show. */
+.phone-top {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+  margin-left: 10px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.phone-top .logo {
+  width: min(7.75rem, 33vw);
+}
 /* Whether somebody buys or sells. The colour says nothing that the word does not say. */
 .side {
   display: inline-flex;

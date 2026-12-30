@@ -9,6 +9,8 @@ interface Question<T extends string> {
   text?: string | undefined;
   /** The first is the main button. */
   options: readonly { value: T; label: string }[];
+  /** None of them is more likely than the others, so none is the main button. */
+  isEven?: boolean;
 }
 
 /** One after the other. The one in front is on the page. */
@@ -83,7 +85,11 @@ export function Questions() {
       {present?.question.text && <p>{present.question.text}</p>}
       <div className="stack tight">
         {present?.question.options.map(({ value, label }, index) => (
-          <Button key={value} kind={index === 0 ? 'main' : 'second'} onTap={() => end(value)}>
+          <Button
+            key={value}
+            kind={index === 0 && !present.question.isEven ? 'main' : 'second'}
+            onTap={() => end(value)}
+          >
             {label}
           </Button>
         ))}

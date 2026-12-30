@@ -9,21 +9,6 @@
     max-width: calc(var(--page-width) + 14.5rem + var(--s6));
   }
 }
-.home-top {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
-  min-width: 0;
-  margin-left: 10px;
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-.home-top .logo {
-  width: min(7.75rem, 33vw);
-}
 /* Right below the line at the top, or the third favorite would not be in the first view of a phone. */
 .home > .search {
   margin: calc(-1 * var(--s3)) 0 10px;
@@ -125,52 +110,9 @@
   color: var(--ink-2);
 }
 
-/* ---- A card ---- */
-.home-stand {
-  display: block;
-}
-.home-stand img {
-  width: 100%;
-  aspect-ratio: 7 / 10;
-  border-radius: 12px;
-  object-fit: cover;
-  transition: transform var(--fast) ease-out;
-}
+/* ---- A card, see stand.css ---- */
 :is(.home-wait, .home-favorite) .home-stand img {
   border-radius: 8px;
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-card:hover img {
-    transform: translateY(-4px);
-  }
-}
-/* No ground and no frame. The number of the card stands where the photo would, large and light. */
-.home-stand .none {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  width: 100%;
-  aspect-ratio: 7 / 10;
-  padding: 0;
-  background: none;
-  text-align: left;
-  container-type: inline-size;
-}
-.home-stand .none b {
-  margin-left: -0.04em;
-  font-size: max(12px, min(3rem, 100cqw / (var(--letters) * 0.62)));
-  font-weight: var(--weight-price);
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-}
-.home-stand .none small {
-  font-size: var(--text-s);
-}
-@container (max-width: 100px) {
-  .home-stand .none small {
-    display: none;
-  }
 }
 /* Alone and in a list there is no line on which it has to stand, so there is no empty place above it. */
 :is(.home-first, .home-wait, .home-one, .home-favorites:not(.columns) ol) .home-stand .none {

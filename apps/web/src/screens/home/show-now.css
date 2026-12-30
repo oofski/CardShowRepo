@@ -11,6 +11,17 @@
 .show-dot.ring {
   background: none;
 }
+@media (forced-colors: active) {
+  .show-dot.ring {
+    border-color: CanvasText;
+  }
+}
+/* In the bar of a phone, at the shoulder of its drawing. */
+.tabs li .show-dot {
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 12px);
+}
 /* Above the version, which stands at the lower end as long as there is no show. */
 .show-foot {
   flex: none;

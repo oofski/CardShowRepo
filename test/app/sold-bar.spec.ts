@@ -308,7 +308,7 @@ test.describe('with payments', () => {
     expect(inPage).toBe(onScreen);
 
     // New ones at the top, and the page is as long as it was.
-    await page.getByRole('link', { name: 'Booths' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Show' }).click();
     await expect(tiles(page)).toHaveCount(0);
     const more = [...listings(6), ...cards.slice(0, 18)];
     await makeUp(page, { cards: more });
@@ -371,7 +371,7 @@ test.describe('with payments', () => {
     await settle(page);
     expect(asked).toHaveLength(1);
     // The answer is known when the cards come back.
-    await page.getByRole('link', { name: 'Booths' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Show' }).click();
     await expect(tiles(page)).toHaveCount(0);
     await page.getByRole('link', { name: 'Cards', exact: true }).click();
     await expect(tiles(page)).toHaveCount(24);

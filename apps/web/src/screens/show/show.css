@@ -1,0 +1,1095 @@
+/*
+ * The show: a page for one thumb in a loud, bright hall. What one reads stands above, and what one does stands at the thumb and
+ * stays there. The list is a walk. A stop is one booth with all its cards, the next one is large, and what is seen goes to the
+ * end. No line in any list: room keeps two rows apart. There are three forms: below 640, from there on, and from 80rem on with
+ * three columns, each of them read from the top to the bottom.
+ */
+@media (min-width: 1200px) {
+  /* As wide as All cards, so that the search stands exactly above the page. */
+  main:has(> .show) {
+    max-width: calc(var(--page-width) + 14.5rem + var(--s6));
+  }
+}
+.show {
+  --number: 2.25rem; /* of a booth in a list */
+  --number-column: 4.1rem;
+}
+/* In a bright hall a pale button has no shape any more. */
+@media (max-width: 899px) {
+  .show .button.second {
+    background: var(--hall);
+    color: var(--blue-deep);
+  }
+  .show .button.second:active {
+    background: var(--hall-deep);
+  }
+}
+.show .muted {
+  font-size: var(--text-m);
+}
+.show .keep {
+  white-space: nowrap;
+}
+.show h3 {
+  font-size: var(--text-name);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.show section > h2,
+.show-part h2 {
+  text-wrap: balance;
+}
+
+/* ---- The name of the show ---- */
+.show-name {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.show-name h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The drawing stands on the margin, and in the middle of the first line. */
+.show-name > .icon-button {
+  margin: calc((1.2 * var(--text-h1) - var(--tap)) / 2) -10px 0 auto;
+}
+.show-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  font-size: var(--text-name);
+}
+.show-head > :is(.stack, .note) {
+  margin-top: var(--s4);
+}
+.show-nothing {
+  margin-top: var(--s4);
+  font-size: var(--text-name);
+}
+.show-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s5);
+}
+.show-part > .button.quiet {
+  min-height: var(--tap);
+  margin: 0;
+}
+
+/* ---- The number of a booth, as it hangs in the hall ---- */
+.show-number {
+  display: block;
+  font-size: var(--number);
+  font-weight: var(--weight-price);
+  font-variant-numeric: proportional-nums lining-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+/* A large 1 has air at its left. */
+.show-number.one {
+  margin-left: -0.08em;
+}
+/* "214-216" may break after the hyphen, and "Ballroom" is as small as it has to be. */
+.show-number.long {
+  font-size: max(
+    0.875rem,
+    min(1.25rem, calc(var(--number-column) * 0.95 / (var(--letters) * 0.58)))
+  );
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.show-shop {
+  min-width: 0;
+  font-size: var(--text-name);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.show-shop .muted {
+  display: block;
+}
+
+/* ---- The walk ---- */
+/* Nobody has a list yet. */
+.show-start {
+  margin-top: var(--s4);
+  font-size: var(--text-name);
+}
+.show-start p {
+  text-wrap: balance;
+}
+.show-before {
+  margin-top: 44px;
+}
+.show-start .show-line-below {
+  margin: 0;
+}
+.show-start .button {
+  margin: 0;
+  font-size: inherit;
+}
+.show-walk {
+  margin-top: 18px;
+}
+.show-now {
+  margin-top: 10px;
+}
+/* The words, the buttons below them, and the card beside both. */
+.show-next {
+  display: grid;
+  grid-template: 'about photo' auto 'does photo' 1fr 'items items' auto / minmax(0, 1fr) 124px;
+  column-gap: 18px;
+  align-items: start;
+}
+.show-about {
+  grid-area: about;
+}
+.show-next > .show-does {
+  grid-area: does;
+}
+/* Two buttons need the whole width: "Show the seller" and "Seen" do not fit beside the card. */
+.show-next.show-runs {
+  grid-template-areas: 'about photo' 'does does' 'items items';
+}
+.show-next.show-runs > .show-does {
+  margin-top: 10px;
+}
+.show-place {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.show-place .show-number {
+  color: var(--blue);
+  font-size: min(4.5rem, 21vw);
+  line-height: 0.95;
+}
+.show-place .show-number.long {
+  font-size: clamp(1.5rem, calc(20rem / (var(--all) * 1)), 2.75rem);
+  line-height: 1.05;
+}
+.show-about h3 {
+  margin-top: 6px;
+}
+.show-cost {
+  font-size: var(--price-tile);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.show-photo {
+  grid-area: photo;
+  min-height: var(--tap); /* also with no photo and no number */
+  color: inherit;
+  text-decoration: none;
+}
+.show .show-photo .none {
+  aspect-ratio: auto;
+}
+.show-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.show-next .show-does .button {
+  min-height: var(--tap-main);
+}
+.show-next .show-items {
+  grid-area: items;
+  margin-top: 22px;
+}
+.show-then {
+  display: grid;
+  gap: 22px;
+  margin-top: 26px;
+}
+.show-now + .show-then:empty {
+  display: none;
+}
+.show-stop {
+  display: grid;
+  grid-template-columns: var(--number-column) minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+}
+.show-stop > .button,
+.show-ticks {
+  margin-left: var(--s3);
+}
+.show-stop > .button {
+  min-height: 48px;
+}
+.show-booth {
+  display: grid;
+  grid-column: 1 / 3;
+  grid-template-columns: var(--number-column) minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+/* What is seen is one short line. */
+.show-stop.done {
+  margin-top: -8px;
+}
+.show-stop > .note {
+  grid-column: 2 / -1;
+}
+.show-items {
+  display: grid;
+  grid-column: 2 / -1;
+  gap: 18px;
+  min-width: 0;
+  margin-top: 10px;
+}
+.show-item {
+  min-width: 0;
+}
+/* All of the line opens the card. Only the button below it does what it says. */
+.show-item > a {
+  display: grid;
+  grid-template: auto auto 1fr / 48px minmax(0, 1fr) auto;
+  column-gap: 13px;
+  align-items: start;
+  min-height: 69px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.show-item .home-stand img {
+  border-radius: 6px;
+}
+.show .show-item .home-stand .none {
+  aspect-ratio: auto;
+}
+.show-item .home-stand {
+  grid-row: 1 / 4;
+}
+/* The name shares its line with the price, and what is below it has all of the room. */
+.show-words {
+  display: contents;
+}
+.show-words > * {
+  grid-column: 2 / -1;
+  min-width: 0;
+  line-height: 1.4;
+}
+.show-words > b {
+  grid-area: 1 / 2;
+  font-size: var(--text-name);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.show-item .show-cost {
+  grid-area: 1 / 3;
+  line-height: 1.1;
+}
+.show-item .button {
+  min-height: 48px;
+  margin: 10px 0 0 61px;
+}
+.show-about .show-why {
+  display: block;
+}
+/* The offer that runs online. */
+.show-online {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin: -8px 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+/* What is seen: one line in grey, with a check. */
+.show-stop.done .show-number,
+.show-stop.done .show-shop,
+.show-mark {
+  color: var(--ink-2);
+}
+.show-stop.done .show-number:not(.long) {
+  font-size: 1.5rem;
+}
+.show-stop.done .show-shop b {
+  font-weight: 500;
+}
+.show-ticks {
+  display: flex;
+  align-items: center;
+  gap: 0 var(--s4);
+}
+.show-ticks > .button.quiet {
+  justify-content: flex-end;
+  margin: 0;
+}
+/* What still runs there, below the name of the shop. */
+.show-clocks {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin-top: -6px;
+}
+.show-clocks .button {
+  margin: 0;
+  font-weight: 400;
+  text-align: left;
+}
+.show-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-weight: 600;
+}
+.show-mark .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--blue);
+}
+
+/* ---- All booths ---- */
+.show-all,
+.show-others,
+.show-facts,
+.show-list,
+.show-line-below {
+  margin-top: 44px;
+}
+.show-booths {
+  margin-top: 6px;
+}
+/* All of its place opens the booth, also beside a longer name. */
+.show-booths > li {
+  display: grid;
+}
+.show-booths a {
+  display: grid;
+  grid-template-columns: var(--number-column) minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 60px;
+  padding: var(--s1) 0;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.show-booths a > .muted:last-child {
+  padding-left: var(--s2);
+  white-space: nowrap;
+}
+.show-followed {
+  margin-left: 6px;
+  color: var(--blue);
+  white-space: nowrap;
+}
+.show-followed .icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  vertical-align: -2px;
+}
+@media (hover: hover) {
+  :is(.show-booths, .show-rows, .show-which) a:hover b,
+  .show-booth:hover b,
+  .show-item > a:hover b {
+    color: var(--blue);
+  }
+}
+.show-line-below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  font-size: var(--text-name);
+}
+.show-line-below a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+  text-decoration: none;
+}
+.show-facts h2 {
+  margin-bottom: var(--s3);
+}
+
+/* ---- Other shows ---- */
+.show-rows {
+  margin-top: 6px;
+}
+.show-rows a,
+.show-which a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  min-height: 72px;
+  padding: var(--s2) 0;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.show-rows a > .muted {
+  text-align: right;
+}
+.show-rows b,
+.show-which b {
+  display: block;
+  font-size: var(--text-name);
+  line-height: 1.3;
+}
+.show-rows a > :first-child,
+.show-which a > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Two are on. */
+.show-which h1 {
+  text-wrap: balance;
+}
+.show-which ul {
+  margin-top: var(--s2);
+}
+.show-which a {
+  min-height: 96px;
+}
+.show-which b {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-large);
+  letter-spacing: -0.02em;
+}
+.show-which .icon {
+  color: var(--blue);
+}
+
+/* ---- One that is still to come ---- */
+/* As on Home. */
+.show > .search {
+  margin: calc(-1 * var(--s3)) 0 14px;
+}
+.show-date {
+  margin: 6px 0 10px;
+  font-size: min(2.75rem, 13vw);
+  font-weight: var(--weight-price);
+  font-variant-numeric: proportional-nums lining-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.show-when {
+  font-size: var(--text-name);
+}
+.show-day .show-does {
+  align-items: center;
+  margin-top: 22px;
+}
+.show-day .show-does .main {
+  flex: 1 0 100%;
+}
+.show-list .show-walk {
+  margin: 0;
+}
+
+/* ---- Finding a booth ---- */
+.show-found + .show-found,
+.show-found + .show-more {
+  margin-top: var(--s5);
+}
+.show-nothing + .show-more {
+  margin-top: var(--s4);
+}
+.show-found .show-part {
+  flex-wrap: nowrap;
+}
+.show-found .show-part > .button {
+  flex: none;
+}
+.show-found :is(h1, h2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.show-found :is(h1, h2) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: inherit;
+  text-decoration: none;
+}
+.show-more :is(h1, h2) {
+  font-size: var(--text-name);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.show-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(28%, 5.4rem), 1fr));
+  gap: var(--s4) 14px;
+  margin-top: var(--s2);
+}
+.show-cards > * {
+  min-width: 0;
+}
+.show-cards a {
+  display: block;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.show-cards .price {
+  margin-top: var(--s2);
+  font-size: var(--price-tile);
+  line-height: 1.25;
+}
+.show-cards .price.words {
+  font-size: var(--text-name);
+}
+.show-cards b:not(.keep),
+.show-cards :is(.muted, .show-why),
+.show-mine {
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.show-mine {
+  color: var(--blue);
+  font-weight: 600;
+}
+.show-cards .show-cost {
+  display: block;
+  margin-top: var(--s2);
+  line-height: 1.25;
+}
+.show-cards .badge {
+  margin-top: var(--s1);
+}
+.show-cards .button {
+  margin-top: 10px;
+}
+/* Three beside each other: more do not fit above the keys. The rest is behind "See all". */
+@media (max-width: 639px) {
+  .show-cards > :nth-child(n + 4 of :not(.show-runs)) {
+    display: none;
+  }
+}
+/* Below a card there is no room for its button. So where something runs out, the words and the button stand beside it. */
+@media (max-width: 79.99rem) {
+  .show-cards > .show-runs {
+    --photo: max(28%, 5.4rem);
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template: auto 1fr / var(--photo) minmax(0, 1fr);
+    column-gap: 14px;
+    justify-items: start;
+  }
+  .show-cards > .show-runs > a {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 3;
+    grid-template: subgrid / subgrid;
+    justify-self: stretch;
+  }
+  .show-cards > .show-runs .home-stand {
+    grid-row: 1 / 3;
+  }
+  .show-cards > .show-runs .show-cost {
+    margin: 0;
+  }
+  .show-cards > .show-runs > .button {
+    grid-area: 2 / 2;
+    align-self: start;
+    min-height: 48px;
+  }
+}
+@media (min-width: 640px) and (max-width: 79.99rem) {
+  .show-cards > .show-runs {
+    --photo: 8.5rem;
+    column-gap: 32px;
+  }
+}
+
+/* ---- At the thumb ---- */
+.show-dock {
+  display: none;
+}
+@media (max-width: 899px) {
+  main:has(> .show > .show-dock) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .show:has(> .show-dock) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  /* It stays above the tabs, and at the end of the page it stands where it is. */
+  .show-dock {
+    position: sticky;
+    z-index: 5;
+    bottom: calc(var(--tabbar) + var(--safe-bottom));
+    display: grid;
+    gap: var(--s2);
+    margin: auto calc(-1 * var(--edge)) 0;
+    padding: 10px var(--edge) 6px;
+    background: var(--page);
+  }
+  .show:has(> .show-dock) > :nth-last-child(2) {
+    padding-bottom: var(--s6);
+  }
+  .show-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s4);
+  }
+  .show-field > .button {
+    margin: 0;
+  }
+  /* The ground of the field lies below the way to letters too. With large letters that goes to a second line. */
+  .show-field .search {
+    --icon: 52px;
+    --words: 7.9rem; /* so wide is "Booth number" */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+    border-radius: 28px;
+    background: var(--hall-field);
+  }
+  .show-dock.typing .search {
+    --icon: 46px;
+    --words: 3.2rem;
+    flex-basis: 7.2rem;
+    min-width: 0;
+  }
+  .show-dock.typing .show-letters {
+    padding-inline: 4px 16px;
+  }
+  .show-field .search:has(input:focus-visible) {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .show-field input {
+    flex: 1 1 calc(var(--words) + var(--icon));
+    width: 0;
+    min-width: 0;
+    height: auto;
+    min-height: 56px;
+    padding: 0 0 0 var(--icon);
+    outline: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 1.25rem;
+    font-weight: 500;
+  }
+  .show-field input::placeholder {
+    color: var(--ink);
+    font-weight: 400;
+  }
+  .show-field .icon {
+    top: 16px;
+    left: 18px;
+    width: 24px;
+    height: 24px;
+    color: var(--ink);
+  }
+  .show-letters {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: 56px;
+    margin-left: auto;
+    padding: 0 18px 0 6px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: none;
+    color: var(--blue-deep);
+    font-size: var(--text-m);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .show-scans {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--s2);
+  }
+  .show-scans .button {
+    min-height: var(--tap-main);
+    padding: 6px 8px;
+  }
+  .show-dock .icon {
+    stroke-width: 2.3; /* a little thicker than in the rest of the app */
+  }
+  /* What has the focus never stands behind it, and neither does a short message. */
+  html:has(.show-dock) {
+    scroll-padding-bottom: calc(var(--tabbar) + var(--safe-bottom) + 10rem);
+  }
+  .frame:has(.show-dock) ~ :is(.toasts, .new-version) {
+    bottom: calc(var(--tabbar) + var(--safe-bottom) + 9.4rem);
+  }
+  .frame:has(.show-dock):has(~ .late) .show > :nth-last-child(2) {
+    padding-bottom: 9rem;
+  }
+  /* A phone on its side: it stands at the end of the page and covers nothing. */
+  @media (max-height: 34em) {
+    .show-dock:not(.typing) {
+      position: static;
+    }
+  }
+
+  /* While somebody types there is only the part above the keys: the top, the tabs and the two buttons give way. */
+  .frame:has(.show-dock.typing) {
+    padding-bottom: 0;
+  }
+  .frame:has(.show-dock.typing) > :is(.top, .tabs) {
+    display: none;
+  }
+  .frame:has(.show-dock.typing) > main {
+    padding-top: calc(var(--safe-top) + var(--s3));
+  }
+  .show.finding {
+    padding-bottom: calc(var(--keys, 0px) + 6rem);
+  }
+  .show-dock.typing {
+    position: fixed;
+    inset: auto 0 var(--keys, 0px);
+    margin: 0;
+    padding: 10px var(--edge) calc(var(--s2) + var(--safe-bottom));
+    background: var(--page);
+  }
+}
+@media (max-width: 359px) {
+  .show-scans .icon {
+    display: none;
+  }
+  /* "Booth number" fits beside the way to letters. */
+  .show-field .search {
+    --icon: 46px;
+    --words: 7.1rem;
+  }
+  .show-dock.typing .search {
+    --icon: 42px;
+  }
+  .show-field input {
+    font-size: 1.125rem;
+  }
+  .show-field .search .icon {
+    left: 14px;
+  }
+}
+/* A soft line only while the page goes by below it, as at the top. A browser that cannot tell has none. */
+@supports (container-type: scroll-state) {
+  .show-dock {
+    container-type: scroll-state;
+  }
+  @container scroll-state(stuck: bottom) {
+    .show-field::before {
+      content: '';
+      position: absolute;
+      inset: -1px 0 auto;
+      border-top: 1px solid var(--line);
+    }
+  }
+}
+
+/* A small phone, or larger letters: one thing goes below the other. */
+@media (max-width: 639px) {
+  .show-walk,
+  .show-all,
+  .show-found,
+  .show-more {
+    container-type: inline-size;
+  }
+  @container (max-width: 18.5rem) {
+    .show-next {
+      grid-template-columns: minmax(0, 1fr) 96px;
+      column-gap: 12px;
+    }
+    .show-items {
+      grid-column: 1 / -1;
+    }
+    .show-stop.done {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .show-stop.done .show-booth {
+      grid-column: 1;
+    }
+    .show-ticks,
+    .show-clocks {
+      margin-left: var(--number-column);
+    }
+    .show-stop.done > :is(.show-clocks, .note) {
+      grid-column: 1;
+    }
+  }
+  /* Letters nearly twice as large. */
+  @container (max-width: 14rem) {
+    .show-next,
+    .show-next.show-runs {
+      grid-template: 'about' 'does' 'photo' 'items' / minmax(0, 1fr);
+    }
+    .show-photo {
+      width: 124px;
+      margin-top: var(--s3);
+    }
+    .show-stop {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .show-booth {
+      grid-template-columns: minmax(0, 1fr);
+      grid-column: 1;
+    }
+    .show-stop > .button,
+    .show-ticks {
+      justify-self: start;
+      margin: var(--s2) 0 0;
+    }
+    .show-clocks {
+      margin-left: 0;
+    }
+    .show-found .show-part {
+      flex-wrap: wrap;
+    }
+    .show-booths a {
+      grid-template-columns: var(--number-column) minmax(0, 1fr);
+    }
+    .show-booths a > .muted:last-child {
+      grid-column: 2;
+      padding: 0;
+      white-space: normal;
+    }
+    .show-item > a {
+      grid-template: auto auto auto 1fr / 48px minmax(0, 1fr);
+    }
+    .show-item .home-stand {
+      grid-row: 1 / 5;
+    }
+    .show-item .show-cost {
+      grid-area: 2 / 2;
+    }
+    .show-item .button {
+      margin-left: 0;
+    }
+  }
+}
+
+/* ---- From 640 on ---- */
+@media (min-width: 640px) {
+  .show-next,
+  .show-next.show-runs {
+    grid-template: 'photo about' auto 'photo does' 1fr 'items items' auto / 180px minmax(0, 1fr);
+    column-gap: 36px;
+  }
+  .show-place .show-number {
+    font-size: 4.5rem;
+  }
+  .show-then {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 32px 48px;
+    align-items: start;
+  }
+  .show-booths {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    column-gap: 48px;
+  }
+  .show-day .show-does .main {
+    flex: none;
+  }
+  .show-cards {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    column-gap: 32px;
+  }
+}
+
+/* ---- A computer ---- */
+@media (min-width: 900px) {
+  .show {
+    padding: var(--s3) 0 var(--s6);
+  }
+}
+@media (min-width: 80rem) {
+  .show {
+    --number: 2.75rem;
+    --number-column: 4.9rem;
+    --column-gap: 56px;
+  }
+  /* The next booth with its card in the first column, the title in the corner that is free above the others. */
+  .show.on {
+    display: grid;
+    grid-template: auto auto 1fr / repeat(3, minmax(0, 1fr));
+    column-gap: var(--column-gap);
+    align-content: start;
+  }
+  .show.on > * {
+    grid-column: 1 / -1;
+  }
+  .show-head {
+    align-self: start;
+    margin-top: -7px;
+  }
+  .show-name > .icon-button {
+    margin-left: 0;
+  }
+  .show.on:not(.plain) > .show-head {
+    grid-area: 1 / 2 / 2 / -1;
+  }
+  .show.on > .show-walk {
+    display: contents;
+  }
+  .show.on > .show-walk > .show-part {
+    grid-area: 2 / 2 / 3 / -1;
+    justify-content: flex-start;
+    margin: 28px 0 14px;
+  }
+  .show.on .show-now {
+    grid-area: 1 / 1 / 4 / 2;
+    margin: 0;
+  }
+  .show.on .show-then {
+    display: block;
+    grid-area: 3 / 2 / 4 / -1;
+    columns: 2;
+    column-gap: var(--column-gap);
+    margin: 0;
+  }
+  .show.on.plain > .show-walk > .show-part,
+  .show.on.plain .show-then {
+    grid-column: 1 / -1;
+  }
+  .show.on.plain .show-then {
+    columns: 3;
+  }
+  .show.on .show-then > * {
+    break-inside: avoid;
+    margin-top: 0;
+    padding-bottom: 30px;
+  }
+  .show-next,
+  .show-next.show-runs {
+    grid-template: 'photo' 'about' 'does' 'items' / minmax(0, 1fr);
+  }
+  .show-photo {
+    width: min(200px, 100%);
+  }
+  .show-place .show-number {
+    margin: 22px 0 6px -3px;
+    font-size: var(--price-page);
+  }
+  .show-does,
+  .show-next.show-runs > .show-does {
+    margin-top: 18px;
+  }
+  .show-item > a {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+  .show-item .button {
+    margin-left: 65px;
+  }
+  .show-booths {
+    grid-auto-flow: column;
+    grid-template: repeat(var(--rows), auto) / repeat(3, minmax(0, 1fr));
+    column-gap: var(--column-gap);
+    margin-top: var(--s3);
+  }
+  .show-all .show-part {
+    justify-content: flex-start;
+  }
+  .show-line-below,
+  .show-facts,
+  .show-others,
+  .show-all {
+    margin-top: 56px;
+  }
+  .show.on > .show-others,
+  .show-which {
+    max-width: 700px;
+  }
+
+  /* 14 is typed. */
+  .show.finding :is(.show-found, .show-more):first-child :is(h1, h2) {
+    margin-top: -7px;
+  }
+  .show-cards {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 48px;
+    margin-top: 28px;
+  }
+  .show-found + .show-more {
+    margin-top: 64px;
+  }
+  .show-more :is(h1, h2) {
+    font-size: var(--text-h2);
+    font-weight: var(--weight-large);
+    letter-spacing: -0.02em;
+  }
+
+  /* No show is on: the day at the left, and who comes at the right. */
+  .show.coming {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 72px;
+    align-items: start;
+  }
+  .show.coming > * {
+    margin-top: 0;
+  }
+  .show-day h1 {
+    margin-top: -7px;
+  }
+  .show-day > .show-name > .icon-button {
+    margin-top: 0;
+  }
+  .show-date {
+    margin: 22px 0 var(--s4) -3px;
+    font-size: var(--price-page);
+  }
+  .show-day .show-does {
+    margin-top: 28px;
+  }
+  .show.coming .show-all {
+    padding-top: 6px; /* its heading stands on one line with the title */
+  }
+  .show.coming .show-booths {
+    grid: auto-flow / minmax(0, 1fr);
+  }
+  .show.coming .show-then {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    margin-top: 14px;
+  }
+  .show.coming .show-part {
+    justify-content: flex-start;
+  }
+}
+/* Between a small computer and a large one everything is a little closer. */
+@media (min-width: 80rem) and (max-width: 87.49rem) {
+  .show {
+    --number: 2.25rem;
+    --number-column: 4.6rem;
+    --column-gap: 40px;
+  }
+  /* "214-216" breaks after the hyphen here, or it would touch the name beside it. */
+  .show-booths .show-number.long {
+    padding-right: 6px;
+  }
+  .show.on:not(.plain) {
+    grid-template-columns: 236px repeat(2, minmax(0, 1fr));
+  }
+  .show-item > a {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  .show-item .button {
+    margin-left: 58px;
+  }
+}

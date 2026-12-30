@@ -22,10 +22,12 @@ interface TimeLeftProps {
   until: string;
   /** Load it again. Only the API says that something is over. */
   onEnd?: () => void;
+  /** Inside of a link or a button. The name of these leaves out a timer, and then nobody hears the time. */
+  isPlain?: boolean;
 }
 
 /** 12 min left, and for the last two minutes 1:45 left */
-export function TimeLeft({ until, onEnd }: TimeLeftProps) {
+export function TimeLeft({ until, onEnd, isPlain = false }: TimeLeftProps) {
   const isOver = useSecondsLeft(until, now) === 0;
   const told = useRef<string>(undefined);
   useEffect(() => {
@@ -35,7 +37,7 @@ export function TimeLeft({ until, onEnd }: TimeLeftProps) {
   }, [isOver, until, onEnd]);
   return (
     // A timer is read aloud when somebody comes to it, and not each second.
-    <time className="time-left" role="timer" dateTime={until}>
+    <time className="time-left" role={isPlain ? undefined : 'timer'} dateTime={until}>
       {leftText(until, now())} left
     </time>
   );

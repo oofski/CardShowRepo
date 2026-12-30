@@ -103,12 +103,15 @@ try {
 
   say('Stops with a request and photos under way');
   const underWay = [await addSlab(seller), await addSlab(seller), await addSlab(seller)];
-  const sendHalf = () => {
+  const sendHalf = async () => {
     const half = request(`${api}/v1/items`, { method: 'POST', headers: seller.headers });
-    half.write('{"card": {"sport": "golf", "brand": "Topps", "year": "2001", ');
+    const words = '{"card": {"sport": "golf", "brand": "Topps", "year": "2001", ';
+    await new Promise((sent, failed) => half.on('error', failed).write(words, sent));
     return half;
   };
-  const [slow, stuck] = [sendHalf(), sendHalf()];
+  const [slow, stuck] = await Promise.all([sendHalf(), sendHalf()]);
+  // An answer to somebody who came later: so it has these two. One that is still on its way would only be refused.
+  deepStrictEqual((await fetch(`${api}/health`)).status, 200);
   const answer = once(slow, 'response') as Promise<[{ statusCode: number }]>;
   const cutOff = rejects(once(stuck, 'response')); // a phone that has lost the Wi-Fi
   const stopping = Promise.all([early.stop(), worker.stop()]);

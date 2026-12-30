@@ -297,7 +297,8 @@ test('nobody has to do anything first: neighbors, offers, hearts and a want list
   });
   await finds('/shows', async () => {
     for (const name of ['Paper Heron Cards', 'Tin Lantern Cards', 'Night Ferry Cards']) {
-      await expect(main.getByText(name)).toBeVisible(now);
+      // Beside the list of all booths, in what the buyer looks for too.
+      await expect(main.getByText(name).first()).toBeVisible(now);
     }
   });
 
@@ -879,7 +880,8 @@ test.describe('testing ends by itself', () => {
     const gone = await former.open('/admin');
     await begin(gone, 'buyer');
     await world.query('update app.users set is_admin = false where id = $1', [former.id]);
-    await gone.goto('/watching');
+    // The app can lead away before the page has loaded, and then this visit counts as given up.
+    await gone.goto('/watching').catch(() => {});
     await expect(gone).toHaveURL('/admin?testing=over');
     await expect(title(gone)).toHaveText('This is not here.');
     await expect(gone.getByText(ENDED)).toBeVisible();
@@ -888,7 +890,7 @@ test.describe('testing ends by itself', () => {
     const page = await admin.open('/admin');
     await begin(page, 'buyer');
     await admin.ask('POST /v1/me/sign-out');
-    await page.goto('/watching');
+    await page.goto('/watching').catch(() => {});
     await expect(page).toHaveURL('/sign-in?next=%2Fadmin%3Ftesting%3Dover');
     await expect(bar(page)).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain('testing');

@@ -28,6 +28,11 @@
   --red-tint: #fcebe9;
   --blue-ink: #173fb0;
   --blue-tint: #eaf0fe; /* a second button, what is chosen, and your own row */
+  /* Show mode on a phone, for a bright hall: 1.7 to 1 against the page, where a pale button has no shape any more. --blue-deep on
+     --hall has 5.1 to 1, and --ink on --hall-field 9.3 to 1 */
+  --hall: #aec4f8; /* a second button */
+  --hall-deep: #9bb6f5; /* the same, pressed */
+  --hall-field: #b9c5de; /* the field for the number of a booth */
   --violet: #6d28d9; /* the test world, and nothing else. White on it is 7.1 to 1 */
 
   /* rem, so that a larger text on the phone makes all of it larger. No other sizes in the app. The website has larger ones of

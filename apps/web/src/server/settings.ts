@@ -8,6 +8,8 @@ export interface AppSettings {
   /** The version that is running, such as a git commit. */
   release: string;
   appName: string;
+  /** The hosts that we had before. The signs that hang at a booth still name them. */
+  formerHosts: string[];
   /** No slash at the end, as for the next one. The API can have the same address as the app. */
   apiUrl: string;
   authUrl: string;
@@ -169,6 +171,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       appEnv: values.APP_ENV,
       release: values.RELEASE ?? 'local',
       appName: values.APP_NAME,
+      formerHosts,
       // The defaults are the ports of `npm run dev`.
       apiUrl: values.API_URL ?? 'http://127.0.0.1:3000',
       authUrl: values.AUTH_URL ?? 'http://127.0.0.1:54330',
