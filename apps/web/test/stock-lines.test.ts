@@ -236,7 +236,7 @@ test('"Copy as text" has all that somebody needs, and never what the card has co
   expect(asText(sale).split('\n')).toEqual([
     'Marcus Vale',
     'Sold for $380',
-    expect.stringMatching(/^Dec 27, \d+:00 [AP]M$/),
+    expect.stringMatching(/^Dec 27, (?:2026, )?\d+:00 [AP]M$/), // with the year, once it is another one
     'Dallas Card Show',
   ]);
   expect(entryText(photoOf({ itemId: 'a' }, { side: 'back' }))).toBe('Photo of the back');
