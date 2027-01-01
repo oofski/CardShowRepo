@@ -68,6 +68,8 @@ export {
   BACKDROPS,
   CORNER_STATES,
   type Corners,
+  type Cut,
+  CUT_SHAPES,
   DEFAULT_STUDIO_SETTINGS,
   knownCorners,
   PHOTO_KINDS,

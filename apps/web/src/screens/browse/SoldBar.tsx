@@ -145,7 +145,8 @@ function useAmongCards(isAtOnce: boolean) {
       const all = tiles();
       const above = Math.min(rows, Math.ceil(all.length / inOneRow()));
       const next = all[above * inOneRow()] ?? null;
-      bar.style.gridRow = String(above + 1); // so that it never leaves a hole in a row
+      // So that it never leaves a hole in a row. Each row of cards has two lines of the grid: the cards, and their words.
+      bar.style.gridRow = String(above * 2 + 1);
       if (bar.parentNode !== grid || bar.nextSibling !== next) moveInto(grid, bar, next);
     };
     arrange();

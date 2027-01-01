@@ -479,47 +479,89 @@ main {
   text-indent: 110%;
   white-space: nowrap;
 }
-/* A card as it stands on Home and at a show, see Stand.tsx. */
-.home-stand {
+/* ---- A card as it stands on every page, see Picture.tsx (D82) ---- */
+
+/* No ground and no frame. How wide it is says the place where it stands. */
+.stand {
+  --under: var(--shadow-card);
   display: block;
 }
-.home-stand img {
-  width: 100%;
-  aspect-ratio: 7 / 10;
-  border-radius: 12px;
-  object-fit: cover;
+/* The file has a ground around the card, and only the card shows: --w and --h are its shares of the file, and --x and --y
+   where it begins. Its form (--a) and its round corners (--r) are known before the file is there.
+   A card rarely ends with a whole pixel of the screen, and then a light line of the ground stayed between its foot and the
+   shadow. So the picture is a little taller (--tall), and 0.3% of the card goes below the foot, or half of that where the
+   card stands alone. The large look shows all of it. */
+.cut {
+  position: relative;
+  display: block;
+  aspect-ratio: var(--a);
+  overflow: hidden;
+  border-radius: calc(var(--r) * 100%) / calc(var(--r) * var(--a) * 100%);
+  background: var(--sheet);
+  box-shadow: var(--under);
+}
+.cut img {
+  position: absolute;
+  top: calc(var(--y) / var(--h) * var(--tall, 1.003) * -100%);
+  left: calc(var(--x) / var(--w) * -100%);
+  width: calc(100% / var(--w));
+  max-width: none;
+  height: calc(100% / var(--h) * var(--tall, 1.003));
+}
+.sides {
+  --tall: 1.0015;
+}
+/* A card without a case is 2.5 inches wide, and a slab 3.2. A very narrow one is never higher than a slab. */
+.cut.raw {
+  width: min(80%, 165.2% * var(--a));
+}
+/* A photo that is not cut out: as high as a card without a case at most, and at its foot. */
+.whole {
+  position: relative;
+  display: block;
+  aspect-ratio: 100 / 112;
+}
+.whole img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 2.4% / 1.7%;
+}
+.stand > :is(.cut, .whole) {
   transition: transform var(--fast) ease-out;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  a:hover .home-stand img {
+  a:hover .stand > :is(.cut, .whole) {
     transform: translateY(-4px);
   }
 }
-/* No ground and no frame. The number of the card stands where the photo would, large and light. */
-.home-stand .none {
+/* The number of the card stands where the photo would, large and light, or only words. */
+.none {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  width: 100%;
-  aspect-ratio: 7 / 10;
-  padding: 0;
-  background: none;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+  line-height: 1.3;
   text-align: left;
   container-type: inline-size;
 }
-.home-stand .none b {
+.none b {
   margin-left: -0.04em;
-  font-size: max(12px, min(3rem, 100cqw / (var(--letters) * 0.62)));
+  font-size: max(12px, min(var(--number-most, 3rem), 100cqw / (var(--letters) * 0.62)));
   font-weight: var(--weight-price);
   letter-spacing: -0.04em;
   line-height: 1.1;
+  overflow-wrap: anywhere; /* a long one in the row of a list, where it would be too small to read in one line */
 }
-.home-stand .none small {
-  font-size: var(--text-s);
+.none small {
+  font-size: inherit;
 }
 @container (max-width: 100px) {
-  .home-stand .none small {
+  .none b ~ small {
     display: none;
   }
 }
@@ -943,33 +985,42 @@ main .chips.wrap.plain {
 }
 @media (min-width: 700px) {
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: var(--s6) var(--s5);
+  }
+}
+/* No card is wider than 249, half of the pixels that the small picture has for it. */
+@media (min-width: 80rem) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    gap: 56px 48px;
   }
 }
 .tile {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid; /* all cards of a row stand on one line, and their words begin on one */
+  row-gap: 0;
   min-width: 0;
 }
 /* The only one is large, when there is a photo to look at. */
 .tile:only-child:not(:has(.none)) {
   grid-column: 1 / -1;
-  max-width: 24rem;
+  max-width: 14rem;
 }
 .tile a {
   color: inherit;
   text-decoration: none;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
 }
 .tile a::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--r-card);
+  border-radius: 12px;
 }
 .tile a:focus-visible {
   outline: 0;
@@ -980,39 +1031,17 @@ main .chips.wrap.plain {
 }
 .photo {
   position: relative;
-  aspect-ratio: 7 / 10;
-  overflow: hidden;
-  border-radius: var(--r-card);
-  background: var(--sheet);
-}
-.photo img {
-  transition: transform var(--fast) ease-out;
-}
-@media (hover: hover) {
-  .tile a:hover .photo img {
-    transform: scale(1.02);
-  }
-}
-.photo img,
-.photo .none {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.none {
-  display: grid;
-  place-items: center;
-  padding: var(--s2);
-  background: var(--sheet);
-  color: var(--ink-2);
-  font-size: var(--text-s);
-  line-height: 1.3;
-  text-align: center;
+  align-self: end;
+  min-width: 0;
 }
 .photo .badge {
   position: absolute;
   left: var(--s2);
   bottom: var(--s2);
+}
+.photo:has(.none) .badge {
+  position: static;
+  margin-top: var(--s1);
 }
 /* The price comes first, with the grade at the other end of its line, and the place is at the lower end of the tile. The
    grade gets all the room that it needs beside the price, and breaks only when that is not there. */
@@ -1097,6 +1126,9 @@ main .chips.wrap.plain {
   }
 }
 @media (min-width: 700px) {
+  .tile:only-child:not(:has(.none)) {
+    max-width: 15.5rem;
+  }
   .tile .price.long {
     font-size: var(--price-tile);
   }
@@ -1229,17 +1261,15 @@ main .chips.wrap.plain {
   text-align: left;
   text-decoration: none;
 }
-.row-photo {
-  width: 56px;
-  height: 80px;
-  object-fit: cover;
-  border-radius: 8px;
-  flex: none;
-}
 /* It does not grow with the text, or it would lie over the name. */
-.row-photo.none {
-  padding: 2px;
+.row-photo {
+  --under: var(--shadow-small);
+  flex: none;
+  width: 48px;
   font-size: 14px;
+}
+.row-photo .none {
+  font-size: inherit;
 }
 .row-text {
   flex: 1;
@@ -1780,8 +1810,9 @@ main.empty {
 }
 /* The photo, and the room for the words below it. */
 .shape.tiles {
-  aspect-ratio: 7 / 10;
+  aspect-ratio: 0.605;
   margin-bottom: 7rem;
+  border-radius: 3.8% / 2.3%;
 }
 /* Two soft lines of words, and no box: what comes has none either. */
 .shape:is(.rows, .page) {
@@ -1819,19 +1850,20 @@ main.empty {
 /* The photos of one card */
 .sides {
   display: flex;
+  --high: min(46svh, 550px);
   justify-content: safe center;
   gap: var(--s2);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  margin: 0 calc(-1 * var(--edge));
-  padding: 4px var(--edge);
+  margin: 0 calc(-1 * var(--edge)) -8px;
+  padding: 4px var(--edge) 12px; /* what scrolls cuts off what stands out of it, and the shadow of a card needs 8 */
 }
 .sides button {
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: var(--r-card);
+  border-radius: 12px;
   background: none;
   scroll-snap-align: center;
 }
@@ -1844,12 +1876,23 @@ main.empty {
     cursor: zoom-out;
   }
 }
-.sides img,
+/* All sides are equally high. Only a card that lies on its side is as wide as the page. */
+.sides .cut {
+  width: min(100vw - 2 * var(--edge), var(--high) * var(--a));
+}
+/* Nobody knows the form of a whole photo before it is there. So its place has that of nearly all phones, 3 to 4, and any
+   other one stands inside of it, never larger than it is. */
+.sides .whole {
+  width: min(100vw - 2 * var(--edge), var(--high) * 0.75);
+  aspect-ratio: 3 / 4;
+}
+.sides .whole img {
+  inset: 0;
+  margin: auto;
+}
 .sides .none {
-  height: min(46svh, 550px);
-  width: auto;
-  min-width: 120px;
-  border-radius: var(--r-card);
+  width: 120px;
+  height: var(--high);
 }
 main .sides + .chips {
   justify-content: center;
@@ -1860,19 +1903,18 @@ main .sides + .chips {
   main .sides + .chips {
     justify-content: flex-start;
   }
+  .sides .whole img {
+    margin-left: 0;
+  }
   /* In a narrow column the row ends where the column does, and both sides of a card fit into it. */
   .narrow .sides {
+    --high: min(46svh, 392px);
     margin-inline: -4px;
     padding-inline: 4px;
   }
-  .narrow :is(.sides img, .sides .none) {
-    height: min(46svh, 392px);
-  }
 }
 .photo-page {
-  width: min(50%, 11rem);
-  aspect-ratio: 7 / 10;
-  border-radius: var(--r-card);
+  width: 100%;
 }
 .large {
   width: 100%;
@@ -1882,6 +1924,16 @@ main .sides + .chips {
   padding: 0;
   border: 0;
   background: var(--page);
+}
+/* The page is the stage of the picture then, and nobody sees where the file ends. Before D56 the ground was a little darker
+   at its edges, so they fade into the page. No card is so far out. */
+.large.staged {
+  background: var(--studio);
+}
+.staged img {
+  mask:
+    linear-gradient(90deg, #0000, #000 4%, #000 96%, #0000) intersect,
+    linear-gradient(#0000, #000 4%, #000 96%, #0000);
 }
 .large .icon-button {
   position: fixed;
@@ -1903,7 +1955,6 @@ main .sides + .chips {
   margin: auto;
   max-width: calc(100% - 2 * var(--s4));
   max-height: calc(100dvh - 2 * var(--s4));
-  border-radius: var(--r-card);
 }
 .large .near img {
   max-width: none;
@@ -1982,8 +2033,7 @@ main .sides + .chips {
     animation: none !important;
     scroll-behavior: auto !important;
   }
-  :is(.button, .chip, .icon-button):active,
-  .tile a:hover .photo img {
+  :is(.button, .chip, .icon-button):active {
     transform: none;
   }
 }

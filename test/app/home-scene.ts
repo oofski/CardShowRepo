@@ -5,6 +5,7 @@ import { loadConfig } from '@app/config';
 import { photoKeys } from '@app/domain';
 import { createSupabaseStorage } from '@app/providers';
 
+import { CUTS } from '../../apps/api/src/test-world/pictures.ts';
 import type { Input } from '../../apps/web/src/api/call.ts';
 import type { Listing, Waiting } from '../../apps/web/src/api/schema.ts';
 import type { Page } from '@playwright/test';
@@ -114,9 +115,18 @@ export function createScene(world: World, { isOwn = true } = {}) {
       const picture = await readFile(new URL(`${name}-${size}.webp`, PICTURES));
       await files.upload(keys[size], new Uint8Array(picture), 'image/webp');
     }
+    const checks = {
+      cornerState: 'found',
+      foundCorners: null,
+      warnings: [],
+      measured: null,
+      numbers: [],
+      cut: CUTS[name] ?? null,
+    };
     await world.query(
-      `insert into app.item_photos (id, item_id, kind, status, rendering) values ($1, $2, 'front', 'ready', 1)`,
-      [id, itemId],
+      `insert into app.item_photos (id, item_id, kind, status, rendering, checks)
+         values ($1, $2, 'front', 'ready', 1, $3)`,
+      [id, itemId, checks],
     );
   }
   const slabOf = (grade: string | null) =>

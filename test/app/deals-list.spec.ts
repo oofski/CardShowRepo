@@ -92,14 +92,14 @@ test('a row begins with the amount, and says the same step as the page of the de
     ),
   );
   await expect(row.getByRole('timer')).toHaveText(/^\d+ min left$/); // a browser leaves a clock out of a name
-  await expect(row.locator('b').first()).toHaveText('Offer · $380');
+  await expect(row.locator('.deal-amount')).toHaveText('Offer · $380');
   await expectSameOnPage(shop, row, 'Step 1 of 3: Sent');
 
   await accept(seller, id);
   await shop.reload();
   await expectSameOnPage(shop, row, 'Step 2 of 3: Accepted');
   const page = await buyer.open('/deals');
-  await expect(rowOf(page, card).locator('b').first()).toHaveText('Offer · $380');
+  await expect(rowOf(page, card).locator('.deal-amount')).toHaveText('Offer · $380');
   await expectSameOnPage(page, rowOf(page, card), 'Step 2 of 3: Accepted');
 
   // At the table the two agree on less.
@@ -293,7 +293,7 @@ test.describe('online', () => {
       [seller, 'sales', 'Sale · $380'],
     ] as const) {
       const phone = await who.open(`/deals?tab=${tab}`);
-      await expect(rowOf(phone, paid).locator('b').first()).toHaveText(amount);
+      await expect(rowOf(phone, paid).locator('.deal-amount')).toHaveText(amount);
       await expectSameOnPage(phone, rowOf(phone, paid), 'Step 3 of 5: Paid');
       await phone.close();
     }

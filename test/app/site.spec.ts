@@ -536,7 +536,7 @@ test('a card that is taken down is gone from the home page within seconds', asyn
   await openWith(page, '/', card);
   await expect(card).toHaveAttribute('href', `/items/${item.id}`);
   await expect(card.locator('img')).toHaveJSProperty('complete', true);
-  expect(await card.locator('img').evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(400);
+  expect(await card.locator('img').evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(600);
   for (const secret of [seller.handle, 'Northside', seller.email]) {
     expect(await page.content()).not.toContain(secret);
   }

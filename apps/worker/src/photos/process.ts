@@ -135,7 +135,7 @@ export async function makePicturesOf(
   const file = await storage.download(key);
   if (file === undefined) throw new BadPhotoError('missing');
   if (file === 'too_large') throw new BadPhotoError('too_large');
-  return runTwice({ file, slab }, signal);
+  return runTwice(() => runPictures({ file, slab }, { timeoutMs: TIMEOUT_MS, signal }), signal);
 }
 
 /** What people see. */
@@ -154,15 +154,14 @@ export async function storePictures(
  * A photo process that ends by itself is not the fault of the storage, and trying it for minutes would
  * keep all other photos waiting. After the second time the file is to blame.
  */
-async function runTwice(request: PictureRequest, signal: AbortSignal): Promise<Made> {
-  const options = { timeoutMs: TIMEOUT_MS, signal };
+export async function runTwice<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
   try {
-    return await runPictures(request, options);
+    return await run();
   } catch (error) {
     if (error instanceof BadPhotoError || signal.aborted) throw error;
   }
   try {
-    return await runPictures(request, options);
+    return await run();
   } catch (error) {
     if (error instanceof BadPhotoError || signal.aborted) throw error;
     throw new BadPhotoError('failed');

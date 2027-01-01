@@ -23,6 +23,7 @@ import { registerEvidenceJobs } from './evidence.ts';
 import { registerFollowJobs } from './follows.ts';
 import { registerNewsJobs } from './news.ts';
 import { registerPaymentJobs } from './payments.ts';
+import { createCutFinder } from './photos/cuts.ts';
 import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
 import { makeWhite } from './photos/white.ts';
 import { registerProviderCheck } from './provider-check.ts';
@@ -135,6 +136,9 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));
   await worker.schedule('photos.clean', '*/5 * * * *');
+  const findCuts = createCutFinder({ pool, storage });
+  await worker.handle('photos.cut', (_payload, signal) => findCuts(signal));
+  await worker.schedule('photos.cut', '*/5 * * * *');
 
   const { payments } = deps;
   const reportError = testWorld === undefined ? deps.reportError : () => {};

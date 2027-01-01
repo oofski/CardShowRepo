@@ -19,13 +19,14 @@ import {
 import type { Gate } from '../limits.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
 import { loadListing, loadTiles } from '../listings.ts';
+import { cutSchema } from '../photo-links.ts';
 import { loadPublicPhotos } from '../photos.ts';
 import { hasCollectionSchema } from '../public-collections.ts';
 import { ratingSummarySchema } from '../ratings.ts';
 import { slabQuerySchema } from '../slabs.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
-const links = { large: z.string(), thumbnail: z.string() };
+const links = { large: z.string(), thumbnail: z.string(), cut: cutSchema };
 const slab = z.object({ grader: z.enum(GRADERS), grade: z.string().nullable() });
 
 // What stands here is public. AGENTS.md section 9 lists what never is.

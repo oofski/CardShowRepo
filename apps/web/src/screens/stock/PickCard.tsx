@@ -50,6 +50,7 @@ function Cards({ sellerId, onPick }: Pick<PickCardProps, 'sellerId' | 'onPick'>)
             key={line.id}
             item={line.name}
             photo={line.photo}
+            cut={line.cut}
             hasBadges
             onTap={() => onPick(line)}
           />

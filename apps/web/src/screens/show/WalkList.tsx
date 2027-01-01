@@ -1,9 +1,9 @@
 'use client';
 import { Button } from '../../parts/Button.tsx';
 import { Icon } from '../../parts/icons.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Link } from '../../router.tsx';
-import { Stand } from '../home/Stand.tsx';
 import { BoothNumber, spokenBooth } from './BoothNumber.tsx';
 import { useGotIt } from './got-it.ts';
 import { Answer, Clock, Item, type OnOpen, Why } from './Item.tsx';
@@ -125,7 +125,7 @@ function Large({
       </div>
       <Link className="show-photo" href={look.href}>
         <span className="sr">{look.name}</span>
-        <Stand src={look.large} number={look.number} onBroken={walk.reload} />
+        <Picture src={look.large} cut={look.cut} number={look.number} onBroken={walk.reload} />
       </Link>
       {others.length > 0 && (
         <ul className="show-items">

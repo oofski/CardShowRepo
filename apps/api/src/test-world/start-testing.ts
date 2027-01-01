@@ -15,14 +15,8 @@ import { setVisibility } from '../items.ts';
 import { openSellerAccount } from '../sellers.ts';
 import { EXAMPLES } from './examples.ts';
 import { givePair, type TestPair } from './pair.ts';
-import {
-  addExample,
-  addPerson,
-  addPicture,
-  lockExamples,
-  storePictures,
-  takeBooth,
-} from './shop.ts';
+import { addExample, addPerson, lockExamples, takeBooth } from './shop.ts';
+import { addPicture, storePictures } from './pictures.ts';
 import { openShow } from './show.ts';
 import { type TestWorld, worldProblem } from './world.ts';
 

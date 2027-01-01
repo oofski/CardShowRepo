@@ -37,6 +37,7 @@ const offer: Offer = {
   itemId: 'i',
   title: '2024-25 Panini Prizm #12 Marcus Vale (Silver) PSA 10',
   photo: null,
+  photoCut: null,
   channel: 'booth',
   inCollection: false,
   amountCents: 38_000,
@@ -77,7 +78,7 @@ const parties = (you: Side) => ({
 const sale: SaleDetail = {
   id: 's',
   ...parties('buyer'),
-  item: { id: 'i', title: null, photo: null },
+  item: { id: 'i', title: null, photo: null, photoCut: null },
   channel: 'online',
   state: 'sold',
   paymentState: 'paid',

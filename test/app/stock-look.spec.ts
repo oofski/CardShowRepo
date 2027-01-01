@@ -34,6 +34,8 @@ const cutOff = (page: Page) =>
     Array.from(all.querySelectorAll<HTMLElement>('p, b, a, button, li, h2, span'))
       .filter((one) => {
         if (one.closest('.sr') || getComputedStyle(one).display === 'inline') return false;
+        // The ground around a card is cut off on purpose, see cut-cards.spec.ts.
+        if (one.matches('.cut')) return false;
         const { left, right } = one.getBoundingClientRect();
         const isWide = one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 0;
         return isWide || left < 0 || right > document.documentElement.clientWidth + 1;

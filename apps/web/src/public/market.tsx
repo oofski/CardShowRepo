@@ -10,6 +10,7 @@ import { Empty } from '../parts/Empty.tsx';
 import { countText, TILES } from '../screens/browse/filters.ts';
 import { describe, type Description } from '../server/describe.ts';
 import { handOver } from '../server/hand-over.ts';
+import { readNonce } from '../server/nonce.ts';
 import { lookUp, presentSettings, sendRobotsAway } from '../server/public-api.ts';
 import { webConfig } from '../server/settings.ts';
 import { cardName, gradeText } from '../text/card-name.ts';
@@ -96,6 +97,7 @@ export async function marketPage(folder: Folder, id: string, query: Query): Prom
       path={path}
       payments={payments ?? false}
       now={Date.now()}
+      nonce={await readNonce()}
     />
   );
   return <App settings={settings} first={first} page={page} />;
@@ -108,10 +110,11 @@ interface CopiesProps {
   path: string;
   payments: boolean;
   now: number;
+  nonce: string | undefined;
 }
 
 /** As screens/browse/Market.tsx begins, for a stranger who has chosen nothing. */
-function Copies({ appName, market, list, path, payments, now }: CopiesProps) {
+function Copies({ appName, market, list, path, payments, now, nonce }: CopiesProps) {
   const { card, grades } = market;
   const { line1, line2, line3 } = cardName(market);
   const count = grades.reduce((sum, { asks }) => sum + asks.count, 0);
@@ -158,7 +161,7 @@ function Copies({ appName, market, list, path, payments, now }: CopiesProps) {
             <p className="how-many">
               <b>{countText(list.total, ['copy', 'copies'])}</b>
             </p>
-            <Tiles listings={list.listings} now={now} payments={payments} />
+            <Tiles listings={list.listings} now={now} payments={payments} nonce={nonce} />
           </section>
         )}
       </div>

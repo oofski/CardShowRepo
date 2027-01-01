@@ -665,14 +665,16 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
     const photo = page.getByAltText(new RegExp(`^${side} of Marcus Vale`));
     await expect
       .poll(() => photo.evaluate((one: HTMLImageElement) => one.naturalWidth))
-      .toBe(1_000);
+      .toBe(1_440);
   }
   await takePicture(page, 'item');
   await check(page);
 
   const back = page.getByRole('button', { name: 'Back', exact: true }).last();
   await back.click();
-  await expect(page.getByAltText(/^Back of Marcus Vale/)).toBeInViewport({ ratio: 0.9 });
+  // What one sees of the picture, and not the ground around the card.
+  const shown = page.locator('.cut', { has: page.getByAltText(/^Back of Marcus Vale/) });
+  await expect(shown).toBeInViewport({ ratio: 0.9 });
   await page.getByRole('button', { name: 'Back, show it large' }).click();
   await expect(page.getByRole('dialog', { name: /^Back of/ })).toBeVisible();
   await page.keyboard.press('Escape');

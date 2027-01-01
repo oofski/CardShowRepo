@@ -2,28 +2,28 @@
 import { type ReactNode, useState } from 'react';
 
 import { now } from '../../api/clock.ts';
-import type { Listing, Offer, Waiting } from '../../api/schema.ts';
+import type { Cut, Listing, Offer, Waiting } from '../../api/schema.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { Button } from '../../parts/Button.tsx';
 import { fromWidth } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, numberOf } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { amountText, offerState, saleState, totalOf } from '../../text/states.ts';
 import { AnswerSheets, type Opened } from '../deals/AnswerSheets.tsx';
 import { useAnswers, useHandOver } from '../deals/answers.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
-import { aboutText, numberOf } from './moves.ts';
-import { Stand } from './Stand.tsx';
+import { aboutText } from './moves.ts';
 import { Title } from './Title.tsx';
 import { usePresentShow } from './present-show.ts';
 import { showNameOf } from './show-now.ts';
-import { listWaits, numberIn, restText, shortTitle, type Wait } from './waits.ts';
+import { listWaits, restText, shortTitle, type Wait } from './waits.ts';
 
 /** From here on there are three columns, as in home.css. */
 export const useHasColumns = fromWidth('80rem');
@@ -97,7 +97,7 @@ function First({ wait, known, onEnd, onOpen }: LineProps) {
     <li className="home-first">
       <Link className="home-card" href={hrefOf(wait)}>
         <span className="sr">{card.name}</span>
-        <Stand src={card.photo} number={card.number} />
+        <Picture src={card.photo} cut={card.cut} number={card.number} />
       </Link>
       <div>
         <p className="home-left">{said.left}</p>
@@ -117,7 +117,7 @@ function Line({ wait, known, onEnd, onOpen }: LineProps) {
   return (
     <li className="home-wait">
       <Link className="home-card" href={hrefOf(wait)}>
-        <Stand src={card.photo} number={card.number} />
+        <Picture src={card.photo} cut={card.cut} number={card.number} />
         <span>
           <Name card={card} />
           <span className={wait.kind === 'message' ? 'muted one-line' : 'muted'}>
@@ -151,13 +151,14 @@ interface Look extends CardLook {
 function useLook(wait: Wait, known: WaitsProps['known']): Look {
   const about =
     wait.kind === 'message'
-      ? { ...wait.thread, title: wait.thread.about, photo: null }
+      ? { ...wait.thread, title: wait.thread.about, photo: null, photoCut: null }
       : wait.kind === 'send_back'
         ? {
             you: 'buyer' as const,
             itemId: null,
             title: wait.sale.item.title ?? 'A card',
             photo: wait.sale.item.photo,
+            photoCut: wait.sale.item.photoCut,
           }
         : wait.offer;
   return useCard(about, known);
@@ -168,9 +169,10 @@ interface About {
   itemId: string | null;
   title: string;
   photo: string | null;
+  photoCut: Cut | undefined;
 }
 
-function useCard({ you, itemId, title, photo }: About, known: WaitsProps['known']): Look {
+function useCard({ you, itemId, title, photo, photoCut }: About, known: WaitsProps['known']): Look {
   const listed = itemId === null ? undefined : known?.get(itemId);
   const mayAsk = itemId !== null && known !== undefined && listed === undefined;
   const path = { itemId: itemId ?? '' };
@@ -184,13 +186,14 @@ function useCard({ you, itemId, title, photo }: About, known: WaitsProps['known'
   const found = listed ?? listing.data ?? item.data;
   const isGuess = mayAsk && found === undefined && (isOwn ? item : listing).error === null;
   if (found === undefined) {
-    return { name: shortTitle(title), photo, number: numberIn(title), isGuess };
+    return { name: shortTitle(title), photo, cut: photoCut, number: numberOf(title), isGuess };
   }
-  const thumbnail = 'photo' in found ? found.photo?.thumbnail : undefined;
+  const listedPhoto = 'photo' in found ? found.photo : null;
   return {
     name: cardName(found).line1,
     about: aboutText(found),
-    photo: photo ?? thumbnail ?? null,
+    photo: photo ?? listedPhoto?.thumbnail ?? null,
+    cut: photo === null ? listedPhoto?.cut : photoCut,
     number: numberOf(found),
     isGuess: false,
   };

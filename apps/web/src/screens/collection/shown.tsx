@@ -18,7 +18,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { NotHere } from '../../parts/NotHere.tsx';
 import { useMe } from '../../person.tsx';
 import { back, goOver, Link, replace, useAddress } from '../../router.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, numberOf } from '../../text/card-name.ts';
 import { useAccountFirst, useWish } from '../browse/account-first.ts';
 import { countText } from '../browse/filters.ts';
 import { Line, Menu, sharePage } from '../browse/Menu.tsx';
@@ -210,7 +210,7 @@ function Tile({ card, href, onOpen }: { card: Collected; href: string; onOpen: (
         }}
       >
         <div className="photo">
-          <Picture src={front?.thumbnail} />
+          <Picture src={front?.thumbnail} cut={front?.cut} number={numberOf(card)} />
           {card.listingId !== null && <Badge kind="good">For sale</Badge>}
         </div>
         <div className="body">
@@ -245,7 +245,7 @@ function LargeCard({
   const first = useAccountFirst();
   return (
     <div className="collected-large">
-      <Photos name={spoken} photos={card.photos} onBroken={onBroken} />
+      <Photos name={spoken} photos={card.photos} number={numberOf(card)} onBroken={onBroken} />
       <div className="stack">
         <p>{[line2, line3].filter(Boolean).join(' · ')}</p>
         <dl className="facts">

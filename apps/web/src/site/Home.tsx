@@ -2,7 +2,8 @@ import type { Answer } from '../api/call.ts';
 import { CardBadges } from '../parts/Badge.tsx';
 import { Icon } from '../parts/icons.tsx';
 import { Price } from '../parts/Price.tsx';
-import { cardName } from '../text/card-name.ts';
+import { cardName, numberOf } from '../text/card-name.ts';
+import { Still, StillStyle } from '../public/Still.tsx';
 import { placeText, tableText } from '../text/place.ts';
 import { showDays } from '../text/times.ts';
 import {
@@ -37,12 +38,15 @@ export function Home({
   listings,
   shows,
   now,
+  nonce,
 }: {
   known: Known;
   /** As pick.ts has chosen them. None: this part is missing. */
   listings: readonly Listing[];
   shows: readonly Show[];
   now: number;
+  /** Of the page, for the style of its cards. */
+  nonce?: string | undefined;
 }) {
   const { appName, isOpen, payments } = known;
   const limit = plansOf(known.plans)?.limit;
@@ -99,6 +103,7 @@ export function Home({
               <h2>Cards from sellers</h2>
               <More href="/cards">All cards</More>
             </div>
+            <StillStyle nonce={nonce} cards={listings.map(stillOf)} />
             {/* A search engine would keep a card that is sold tomorrow. */}
             <ul className="grid" data-nosnippet>
               {listings.map((listing) => (
@@ -226,6 +231,8 @@ function whereText(listing: Listing, now: number, hasPayments: boolean): string 
   return isTable ? [first, booth.show.name, ...rest].join(' · ') : text;
 }
 
+const stillOf = (listing: Listing) => ({ photo: listing.photo, number: numberOf(listing) });
+
 /** As in the app, without the heart: that one needs to know who somebody is. */
 function Tile({
   listing,
@@ -241,7 +248,7 @@ function Tile({
     <li className="tile">
       <a href={`/items/${listing.id}`}>
         <div className="photo">
-          <img src={listing.photo?.thumbnail} alt="" loading="lazy" decoding="async" />
+          <Still {...stillOf(listing)} />
         </div>
         <div className="body">
           <CardBadges of={listing} />

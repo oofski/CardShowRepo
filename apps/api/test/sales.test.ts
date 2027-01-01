@@ -128,6 +128,7 @@ describe('marking an item as sold', () => {
         id: itemId,
         title: '2024 Topps Chrome Shohei Ohtani #1',
         photo: expect.stringMatching(/^http/) as string,
+        photoCut: null,
       },
       other: null,
       channel: 'booth',

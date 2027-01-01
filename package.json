@@ -1,6 +1,6 @@
 {
   "name": "card-show-marketplace",
-  "version": "1.0.41",
+  "version": "1.0.42",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -57,7 +57,8 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
-    }
+    },
+    "glob": "15.0.17"
   },
   "engines": {
     "node": ">=26.15.1 <27"

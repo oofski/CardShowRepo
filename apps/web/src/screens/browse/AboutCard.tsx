@@ -16,7 +16,7 @@ import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { usePayments, useSide } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, gradeText, SPORT_NAMES } from '../../text/card-name.ts';
+import { cardName, gradeText, numberOf, SPORT_NAMES } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import { placeText } from '../../text/place.ts';
 import { collectionHref } from '../collection/words.ts';
@@ -70,7 +70,7 @@ export function AboutCard({
   return (
     <div className="about-card stack">
       <div className="about-top stack">
-        <Photos name={spoken} photos={photos} onBroken={onBroken} />
+        <Photos name={spoken} photos={photos} number={numberOf(listing)} onBroken={onBroken} />
         <div className="stack">
           <section>
             <CardBadges of={listing} />

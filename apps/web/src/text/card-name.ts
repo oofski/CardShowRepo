@@ -114,3 +114,15 @@ export function cardLine(what: Nameable): string {
 /** PSA 10. Undefined for a card without a slab. */
 export const gradeText = (slab: Nameable['slab']): string | undefined =>
   slab ? join([slab.grader, slab.grade ?? ''], ' ') : undefined;
+
+/** The same out of the one text that the API has for an offer or a sale: "2023 Donruss Optic Bryce Young #311, PSA 10". */
+export const numberIn = (title: string): string | undefined =>
+  (/#[^\s,]+/.exec(title) ?? /^\d{4}(?:-\d{2,4})?(?= )/.exec(title))?.[0];
+
+/** What stands large where a photo is missing: the number of the card, or the year of its set. */
+export function numberOf(what: Nameable | string): string | undefined {
+  if (typeof what === 'string') return numberIn(what);
+  const { card, sealedProduct } = what;
+  if (card) return card.cardNumber ? `#${card.cardNumber}` : card.year;
+  return sealedProduct?.year;
+}

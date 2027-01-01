@@ -201,6 +201,7 @@ async function allJobs(): Promise<{ [Q in QueueName]: JobPayloads[Q] }> {
     'photos.white': { photoId: randomUUID() },
     'photos.remove': { photoIds: [randomUUID()] },
     'photos.clean': {},
+    'photos.cut': {},
     'deals.expire': {},
     'payments.step': { saleId },
     'payments.check': {},
@@ -263,7 +264,10 @@ it('nobody real notices it: neither the tables nor the files, and no question re
   const { itemId, photoId } = await doEverything();
   const jobs = await allJobs();
   const queues = Object.keys(jobs) as QueueName[];
-  for (const queue of queues) await sendTestJob(world.database, queue, jobs[queue]);
+  for (const queue of queues) {
+    // Refused when the clock of a worker was faster. Then the same job waits already, and below each of them has to be done.
+    await sendTestJob(world.database, queue, jobs[queue]).catch(() => undefined);
+  }
   queries.start();
   outside.mockClear();
   await doAllJobs(reportError);

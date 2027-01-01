@@ -259,6 +259,7 @@ function OneSale({
               <CardRow
                 item={item.title ?? 'A slab without a name'}
                 photo={item.photo}
+                cut={item.photoCut}
                 {...(!isBuyer && { href: `/inventory/${item.id}` })}
               />
             </ul>
