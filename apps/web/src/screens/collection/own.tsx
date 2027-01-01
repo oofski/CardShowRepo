@@ -330,6 +330,7 @@ function Tile({ card, isAmongShown }: { card: Card; isAmongShown: boolean }) {
             src={front?.links?.thumbnail}
             cut={front?.cut}
             number={numberOf(card)}
+            isNumberSaid
             {...(isInWork(card) && { why: 'We are making the picture' })}
           />
           {badgeOf(card, isAmongShown)}
@@ -353,7 +354,7 @@ function Unsent({ entry: { id, title, body } }: { entry: AddEntry }) {
     <li className="tile collected">
       <Link href={`/collection/${id}`}>
         <div className="photo">
-          <Picture src={null} number={known && numberOf(known)} why="Not sent yet" />
+          <Picture src={null} number={known && numberOf(known)} isNumberSaid why="Not sent yet" />
         </div>
         <div className="body">
           {known && <CardBadges of={known} />}

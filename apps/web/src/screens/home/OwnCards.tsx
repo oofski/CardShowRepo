@@ -155,6 +155,7 @@ function OnlyCard({
           src={large ?? photo}
           cut={large ? front?.cut : cut}
           number={item && numberOf(item)}
+          isNumberSaid
         />
       </Link>
       <div>

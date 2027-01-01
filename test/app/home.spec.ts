@@ -12,6 +12,7 @@ import {
   takePicture,
   test,
 } from './person.ts';
+import { studioPicture } from './pictures.ts';
 
 // Home: where a buyer begins, and somebody who only looks around (D77).
 test.describe.configure({ timeout: 150_000 });
@@ -353,7 +354,7 @@ test('a whole line opens what it is about, also with the keys, and the way back 
   await expect(page).toHaveURL(`/items/${items.harden}`);
 });
 
-test('the button of what ends first stays where it is while the details of the card come', async ({
+test('the buttons of what waits stay where they are while the details of the cards come', async ({
   people,
   world,
 }) => {
@@ -371,17 +372,83 @@ test('the button of what ends first stays where it is while the details of the c
     });
   }
   await page.goto('/home');
-  const accept = button(page, /^Accept \$80/);
-  await expect(accept).toBeVisible();
+  const buttons = [/^Accept \$80/, /^Show the seller/, /^Accept \$180/].map((one) =>
+    button(page, one),
+  );
+  const places = () => Promise.all(buttons.map((one) => one.boundingBox()));
+  await expect(button(page, /^Accept \$80/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const before = await accept.boundingBox();
+  const before = await places();
+  expect(before).not.toContain(null);
   const first = page.locator('.home-first');
   name.resolve();
   await expect(first.locator('.home-name')).toHaveText('Bryce Young');
-  expect(await accept.boundingBox()).toEqual(before);
+  await expect(waits(page).nth(2).locator('.home-name')).toHaveText('Nils Arkenberg');
+  expect(await places()).toEqual(before);
   offered.resolve();
   await expect(first).toContainText('Northside Cards asks $80, you offered $75');
-  expect(await accept.boundingBox()).toEqual(before);
+  expect(await places()).toEqual(before);
+});
+
+test('the name of a card that we cannot load stays, also while the app asks again', async ({
+  people,
+  errors,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const buyer = await people.addPerson();
+  const offer = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: card.id },
+    body: { channel: 'booth', amountCents: 30_000 },
+  });
+  await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: offer.id } });
+  const page = await buyer.open('/health');
+  // As for a card that we have taken down: the hold goes on.
+  let asked = 0;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.context().route(`**/v1/listings/${card.id}`, async (route) => {
+    asked += 1;
+    if (asked > 1) await promise;
+    const error = { code: 'not_found', message: 'There is no such listing.' };
+    await route.fulfill({ status: 404, json: { error } });
+  });
+  await page.clock.install();
+  await page.goto('/home');
+  const name = page.locator('.home-first .home-name');
+  await expect(name).toContainText(card.player);
+  await expect.poll(() => asked).toBe(1);
+  await expect(name).not.toHaveClass(/guess/);
+  await page.clock.runFor(60_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+  await expect.poll(() => asked).toBe(2);
+  await expect(name).not.toHaveClass(/guess/);
+  resolve();
+  errors.splice(0); // the browser writes each 404 down
+});
+
+test('a card without a photo has its number for a screen reader too, where no words say it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const own = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
+  const buyer = await people.addPerson();
+  // One alone has all of its words beside it.
+  for (const { id: itemId } of [await people.addItem(seller), card]) {
+    await buyer.ask('POST /v1/follows', { body: { itemId } });
+  }
+  const page = await buyer.open('/home');
+  const number = `#${own.card?.cardNumber}`;
+  const favorite = favorites(page).filter({ hasText: card.player });
+  await expect(favorite.getByRole('link')).toHaveAccessibleName(
+    new RegExp(`^${number} .*${card.player}`),
+  );
+  // And once where they do.
+  await page.goto(`/cards?q=${card.player.split(' ')[1]}`);
+  const tile = page.getByRole('link', { name: new RegExp(card.player) });
+  await expect(tile).toHaveAccessibleName(new RegExp(`^(?!.*${number}.*${number}).*${number}`));
 });
 
 test('what waits and what somebody watches come first, and nothing is asked twice', async ({
@@ -710,7 +777,11 @@ test('what people want says a step and never who, and leaves out what somebody w
   const items = [];
   for (let count = 0; count < 8; count += 1) {
     // The large one and the first small one have a long price.
-    const how = { hasPhoto: count !== 1, ...(count < 2 && { priceCents: 3_650_050 }) };
+    const how = {
+      hasPhoto: count !== 1,
+      ...(count < 2 && { priceCents: 3_650_050 }),
+      ...(count === 0 && { slab: null, picture: await studioPicture('card') }),
+    };
     items.push(await people.addItem(seller, how));
   }
   const buyer = await people.addPerson();
@@ -733,6 +804,15 @@ test('what people want says a step and never who, and leaves out what somebody w
     'Wanted by 15+',
   ]);
   await checkSizes(fresh, 'home-wanted');
+  // The large one stands in the middle, with a case or without one.
+  const large = await fresh
+    .locator('.home-wanted')
+    .first()
+    .locator('xpath=ancestor::li')
+    .locator('.cut')
+    .boundingBox();
+  const { width: phone } = fresh.viewportSize() ?? { width: 0 };
+  expect(Math.abs((large?.x ?? 0) * 2 + (large?.width ?? 0) - phone)).toBeLessThanOrEqual(2);
   // There is no other page with them, so all of them open here.
   await button(fresh, /^See all$/).click();
   await expect(fresh.locator('.home-wanted')).toHaveCount(8);

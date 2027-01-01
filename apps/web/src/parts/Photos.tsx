@@ -22,7 +22,8 @@ export function Photos({ photos, name, number, onBroken }: PhotosProps) {
   const large = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
   const [isNear, setNear] = useState(false);
-  if (photos.length === 0) return <Picture className="photo-page" src={null} number={number} />;
+  if (photos.length === 0)
+    return <Picture className="photo-page" src={null} number={number} isNumberSaid />;
 
   const labels = photos.map(({ kind }, place) =>
     kind === 'front' ? 'Front' : kind === 'back' ? 'Back' : `Photo ${place + 1}`,

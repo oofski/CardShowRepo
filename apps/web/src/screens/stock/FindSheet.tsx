@@ -46,11 +46,12 @@ export function FindSheet({ isOpen, onClose, ...form }: FindSheetProps) {
   );
 }
 
-const sellable = ({ ref, sellerId, name, photo, priceCents }: Line): Sellable => ({
+const sellable = ({ ref, sellerId, name, photo, cut, priceCents }: Line): Sellable => ({
   item: ref,
   sellerId,
   name,
   photo,
+  cut,
   priceCents,
 });
 
@@ -163,6 +164,7 @@ function FindForm({
                     key={line.id}
                     item={line.name}
                     photo={line.photo}
+                    cut={line.cut}
                     hasBadges
                     onTap={() => onFound(sellable(line))}
                   >

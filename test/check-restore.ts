@@ -193,7 +193,6 @@ try {
   let worker = await startService('worker', old.settings);
   const seller = await addSeller(old, api, 'restore_check');
   const [kept, deleted] = [await addSlab(seller), await addSlab(seller)];
-  const pictures = await openPhoto(seller, kept.itemId);
   await openPhoto(seller, deleted.itemId);
 
   const begin = await runBackup(old, ['./backup.sh']);
@@ -252,6 +251,16 @@ try {
   await rejects(askAway(STRANGER, certificate), /does not match host name/);
   await askAway(REMOTE, certificate);
 
+  say('A small picture is made again under the same name, as in D82');
+  await shell(
+    old,
+    `small=$(rclone lsf photos:photos/photos/${kept.photoId} --include '*-thumbnail.webp')
+    large=$(rclone lsf photos:photos/photos/${kept.photoId} --include '*-large.webp')
+    rclone copyto "photos:photos/photos/${kept.photoId}/$large" "photos:photos/photos/${kept.photoId}/$small"`,
+  );
+  const pictures = await openPhoto(seller, kept.itemId);
+  deepStrictEqual(pictures[1], pictures[0]);
+
   say('A second backup has the sale, and still the photo that somebody deleted');
   // The last database of 30 days ago is not 30 days old yet, so what was deleted on that day has to stay as well.
   const [stays, goes] = [daysAgo(30), daysAgo(31)];
@@ -288,7 +297,9 @@ try {
   match(await list('photos'), new RegExp(`^(photos/${kept.photoId}/.*\\n){3}$`));
   match(
     await list('deleted'),
-    new RegExp(`^${stays}/photos/one\\n(\\S+/photos/${deleted.photoId}/.*\\n){3}$`),
+    new RegExp(
+      `^${stays}/photos/one\\n(\\S+/photos/(${deleted.photoId}|${kept.photoId}(?=/\\S+-thumbnail))/.*\\n){4}$`,
+    ),
   );
   const tables = await shell(
     old,

@@ -185,15 +185,15 @@ test('the id of a card that we know is no mistake of its own', () => {
 });
 
 test('a box is called as the catalog calls it', () => {
-  const known = '2001 Upper Deck Golf Hobby box (row 3)';
+  const known = '2001 Upper Deck Golf (Hobby box) (row 3)';
   expect(
     mistakeLines([{ path: '/rows/4/sealedProduct/upc', issue: 'other_product', known }]),
   ).toEqual([
-    'Row 4, UPC: The catalog has 2001 Upper Deck Golf Hobby box (row 3) under this barcode.',
+    'Row 4, UPC: The catalog has 2001 Upper Deck Golf (Hobby box) (row 3) under this barcode.',
   ]);
   expect(
     warningLines([{ row: 5, column: 'product', issue: 'known_by_another_name', known }]),
-  ).toEqual(['Row 5, Product: We know this card as 2001 Upper Deck Golf Hobby box (row 3).']);
+  ).toEqual(['Row 5, Product: We know this card as 2001 Upper Deck Golf (Hobby box) (row 3).']);
 });
 
 test('a doubt says what the row becomes, where that is known', () => {

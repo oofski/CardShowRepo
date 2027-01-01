@@ -126,6 +126,7 @@ function OneOffer({
           src={large ?? card.photo}
           cut={large ? front?.cut : card.cut}
           number={card.number}
+          isNumberSaid={card.about !== undefined}
         />
       </Link>
       <div className="desk-words">

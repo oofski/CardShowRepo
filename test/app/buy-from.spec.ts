@@ -108,7 +108,7 @@ test('the page of a card shows who else has the same one, the cheapest first', a
   await expect(rows(page).nth(0)).toHaveText(`Northside Cards@${near.handle}Booth 214$380`);
   // Nobody has to walk to a table for one that somebody else gets.
   await expect(rows(page).nth(1)).toHaveText(
-    `No photo yetLone Star Breaks@${far.handle}LobbyOn hold$450`,
+    `#${card.cardNumber} No photo yetLone Star Breaks@${far.handle}LobbyOn hold$450`,
   );
   await expect(rows(page).nth(2)).toContainText('$12,500.50');
   // One that is not for sale yet never says what it will cost.
@@ -436,4 +436,23 @@ test('on a computer the photo stands on the left and stays there, and on a phone
     });
     await check(page);
   }
+});
+
+test('without a photo the number of the card stands there, and not that of the shop', async ({
+  people,
+  page,
+}) => {
+  const card = golfCard();
+  const here = await people.addSeller({ displayName: 'Dallas Cards' });
+  const id = await addCopy(here, { card, ...slabOf('10'), priceCents: 42_000 });
+  for (const displayName of ['#1 Sports Cards', '1989 Collectibles']) {
+    const other = await people.addSeller({ displayName });
+    await addCopy(other, { card, ...slabOf('10'), priceCents: 40_000 });
+  }
+  await page.goto(`/items/${id}`);
+  await expect(page.getByText('Certificate number')).toBeVisible();
+  await readOn(page);
+  await expect(rows(page)).toHaveCount(2);
+  const number = `#${card.cardNumber}`;
+  await expect(rows(page).locator('.row-photo b')).toHaveText([number, number]);
 });

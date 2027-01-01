@@ -24,6 +24,7 @@ export function CardTile({ listing }: { listing: Listing }) {
             src={listing.photo?.thumbnail}
             cut={listing.photo?.cut}
             number={numberOf(listing)}
+            isNumberSaid
           />
           {listing.isOnHold && <Badge kind="warn">On hold</Badge>}
         </div>
