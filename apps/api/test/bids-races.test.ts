@@ -510,7 +510,7 @@ it('a bid for a box waits for a correction that is being saved, and is for the r
   });
   expect((await answer)?.code).toBe('201');
   const [bid] = await api.db.select().from(bids).where(eq(bids.sealedProductId, id));
-  expect(bid?.title).toBe('2024 Topps Heritage (hobby_box)');
+  expect(bid?.title).toBe('2024 Topps Heritage Hobby box');
 });
 
 describe('a bid with the old id of a card that was joined to another one', () => {

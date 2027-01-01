@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.43',
+    date: '2027-01-01',
+    points: [
+      'On Home, the Accept button stays where it is while the details of a card are still loading.',
+      'Sealed boxes have an easier name in Deals and messages: “2024 Topps Chrome Hobby box”.',
+    ],
+  },
+  {
     version: '1.0.42',
     date: '2027-01-01',
     points: [
@@ -92,14 +100,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'The app tells you before you save when it sees a shadow on your card or slab, or when a photo is too dark.',
       'Photos taken in weak light come out brighter.',
-    ],
-  },
-  {
-    version: '1.0.31',
-    date: '2026-12-30',
-    points: [
-      'The app and the website have a new look: open and white, with your blue in place of black, round buttons and no boxes.',
-      'The pictures on the website show the new app.',
     ],
   },
 ];

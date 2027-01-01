@@ -100,6 +100,17 @@
 .home .guess {
   animation: come 0.2s 0.4s both;
 }
+/* Nearly every name takes one line. So the button below it stays where it is. */
+.home-first .guess {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-first .soon::after {
+  display: inline-block;
+  content: attr(data-rest);
+  visibility: hidden;
+}
 .home-move {
   font-weight: 600;
 }

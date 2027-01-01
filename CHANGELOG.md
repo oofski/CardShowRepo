@@ -2,6 +2,11 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.43 (2027-01-01)
+
+- On Home, the Accept button stays where it is while the details of a card are still loading.
+- Sealed boxes have an easier name in Deals and messages: “2024 Topps Chrome Hobby box”.
+
 ## 1.0.42 (2027-01-01)
 
 - Cards now stand by themselves on the white page, without the grey box around them.

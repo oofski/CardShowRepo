@@ -1,6 +1,5 @@
 import type { Answer, ApiError } from '../../api/call.ts';
 import { issueText, otherText } from '../../api/refusals.ts';
-import { BOX_NAMES } from '../../text/card-name.ts';
 import problems from '../../text/problems.json';
 
 type Mistake = NonNullable<ApiError['details']>[number];
@@ -54,16 +53,9 @@ const TYPES: Record<string, string> = {
   quantity: 'whole_number',
 };
 
-/** "2001 Upper Deck Golf (hobby_box)" has the word of the API for the kind of box. */
-const plainName = (known: string | undefined) =>
-  known?.replace(/\((\w+)\)/, (whole, kind: string) => {
-    const name = Object.entries(BOX_NAMES).find(([one]) => one === kind)?.[1];
-    return name === undefined ? whole : `(${name})`;
-  });
-
 function mistakeText(name: string, issue: string, known: string | undefined): string {
   if (name === 'card') return otherText('cells', 'no_card');
-  if (issue in problems.cells) return otherText('cells', issue, { known: plainName(known) });
+  if (issue in problems.cells) return otherText('cells', issue, { known });
   const type = TYPES[name];
   if (type !== undefined) return otherText('cells', type);
   if (issue === 'too_big' && !name.endsWith('Cents')) return otherText('cells', 'field_too_big');
@@ -119,7 +111,7 @@ export const warningLines = (warnings: readonly Warning[]): string[] =>
     warnings.map(({ row, column, issue, known }) => ({
       row,
       column: COLUMNS[column],
-      text: otherText('warnings', issue, { known: plainName(known) }),
+      text: otherText('warnings', issue, { known }),
     })),
   );
 

@@ -1,9 +1,9 @@
 'use client';
-import { BOX_TYPES, type BoxType, type Sport, SPORTS } from '@app/domain';
+import { BOX_NAMES, BOX_TYPES, type BoxType, type Sport, SPORTS } from '@app/domain';
 
 import type { AddBody } from '../../offline/entries.ts';
 import { Field, Select } from '../../parts/Field.tsx';
-import { BOX_NAMES, SPORT_NAMES } from '../../text/card-name.ts';
+import { SPORT_NAMES } from '../../text/card-name.ts';
 
 /** A sealed box as somebody types it. */
 export interface BoxDraft {

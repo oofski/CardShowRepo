@@ -23,7 +23,7 @@ import { and, eq, gte, inArray, lte, ne, not, notInArray, or, type SQL, sql } fr
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
-import { againIfJoined, describeBox, isCard, nameCard } from './catalog.ts';
+import { againIfJoined, isCard, nameBox, nameCard } from './catalog.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
@@ -191,7 +191,7 @@ async function lockTarget(
   if (box === undefined) throw noSuch('box');
   // Without one, each seller has a row of their own for the same box.
   if (box.upc === null) throw refused('no_barcode');
-  return { cardId: null, sealedProductId, grader: null, grade: null, title: describeBox(box) };
+  return { cardId: null, sealedProductId, grader: null, grade: null, title: nameBox(box) };
 }
 
 const isListed = sql`app.is_listed(${items.visibility}, ${items.saleState})`;
