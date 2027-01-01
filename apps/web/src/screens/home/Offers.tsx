@@ -17,7 +17,7 @@ import { photoOf } from '../stock/stock.ts';
 import { aboutText } from './moves.ts';
 import { Title } from './Title.tsx';
 import { useHasColumns } from './Waits.tsx';
-import { numberIn, shortTitle } from './waits.ts';
+import { shortTitle } from './waits.ts';
 
 /** What ends first. All of it stands in Deals. */
 const IN_VIEW = 3;
@@ -68,7 +68,7 @@ export function lookOf(
       kind: /, ([^,]+)$/.exec(title)?.[1] ?? '',
       photo,
       cut: photoCut,
-      number: numberIn(title),
+      number: numberOf(title),
     };
   }
   const own = photoOf(item);
