@@ -12,7 +12,7 @@ import {
 } from '@app/db';
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 
-import { describeBox, describeCard, isSameText, nameCard } from './catalog.ts';
+import { describeBox, describeCard, isSameText, nameBox, nameCard } from './catalog.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -43,8 +43,8 @@ export async function describeItems(
   const found = new Map<string, Description>();
   for (const { item, card, box } of rows) {
     if (box !== null) {
-      const title = describeBox(box);
-      found.set(item.id, { title, description: title, sport: box.sport, certNumber: null });
+      const [title, description] = [nameBox(box), describeBox(box)];
+      found.set(item.id, { title, description, sport: box.sport, certNumber: null });
     }
     if (card === null) continue;
     const parts = [describeCard(card), item.serial, item.grader, item.grade];

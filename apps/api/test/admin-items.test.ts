@@ -245,7 +245,7 @@ describe('the page of an item for an admin', () => {
       [
         { sealedProduct: { ...box, name: 'Golf' } }, // without a barcode
         { sealedProduct: { ...box, name: 'Secret' } },
-        '2001 Upper Deck Golf (hobby_box)',
+        '2001 Upper Deck Golf Hobby box',
       ],
     ] as const) {
       const { id: itemId } = await send(owner, 'POST', '/items', { ...typed, ships: false });

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { describeCard, nameCard } from '../src/catalog.ts';
+import { describeBox, describeCard, nameBox, nameCard } from '../src/catalog.ts';
 
 const card = {
   year: '2024',
@@ -49,5 +49,30 @@ it('still says which card it is for a comparison, in the words that are stored s
   const kinds = { insertName: 'Future Stars', variation: 'SSP', parallel: 'Gold' };
   expect(describeCard({ ...card, ...kinds })).toBe(
     '2024 Topps Chrome #1 Shohei Ohtani (Future Stars, SSP, Gold)',
+  );
+});
+
+const box = {
+  sport: 'baseball' as const,
+  brand: 'Topps',
+  year: '2024',
+  upc: null,
+  searchWords: [],
+};
+
+it.each([
+  ['Chrome', 'hobby_box', '2024 Topps Chrome Hobby box'],
+  ['Chrome Hobby', 'hobby_box', '2024 Topps Chrome Hobby box'],
+  ['Chrome Hobby Box', 'hobby_box', '2024 Topps Chrome Hobby Box'],
+  ['Chrome', 'case', '2024 Topps Chrome Case'],
+  ['Martin', 'tin', '2024 Topps Martin Tin'],
+  ['Chrome Sapphire', 'other', '2024 Topps Chrome Sapphire'],
+] as const)('a box called %s, which is a %s, reads %s', (name, boxType, title) => {
+  expect(nameBox({ ...box, name, boxType })).toBe(title);
+});
+
+it('the name of a box for a comparison stays as it is stored since the first offers', () => {
+  expect(describeBox({ ...box, name: 'Chrome', boxType: 'hobby_box' })).toBe(
+    '2024 Topps Chrome (hobby_box)',
   );
 });
