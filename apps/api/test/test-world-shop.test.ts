@@ -451,7 +451,7 @@ it('says where the card is on each picture, and gives a world from before the pi
   const ids = (await world.database.query(shop)).map(({ id }) => String(id));
   for (const key of files.filter((name) => ids.some((id) => name.includes(id)))) {
     const file = real.storage.files.get(key);
-    if (file) real.storage.files.set(key.replace('/2-', '/1-'), file);
+    if (file) real.storage.files.set(key.replace(/\/\d+-/, '/1-'), file);
     real.storage.files.delete(key);
   }
   // One of them the tester has taken away, and it does not come back.
@@ -462,8 +462,9 @@ it('says where the card is on each picture, and gives a world from before the pi
   expect(await shapes()).toHaveLength(9);
   expect((await own()).items.flatMap(({ photos }) => photos)).toHaveLength(8);
   const left = [...real.storage.files.keys()].filter((name) => ids.some((id) => name.includes(id)));
-  expect(left.filter((name) => name.includes('/2-'))).toHaveLength(16);
-  expect(left.filter((name) => name.includes('/1-') && !name.includes(ids[0] ?? ''))).toEqual([]);
+  const [old, renewed] = [/\/1-/, /\/(?!1-)\d+-/];
+  expect(left.filter((name) => renewed.test(name))).toHaveLength(16);
+  expect(left.filter((name) => old.test(name) && !name.includes(ids[0] ?? ''))).toEqual([]);
   // Nothing more to do.
   const upload = vi.spyOn(real.photoStorage, 'upload');
   await start(admin);
