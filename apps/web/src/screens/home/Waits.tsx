@@ -184,7 +184,9 @@ function useCard({ you, itemId, title, photo, photoCut }: About, known: WaitsPro
     goodFor: NAME_MS,
   });
   const found = listed ?? listing.data ?? item.data;
-  const isGuess = mayAsk && found === undefined && (isOwn ? item : listing).error === null;
+  // Also as long as nobody knows yet whether the card is one of those that this page has anyway.
+  const isOpen = known === undefined || (isOwn ? item : listing).error === null;
+  const isGuess = itemId !== null && found === undefined && isOpen;
   if (found === undefined) {
     return { name: shortTitle(title), photo, cut: photoCut, number: numberOf(title), isGuess };
   }
@@ -257,7 +259,15 @@ function useSaid(wait: Wait, onEnd: () => void): Said {
   // Nobody reads a word about shipping while nobody can pay online.
   const asks = `${displayName} asks ${wait.kind === 'stuck' ? amount : amountText(offer)}`;
   if (offered === undefined) {
-    return { left, whole: asks, line: asks, short: withTime(displayName) };
+    // The room for the rest is there, or the button below it would move when somebody taps.
+    const rest = wait.kind === 'counter' ? `, you offered ${amount}` : undefined;
+    const whole = (
+      <>
+        {asks}
+        {rest && <span className="soon" data-rest={rest} />}
+      </>
+    );
+    return { left, whole, line: asks, short: withTime(displayName) };
   }
   const own = `you offered ${money(offered)}`;
   return {
