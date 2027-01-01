@@ -84,8 +84,8 @@ export function ItemPhotos({
       .map(({ kind }) => kind),
   ]);
   const crooked = photos.find((photo) => photo.id === cornersOf);
-  const shown = photos.flatMap(({ kind, links }) =>
-    links === null ? [] : [{ kind, large: links.large }],
+  const shown = photos.flatMap(({ kind, links, cut }) =>
+    links === null ? [] : [{ kind, large: links.large, cut }],
   );
   const of: Photographed = {
     item: { itemId: id },

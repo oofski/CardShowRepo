@@ -1303,7 +1303,7 @@ The founder: "There should also be a homepage for the buyer which should show li
 
 **What the API does not have, so the page asks once more for it:** an offer and a conversation have the name of a card only as one text, a conversation has no photo, and an offer does not say what was offered before. For a line that is in view the page takes the name from the favorites or asks for that listing, and keeps it for five minutes. Until then the text of the API stands there.
 
-**Known limits:** the prices sold in 30 days are not in the row of a favorite: the API has that change only in the list of what people want. "What people want" has no page of its own, so "See all" opens the rest on Home, 24 at most. Photos stand on their light grey ground until we cut the cards out.
+**Known limits:** the prices sold in 30 days are not in the row of a favorite: the API has that change only in the list of what people want. "What people want" has no page of its own, so "See all" opens the rest on Home, 24 at most. Photos stood on their light grey ground until D82.
 
 ### D78. One card for a seller (founder, 2026-12-30)
 
@@ -1322,7 +1322,7 @@ The founder wants all the data for a seller on the page of a card. So `/cards/{i
 - **The name of another site is never the link** (`routes/market.ts`): it stands beside "Look up". Fanatics Collect takes no search in a link, so a tap copies the name of the card.
 - What a seller asks the API for: the prices, all copies in one request for all grades, "What people want", and only with a card of their own the offers and bids for it. The offers are asked for again every 30 seconds while the page is open, because the bell does not count a second one for the same card. The own cards come from the inventory on the phone. A new phone does not have it yet, and then only the button waits for it.
 
-**Known limits:** a bid does not say at which booth the bidder is, and "Buy from" has no stars, because the API gives neither. With several own copies the API is asked about the bids for one of them, the dearest that is sent. For the others the page goes by the rules of the API, which has the last word. Until photos are cut out (new look, update 4) they stand as they are, with small corners.
+**Known limits:** a bid does not say at which booth the bidder is, and "Buy from" has no stars, because the API gives neither. With several own copies the API is asked about the bids for one of them, the dearest that is sent. For the others the page goes by the rules of the API, which has the last word. Photos stood on their grey ground until D82.
 
 ### D79. The show for whoever walks through it (founder, 2026-12-30)
 
@@ -1387,4 +1387,33 @@ The founder wants "seller portal data" where a seller begins, with the status al
 
 API 1.17.0, which only grew. No migration: the sum uses the index of `sales` by seller and time. In a table with 110,000 sales a shop with 10,000 of them in 208 days took 0.3 ms in the database and 5 ms for the whole request. With all 10,000 in one week it took 7 ms and 8 ms.
 
-**Known limits:** a sale by a colleague shows after a minute at the latest. The cards are the copy on the phone, which can be up to ten minutes old. A shop with cards of more than three sports has no wanted cards of the others. Photos stand on their light ground until we cut the cards out.
+**Known limits:** a sale by a colleague shows after a minute at the latest. The cards are the copy on the phone, which can be up to ten minutes old. A shop with cards of more than three sports has no wanted cards of the others.
+
+### D82. Cards without their grey ground (founder, 2026-12-30)
+
+The founder: "make it like A make sure it is not boxy and still very modern." In drawing A the cards stand by themselves on the white page. In the app each photo was a light grey box with the card in it. This is the last part of the new look (D74), and it changes how a card is shown on every page.
+
+- **The picture stays as it is, and the API says where the card is in it.** The stage is the same for all pictures and the card lies in its middle, so the code that makes a picture knows the place to the pixel. It writes it into `checks` of the photo (`Cut` in `packages/domain`): a slab or a card, the place in shares of the picture, the form, and the radius of the corners. A page shows only that part. Nothing on the card is changed, and nothing is drawn. No migration: `checks` is JSON.
+- **Every answer with a photo has it** (`cut`, and `photoCut` beside a `photo` that is only a link). It is null for a whole photo and for one of which nobody is sure. Then the photo shows as it is, with small corners and no shadow. An answer that a phone has kept from before has no such field and is treated the same. It says nothing that a stranger does not see on the picture anyway.
+- **Pictures from before** are looked at once by a job (`photos.cut`, every 5 minutes until all are done). The size of a slab is always the same, and that of a card follows from its corners, with the sizes of before D56 or those of now. The job then looks at the picture itself: around the card there has to be only the ground with its shadow, on all four sides, or the answer is null. It works on one picture at a time, can stop anywhere and run twice, and reads the table in pages of 500 rows: 0.7 seconds for a picture, and 1.7 for 200,000 rows that need nothing. One that fails twice is left for the next start of the worker, so that the others do not wait for it. When only the process has ended, as on a machine that is short of memory right after an update, nothing is written down and the picture gets another try.
+- **The small picture has 600 pixels in place of 360, with the same bytes.** A list shows only the card on it, so 360 were too few. At a lower quality (36 in place of 80) more pixels look better: the likeness to the large picture (SSIM) is 0.92 in place of 0.86 at the size of a computer and 0.96 in place of 0.92 on a phone. 23 real pictures take 23.7 kB on average, and 23.9 before. One that is too grainy for that gets the size of before. `SLAB_CAPTURE.md` asked for 360 at 80. The job makes the small ones of before again under the same name.
+- **One part shows a card everywhere** (`parts/Picture.tsx`, and `public/Still.tsx` for the pages of the web server). A card without a case is 80% as wide as a slab, one on its side as wide as a slab, and all cards of a row stand on one line, as do the prices below. A card without a photo has its number there, large and light. The form is known before the file is there, so nothing moves. On a computer four cards stand beside each other, as in the drawing, and none is wider than 249 pixels, half of what the small picture has for it.
+- **The large look shows all of the file,** because whoever judges a card wants to see its edges on the ground of the stage. The page has the colour of that ground then, so nobody sees a box. The ground of before D56 was a little darker at its edges, so the outermost 4% of the file fade into the page. No card is so far out. The finished picture before saving, the editor for the corners and the second photo are as before.
+- The corners of a card without a case are as sharp as on the picture. The drawing makes them round by 2.4% of its width. That would cut off 0.6 mm at each corner of a sharp card, and a buyer looks there first.
+- The web server may not give an element a style of its own (`policy.ts`), so its pages have one `<style>` with the number of the page for the places of all their cards.
+- **The pictures of the test world** (D73, D80) are finished pictures of our own stage now, made by the same code from the slabs and cards that the website shows, without a certificate number. A world from before gets them with the next start.
+- API 1.18.0, which only grew. One new queue.
+
+Numbers, on 39 pictures (6 slabs, one slab on its side, which the app takes for a card, and 32 cards: 12 real prints, both sides of the founder's card at its edge and at its toploader, and drawn ones with white, black, grey and silver borders, in sleeves and toploaders, narrow, wide and with round corners), each on the stage of now and of before D56:
+
+| | New pictures | Pictures from before, by the job |
+| --- | --- | --- |
+| The place is found | always, the code knows it | 78 of 78 |
+| Of the card nobody sees | 0 pixels of 1,196 | 0 pixels |
+| Ground that is left at a side | 0 pixels | 0 pixels |
+| Radius of a corner | exact | 1 to 2 pixels sharper than it is on a slab, exact on a card: 0.8 pixels of ground at most |
+| Another size than the right one is taken | never | never, also 4 pixels beside it on each side |
+
+"0 pixels" counts whole pixels of the large picture. On a screen the outermost one can be half card and half page. There a light line of the ground could stay between a dark card and its shadow, on phones with an uneven number of pixels for each point. So the picture stands 0.3% taller than its place in a list, and 0.15% where a card stands alone: that much of its foot, 0.3 and 0.13 mm of a card, shows only in the large look.
+
+**Known limits:** the outermost 0.2 mm of a card were cut off before too (D56), and the outermost 0.14 mm of a slab. A picture that was made with less than the full shadow, which only the API can ask for, is not recognised by the job. Until the job has been there, pictures from before show with their ground. A white border on the white page has only its narrow shadow as an edge.

@@ -4,7 +4,7 @@ import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { askingPrice, Price } from '../../parts/Price.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, numberOf } from '../../text/card-name.ts';
 import type { Sellable } from './SoldForm.tsx';
 import { isSeenThere, type Line } from './stock.ts';
 
@@ -17,19 +17,20 @@ const STATES = {
 
 /** A card and its button. A tap on the rest opens its page. */
 export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => void }) {
-  const { ref, sellerId, name, photo, priceCents, sale } = line;
+  const { ref, sellerId, name, photo, cut, priceCents, sale } = line;
   const title = typeof name === 'string' ? name : cardName(name).spoken;
   return (
     <CardRow
       item={name}
       photo={photo}
+      cut={cut}
       hasBadges
       href={'itemId' in ref ? `/inventory/${ref.itemId}` : '/waiting'}
       end={
         sale === undefined && (
           <Button
             kind="second"
-            onTap={() => onSell({ item: ref, sellerId, name, photo, priceCents })}
+            onTap={() => onSell({ item: ref, sellerId, name, photo, cut, priceCents })}
           >
             Sold at booth<span className="sr"> {title}</span>
           </Button>
@@ -77,7 +78,7 @@ export function ChooseRow({
   isDisabled: boolean;
   onChange: (isOn: boolean) => void;
 }) {
-  const { name, photo } = line;
+  const { name, photo, cut } = line;
   const { line1, line2, line3 } =
     typeof name === 'string' ? { line1: name, line2: '', line3: '' } : cardName(name);
   return (
@@ -89,7 +90,7 @@ export function ChooseRow({
           disabled={isDisabled}
           onChange={(event) => onChange(event.target.checked)}
         />
-        <Picture className="row-photo" src={photo} />
+        <Picture className="row-photo" src={photo} cut={cut} number={numberOf(name)} />
         <span className="row-text">
           {typeof name !== 'string' && <CardBadges of={name} />}
           <b>{line1}</b>

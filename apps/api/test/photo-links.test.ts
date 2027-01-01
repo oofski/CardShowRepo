@@ -132,7 +132,7 @@ it('to what is around a slab go to its seller only, also when they were made bef
   expect(original).toContain('/original?token=');
   const { photo, photos } = await open(itemId);
   expect(requests()).toBe(1); // the others are known
-  expect(Object.keys(photo ?? {}).toSorted()).toEqual(['large', 'thumbnail']);
+  expect(Object.keys(photo ?? {}).toSorted()).toEqual(['cut', 'large', 'thumbnail']);
   expect(JSON.stringify(photos)).not.toContain('original');
   const stranger = await api.addPerson();
   await api.addSeller(stranger);

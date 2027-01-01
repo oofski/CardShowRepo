@@ -1,28 +1,16 @@
-import { readFile } from 'node:fs/promises';
-
 import { businessConfig } from '@app/config';
-import {
-  booths,
-  type Database,
-  itemPhotos,
-  sellerAccounts,
-  type Transaction,
-  type users,
-} from '@app/db';
-import { photoKeys } from '@app/domain';
-import type { PhotoStorage } from '@app/providers';
+import { booths, type Database, sellerAccounts, type Transaction, type users } from '@app/db';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { createAccount } from '../accounts.ts';
 import { claimBooth } from '../booths.ts';
 import type { Author } from '../catalog.ts';
 import { HttpError } from '../errors.ts';
-import { idFor } from '../ids.ts';
 import { addItem, type TermsInput } from '../items.ts';
 import type { ProductInput } from '../products.ts';
 import { TEST_SHOW } from './show.ts';
 
-// How a person of the test world gets an account, a booth, cards and pictures (D73, D80): in the way of the app itself, so
+// How a person of the test world gets an account, a booth and cards (D73, D80): in the way of the app itself, so
 // that the search, the levels and the history are as after a real person.
 
 /** Waits for whoever makes the same things at the same moment. Then look again what is there. */
@@ -115,57 +103,4 @@ export async function takeBooth(
     .update(booths)
     .set({ ...agreed, tableNumber: booth?.tableNumber ?? number })
     .where(isTheirs);
-}
-
-type Photo = Pick<typeof itemPhotos.$inferInsert, 'storedBytes'> & { id: string };
-
-/** Each picture is two uploads, and each upload is a request of its own. */
-const PICTURES_AT_ONCE = 2;
-
-/**
- * Puts the pictures of a shop into the storage, before anybody can see its cards. With the same names each time, so a second
- * try leaves none over.
- *
- * @param pictures of which card (by a key that no other card of this shop has) and which one of the folder "pictures"
- * @returns the photos, by the same keys
- */
-export async function storePictures(
-  storage: PhotoStorage,
-  ownerId: string,
-  pictures: readonly { key: string; picture: string }[],
-): Promise<Map<string, Photo>> {
-  const photos = new Map<string, Photo>();
-  for (let start = 0; start < pictures.length; start += PICTURES_AT_ONCE) {
-    await Promise.all(
-      pictures.slice(start, start + PICTURES_AT_ONCE).map(async ({ key, picture }) => {
-        photos.set(key, await storePicture(storage, idFor(ownerId, key), picture));
-      }),
-    );
-  }
-  return photos;
-}
-
-/** One of them, in both sizes. */
-async function storePicture(storage: PhotoStorage, id: string, picture: string): Promise<Photo> {
-  const files = await Promise.all(
-    (['large', 'thumbnail'] as const).map(async (size) => {
-      const file = await readFile(new URL(`pictures/${picture}-${size}.webp`, import.meta.url));
-      await storage.upload(photoKeys(id, 1)[size], new Uint8Array(file), 'image/webp');
-      return file.length;
-    }),
-  );
-  return { id, storedBytes: files.reduce((sum, bytes) => sum + bytes, 0) };
-}
-
-/** It is finished, so no job has to look at it. Without an original there is nothing to make it again from. */
-export async function addPicture(
-  db: Pick<Database, 'insert'>,
-  itemId: string,
-  photo: Photo,
-): Promise<void> {
-  const finished = { kind: 'front', status: 'ready', rendering: 1 } as const;
-  await db
-    .insert(itemPhotos)
-    .values({ ...photo, itemId, ...finished })
-    .onConflictDoNothing(); // an item has one front, and this one can be there already
 }

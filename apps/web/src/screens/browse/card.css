@@ -103,24 +103,30 @@
   /* One photo at a time. The next one would be cut off right beside the name. */
   .about-top .sides {
     --photo: min(74svh, 760px);
-    margin-inline: 0;
-    padding-inline: 0;
+    margin-inline: -4px; /* the room for the shadow at both sides. The next photo is 8 away */
+    padding-inline: 4px;
   }
   /* Its room is there before the photo is. */
   .about-top .sides button {
     display: grid;
     flex: 0 0 100%;
-    place-items: start;
+    align-items: start;
   }
   /* What stands out of the box would be cut off. */
   .about-top .sides button:focus-visible {
     outline-offset: -3px;
   }
-  /* Never larger than it is, because that would blur it. */
-  .about-top .sides img {
-    height: auto;
-    max-width: 100%; /* in a window that is narrow and high */
-    max-height: var(--photo);
+  .about-top .sides .cut {
+    width: min(100%, var(--photo) * var(--a));
+  }
+  .about-top .sides .whole {
+    width: min(100%, var(--photo) * 0.75);
+  }
+  .about-top .sides .whole img {
+    margin: 0; /* beside the name, whatever its form is */
+  }
+  .about-top .photo-page {
+    --number-most: 4.5rem;
   }
   /* It has about half of the width here, and with large text the longest one has to fit too. */
   .about-card .price-page {

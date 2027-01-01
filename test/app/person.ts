@@ -33,6 +33,7 @@ import type { Routes } from '../../apps/web/src/api/schema.ts';
 import type { Session } from '../../apps/web/src/auth/session.ts';
 import { SCREENS } from '../../apps/web/src/screens.ts';
 import { buyPhone, putAway, type RealPhone, watch } from './phone.ts';
+import { studioPicture, type TestPicture } from './pictures.ts';
 import type { Site, Sites } from './web.ts';
 
 export { expect } from '@playwright/test';
@@ -193,22 +194,6 @@ export interface World extends Site {
     ...args: Parameters<FakePayments[K]>
   ) => Promise<Awaited<ReturnType<FakePayments[K]>>>;
 }
-
-/** A slab, as our worker would show it. The same for all: a test that looks at photos sends its own. */
-const drawPhoto = (width: number) =>
-  sharp(
-    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 1000">
-      <rect width="700" height="1000" fill="#eef0f3"/>
-      <rect x="70" y="60" width="560" height="880" rx="30" fill="#fff" stroke="#c9ced6" stroke-width="6"/>
-      <rect x="110" y="100" width="480" height="140" fill="#fff" stroke="#b91c1c" stroke-width="10"/>
-      <rect x="110" y="290" width="480" height="610" fill="#1d4ed8"/>
-      <circle cx="350" cy="520" r="95" fill="#fff"/>
-      <path d="M170 900c0-140 80-215 180-215s180 75 180 215z" fill="#fff"/></svg>`),
-  )
-    .resize({ width })
-    .webp()
-    .toBuffer();
-let photo: Promise<Buffer[]> | undefined;
 
 function createPeople(
   world: World,
@@ -392,12 +377,15 @@ function createPeople(
       parallel = 'Silver',
       visibility = 'live',
       hasPhoto = false,
+      picture,
       ...values
     }: {
       player?: string;
       parallel?: string;
       visibility?: 'private' | 'teaser' | 'next_show' | 'live';
       hasPhoto?: boolean;
+      /** Another one than the drawn slab that all others have. See pictures.ts. */
+      picture?: TestPicture;
     } & Omit<Input<'POST /v1/items'>['body'], 'card'> = {},
   ): Promise<Item> {
     const { id } = await seller.ask('POST /v1/items', {
@@ -418,7 +406,7 @@ function createPeople(
         ...values,
       },
     });
-    if (hasPhoto) await addPhoto(id);
+    if (hasPhoto || picture) await addPhoto(id, 'front', picture);
     if (visibility !== 'private') {
       const { refused } = await seller.ask('POST /v1/items/bulk', {
         body: { sellerId: seller.sellerId, itemIds: [id], visibility },
@@ -429,14 +417,29 @@ function createPeople(
   }
 
   /** One that is ready at once. The way of a real one through the worker takes a second or two. */
-  async function addPhoto(itemId: string, kind: 'front' | 'back' = 'front'): Promise<string> {
+  async function addPhoto(
+    itemId: string,
+    kind: 'front' | 'back' | 'other' = 'front',
+    picture?: TestPicture,
+  ): Promise<string> {
     const id = randomUUID();
-    const [large, thumbnail] = await (photo ??= Promise.all([1_000, 400].map(drawPhoto)));
+    const { large, thumbnail, cut } = picture ?? (await studioPicture());
     const files = createSupabaseStorage({ ...storage, maxBytes: 1e7 });
     const keys = photoKeys(id, 1);
-    await files.upload(keys.large, new Uint8Array(large ?? []), 'image/webp');
-    await files.upload(keys.thumbnail, new Uint8Array(thumbnail ?? []), 'image/webp');
-    await db.insert(itemPhotos).values({ id, itemId, kind, status: 'ready', rendering: 1 });
+    await files.upload(keys.large, new Uint8Array(large), 'image/webp');
+    await files.upload(keys.thumbnail, new Uint8Array(thumbnail), 'image/webp');
+    const checks =
+      cut === undefined
+        ? null
+        : {
+            cornerState: cut === null ? ('unsure' as const) : ('found' as const),
+            foundCorners: null,
+            warnings: [],
+            measured: null,
+            numbers: [],
+            cut,
+          };
+    await db.insert(itemPhotos).values({ id, itemId, kind, status: 'ready', rendering: 1, checks });
     return id;
   }
 

@@ -97,9 +97,15 @@ export interface PhotoNote {
   ways: Way[];
 }
 
+/** Whether its picture can be made again. The examples of the test world are finished files, without a photo behind them. */
+export const hasOriginal = ({ links }: Photo): boolean => links === null || links.original !== null;
+
 /** Also without a reason: a photo can be crooked or ugly, and only a person sees that. */
-export const waysOf = ({ kind, status, checks }: Photo): Way[] =>
-  kind === 'other' || status !== 'ready' ? [] : checks ? ['corners', 'again'] : ['again'];
+export function waysOf(photo: Photo): Way[] {
+  const { kind, status, checks } = photo;
+  if (kind === 'other' || status !== 'ready') return [];
+  return checks && hasOriginal(photo) ? ['corners', 'again'] : ['again'];
+}
 
 /** What there is to say about a photo, the most important first. */
 export function notesOf(photo: Photo, slab: Item['slab']): PhotoNote[] {

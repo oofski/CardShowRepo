@@ -13,6 +13,14 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.42',
+    date: '2027-01-01',
+    points: [
+      'Cards now stand by themselves on the white page, without the grey box around them.',
+      'Tap the photo of a card to see all of the picture, with every edge.',
+    ],
+  },
+  {
     version: '1.0.41',
     date: '2026-12-30',
     points: [
@@ -92,14 +100,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'The app and the website have a new look: open and white, with your blue in place of black, round buttons and no boxes.',
       'The pictures on the website show the new app.',
-    ],
-  },
-  {
-    version: '1.0.30',
-    date: '2026-12-30',
-    points: [
-      'Our own team can try the whole app as a test buyer or a test seller, with example cards and a show that is always on.',
-      'Nobody else sees any of it.',
     ],
   },
 ];

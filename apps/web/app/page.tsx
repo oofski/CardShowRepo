@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 
 import { describe } from '../src/server/describe.ts';
+import { readNonce } from '../src/server/nonce.ts';
 import { forHome, known } from '../src/server/website.ts';
 import { Home } from '../src/site/Home.tsx';
 
@@ -21,6 +22,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   await connection();
-  const [all, { listings, shows }] = await Promise.all([known(), forHome()]);
-  return <Home known={all} listings={listings} shows={shows} now={Date.now()} />;
+  const [all, { listings, shows }, nonce] = await Promise.all([known(), forHome(), readNonce()]);
+  return <Home known={all} listings={listings} shows={shows} now={Date.now()} nonce={nonce} />;
 }

@@ -5,6 +5,7 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import { addCrowd, addNeighbors, addWants, addWatchers, type Offered } from './neighborhood.ts';
 import type { TestPair } from './pair.ts';
+import { renewPictures } from './pictures.ts';
 import { findShop } from './shop.ts';
 import {
   addDealsOf,
@@ -20,8 +21,9 @@ import type { TestTools } from './world.ts';
 export interface Scene extends TestTools {
   /** The test buyer. */
   buyerId: string;
-  /** The shop of the test seller. */
+  /** The shop of the test seller, and the seller. */
   sellerId: string;
+  sellerUserId: string;
   neighbors: readonly Offered[];
 }
 
@@ -31,6 +33,7 @@ export interface Scene extends TestTools {
  * there.
  */
 const STEPS = [
+  renewPictures,
   addDealsOf,
   addHeartsOf,
   addWantsOf,
@@ -92,7 +95,8 @@ export function createFiller(tools: TestTools, { logger, reportError }: FillerOp
     const sellerId = await findShop(createDatabase(tools.pool), pair.sellerId);
     if (sellerId === undefined) return;
     const neighbors = await addNeighbors(tools, () => isStopping);
-    const scene: Scene = { ...tools, buyerId: pair.buyerId, sellerId, neighbors };
+    const { buyerId, sellerId: sellerUserId } = pair;
+    const scene: Scene = { ...tools, buyerId, sellerId, sellerUserId, neighbors };
     for (const step of STEPS) {
       if (isStopping) return;
       // The others can still work without it, and the next start tries it again.

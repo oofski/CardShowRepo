@@ -320,6 +320,7 @@ describe('what there is to say about a photo', () => {
     status: 'ready',
     problem: null,
     links: null,
+    cut: null,
     corners: null,
     settings: null,
     checks: { cornerState: 'found', foundCorners: null, warnings: [] },
@@ -390,6 +391,10 @@ describe('what there is to say about a photo', () => {
   it('corners can always be set again, and a side be taken again', () => {
     expect(waysOf(photo)).toEqual(['corners', 'again']);
     expect(waysOf({ ...photo, checks: null })).toEqual(['again']); // of a box
+    // An example of the test world is a finished file, without a photo from which it could be made again.
+    const links = { large: 'l', thumbnail: 't', original: null };
+    expect(waysOf({ ...photo, links })).toEqual(['again']);
+    expect(waysOf({ ...photo, links: { ...links, original: 'o' } })).toEqual(['corners', 'again']);
     expect(waysOf({ ...photo, status: 'processing' })).toEqual([]);
     expect(waysOf({ ...photo, kind: 'other' })).toEqual([]);
   });

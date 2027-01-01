@@ -252,7 +252,7 @@ describe('the studio picture of a slab', () => {
   it('is made when the slab is found, with the number that is on it', async () => {
     const made = await make(request(await toJpeg(await photo)));
     expect(await sharp(made.large).metadata()).toMatchObject({ width: 1440, height: 2200 });
-    expect(await sharp(made.thumbnail).metadata()).toMatchObject({ width: 360, height: 550 });
+    expect(await sharp(made.thumbnail).metadata()).toMatchObject({ width: 600, height: 917 });
     expect(made).toMatchObject({ corners: null, checks: { cornerState: 'found' }, rounds: 1 });
     expect(checkSide(NUMBER, made.numbers)).toBe('match');
     const sizes = [made.large, made.thumbnail, made.original?.file ?? made.large];

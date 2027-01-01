@@ -75,6 +75,7 @@ export default function BuyFrom({ listing, placeOf }: BuyFromProps) {
                 key={other.id}
                 item={other.seller.displayName}
                 photo={other.photo?.thumbnail ?? null}
+                cut={other.photo?.cut}
                 href={`/items/${other.id}`}
               >
                 <span className="muted">@{other.seller.handle}</span>

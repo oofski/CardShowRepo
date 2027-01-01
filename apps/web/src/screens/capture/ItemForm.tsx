@@ -36,7 +36,7 @@ import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
 import { CardOffers } from '../collection/CardOffers.tsx';
 import { collectionOf } from '../collection/words.ts';
 import { AskForNews } from '../people/AskForNews.tsx';
-import { isSeenThere, linesOf } from '../stock/stock.ts';
+import { isSeenThere, linesOf, photoOf } from '../stock/stock.ts';
 import './capture.css';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
@@ -703,7 +703,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             item: { itemId },
             sellerId,
             name: item,
-            photo: item.photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null,
+            ...photoOf(item),
             priceCents: item.priceCents,
           }}
           isOpen

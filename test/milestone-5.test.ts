@@ -59,7 +59,7 @@ async function deliver({ body, signature }: SignedEvent): Promise<void> {
 const openJobs = () =>
   api.database.query(
     `select name, state from pgboss.job where state in ('created', 'retry', 'active', 'failed')
-       and name not in ('certs.check', 'deals.expire', 'photos.clean', 'system.heartbeat')`,
+       and name not in ('certs.check', 'deals.expire', 'photos.clean', 'photos.cut', 'system.heartbeat')`,
   );
 /** Until Stripe has nothing more to say, and the worker nothing more to do. */
 async function settle(): Promise<void> {

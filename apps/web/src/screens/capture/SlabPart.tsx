@@ -58,12 +58,12 @@ interface HaveItProps {
 
 /** The slab is in the inventory. Most of the time somebody wants to sell it then. */
 export function HaveIt({ line, onSell, onAnyway }: HaveItProps) {
-  const { ref, name, photo, priceCents, sale } = line;
+  const { ref, name, photo, cut, priceCents, sale } = line;
   return (
     <>
       <p>{sale ? 'You have just sold this one.' : 'You have this one.'}</p>
       <ul className="rows">
-        <CardRow item={name} photo={photo} hasBadges>
+        <CardRow item={name} photo={photo} cut={cut} hasBadges>
           <Price price={askingPrice(priceCents)} />
         </CardRow>
       </ul>

@@ -36,8 +36,8 @@ import { answersFor, type LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { boothSchema, centsSchema, idSchema, publicSellerSchema } from './fields.ts';
 import { loadBoothsNow } from './listings.ts';
-import { LINK_TIME } from './photo-links.ts';
-import { loadPublicPhotos } from './photos.ts';
+import { cutSchema, LINK_TIME } from './photo-links.ts';
+import { loadPublicPhotos, type PublicPhoto } from './photos.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -65,6 +65,7 @@ export const offerSchema = z
       ),
     title: z.string().describe('What the item was when the offer was made'),
     photo: z.string().nullable().describe(`The front, small. ${LINK_TIME}`),
+    photoCut: cutSchema,
     channel: z
       .enum(OFFER_CHANNELS)
       .describe(
@@ -319,7 +320,7 @@ export async function loadOffers(
     }),
   );
   const shown = [...known.values()].flatMap(({ pictured }) => pictured ?? []);
-  const photos = await loadThumbnails({ db, storage, onUnavailable }, shown);
+  const photos = await loadFronts({ db, storage, onUnavailable }, shown);
   const booths = Map.groupBy(
     await loadBoothsNow(
       db,
@@ -335,8 +336,7 @@ export async function loadOffers(
     const found = known.get(id);
     if (found === undefined) return [];
     const { view, pictured, meetsFor } = found;
-    const photo = pictured === null ? null : (photos.get(pictured) ?? null);
-    return [{ ...view, photo, booth: boothFor(meetsFor) }];
+    return [{ ...view, ...frontOf(photos, pictured), booth: boothFor(meetsFor) }];
   });
 }
 
@@ -370,12 +370,18 @@ export interface ViewDependencies {
   onUnavailable: Parameters<typeof loadPublicPhotos>[3];
 }
 
-/** The small picture of the front of each item. */
-export async function loadThumbnails(
+/** The front of each item, for frontOf(). */
+export async function loadFronts(
   { db, storage, onUnavailable }: ViewDependencies,
   itemIds: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, PublicPhoto>> {
   const wanted = { itemIds: [...new Set(itemIds)], kinds: ['front'] as const };
   const photos = await loadPublicPhotos(db, storage, wanted, onUnavailable);
-  return new Map(photos.map(({ itemId, thumbnail }) => [itemId, thumbnail]));
+  return new Map(photos.map((photo) => [photo.itemId, photo]));
+}
+
+/** The two fields that say it in an answer: the small picture, and where the card is in it. */
+export function frontOf(fronts: ReadonlyMap<string, PublicPhoto>, itemId: string | null) {
+  const front = itemId === null ? undefined : fronts.get(itemId);
+  return { photo: front?.thumbnail ?? null, photoCut: front?.cut ?? null };
 }

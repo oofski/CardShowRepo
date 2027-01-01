@@ -190,12 +190,12 @@
   display: none;
 }
 .evidence .sides {
+  --high: 10rem;
   justify-content: flex-start;
   margin: 0 calc(-1 * var(--s1));
   padding: var(--s1);
 }
-.evidence .sides img {
-  height: 10rem;
+.evidence .sides .whole {
   min-width: 0;
 }
 

@@ -201,6 +201,7 @@ async function allJobs(): Promise<{ [Q in QueueName]: JobPayloads[Q] }> {
     'photos.white': { photoId: randomUUID() },
     'photos.remove': { photoIds: [randomUUID()] },
     'photos.clean': {},
+    'photos.cut': {},
     'deals.expire': {},
     'payments.step': { saleId },
     'payments.check': {},

@@ -90,7 +90,7 @@ function Held({ offer, card, onEnd }: Pick<HoldSheetProps, 'card' | 'onEnd'> & {
   return (
     <>
       <div className="hold-proof">
-        <Picture src={card.photo} number={card.number} />
+        <Picture src={card.photo} cut={card.cut} number={card.number} />
         <div>
           {/* As large as the longest of the two fits. */}
           <p style={{ '--letters': letters } as CSSProperties}>

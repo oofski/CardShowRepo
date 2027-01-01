@@ -17,7 +17,7 @@ import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useMe, usePayments, useShop } from '../../person.tsx';
 import { back, Link, place, replace, useAddress } from '../../router.tsx';
-import { cardLine, cardName, gradeText } from '../../text/card-name.ts';
+import { cardLine, cardName, gradeText, numberOf } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { soldDay } from '../../text/times.ts';
 import { useWish } from '../browse/account-first.ts';
@@ -526,27 +526,19 @@ interface PhotoProps {
 
 /** The own copy, or else the cheapest one with a photo. Never one of another grade: its label would say so. */
 function Photo({ market, slab, listings, mine, onBroken }: PhotoProps) {
-  const { card, sealedProduct } = market;
   const withPhoto = listings.filter(({ photo }) => photo !== null);
   const one = withPhoto.find(({ id }) => mine.some((own) => own.id === id)) ?? withPhoto[0];
   if (one?.photo) {
     const { spoken } = cardName({ ...market, slab });
     return (
       <Link className="market-card" href={`/items/${one.id}`}>
-        <Picture src={one.photo.large} alt={spoken} onBroken={onBroken} />
+        <Picture src={one.photo.large} cut={one.photo.cut} alt={spoken} onBroken={onBroken} />
       </Link>
     );
   }
-  const number = card?.cardNumber ? `#${card.cardNumber}` : (card ?? sealedProduct)?.year;
   return (
     <div className="market-card">
-      <p
-        className="market-number"
-        style={{ '--letters': number?.length ?? 4 } as React.CSSProperties}
-      >
-        {number}
-      </p>
-      <p className="muted">No photo yet</p>
+      <Picture src={null} number={numberOf(market)} />
     </div>
   );
 }

@@ -6,19 +6,19 @@ import type { Offer } from '../../api/schema.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import type { Item } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import { wantedText } from '../browse/wanted.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
-import type { Line } from '../stock/stock.ts';
+import { type Line, photoOf } from '../stock/stock.ts';
 import { type Have, haveOf, leadFor, type Wanted } from './have.ts';
-import { copiesHref, numberOf } from './moves.ts';
+import { copiesHref } from './moves.ts';
 import { lookOf } from './Offers.tsx';
 import { isSettled } from './Problems.tsx';
 import { SellForBid } from './SellForBid.tsx';
-import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
 
 const IN_VIEW = 3;
@@ -120,15 +120,12 @@ function HaveList({
           const { wanted, mine, item, price } = one;
           const lead = leadFor(one, offers, bids ?? [], { now: now(), payments });
           const name = cardName(item).line1;
+          const { photo, cut } = photoOf(item);
           const about = <span className="sr">, {name}</span>;
           return (
             <li key={wanted.listing.id}>
               <Link className="home-card desk-card" href={`/inventory/${item.id}`}>
-                <Stand
-                  className="desk-stand"
-                  src={item.photos.find(({ thumbnail }) => thumbnail)?.thumbnail}
-                  number={numberOf(item)}
-                />
+                <Picture className="desk-stand" src={photo} cut={cut} number={numberOf(item)} />
                 <span>
                   <b className="home-name">{name}</b>
                   <span className="muted">{copyName(item)}</span>

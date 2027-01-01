@@ -22,6 +22,7 @@ const api = {
   shows: [] as Show[],
   asked: [] as string[],
 };
+vi.mock('../src/server/nonce.ts', () => ({ readNonce: () => Promise.resolve('the number') }));
 vi.mock('../src/server/public-api.ts', () => ({
   presentSettings: async () => api.settings,
   lookUp: async (route: string) => {
@@ -211,7 +212,11 @@ const listing = (values: Partial<Listing> = {}): Listing => ({
   isOnHold: false,
   seller: { handle: 'zq_handle', displayName: 'Zq Displayed' },
   booths: [],
-  photo: { large: 'https://photos.example.com/l', thumbnail: 'https://photos.example.com/t' },
+  photo: {
+    large: 'https://photos.example.com/l',
+    thumbnail: 'https://photos.example.com/t',
+    cut: null,
+  },
   ...values,
 });
 const show = (values: Partial<Show> = {}): Show => ({

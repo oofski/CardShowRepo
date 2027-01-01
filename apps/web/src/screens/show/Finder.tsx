@@ -5,14 +5,13 @@ import type { Listing } from '../../api/schema.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { Badge } from '../../parts/Badge.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
+import { Picture } from '../../parts/Picture.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { tableParts } from '../../text/place.ts';
 import { findBooths } from '../browse/find-table.ts';
-import { numberOf } from '../home/moves.ts';
-import { Stand } from '../home/Stand.tsx';
 import { BoothRows } from './BoothRows.tsx';
 import { Answer, type OnOpen, Why } from './Item.tsx';
 import { useLook } from './on-list.ts';
@@ -222,7 +221,7 @@ function OwnCard({
   return (
     <li className={isRunning ? 'show-runs' : undefined}>
       <Link href={look.href}>
-        <Stand src={look.large} number={look.number} onBroken={walk.reload} />
+        <Picture src={look.large} cut={look.cut} number={look.number} onBroken={walk.reload} />
         <span>
           {listing && !isRunning ? (
             <Price price={listing.price} />
@@ -256,7 +255,7 @@ const OnHold = () => <Badge kind="warn">On hold</Badge>;
 const CardAt = ({ listing }: { listing: Listing }) => (
   <li>
     <Link href={`/items/${listing.id}`}>
-      <Stand src={listing.photo?.large} number={numberOf(listing)} />
+      <Picture src={listing.photo?.large} cut={listing.photo?.cut} number={numberOf(listing)} />
       <span>
         <Price price={listing.price} />
         <b>{cardName(listing).line1}</b>

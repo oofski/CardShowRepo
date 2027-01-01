@@ -1,16 +1,16 @@
 'use client';
 import type { Offer } from '../../api/schema.ts';
+import { Picture } from '../../parts/Picture.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { cardName, copyName } from '../../text/card-name.ts';
+import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { isOn } from '../browse/card-state.ts';
-import { copiesText, marketText, moveOf, numberOf, type Watched } from './moves.ts';
+import { copiesText, marketText, moveOf, type Watched } from './moves.ts';
 import { usePresentShow } from './present-show.ts';
 import { boothFor, showNameOf } from './show-now.ts';
-import { Stand } from './Stand.tsx';
 import { Title } from './Title.tsx';
 import { useHasColumns } from './Waits.tsx';
 
@@ -114,7 +114,12 @@ function Favorite({ follow, booth, showName, highBid, offer, rows, onBroken }: F
   return (
     <li className="home-favorite">
       <Link className="home-card" href={`/items/${listing.id}`}>
-        <Stand src={listing.photo?.thumbnail} number={numberOf(listing)} onBroken={onBroken} />
+        <Picture
+          src={listing.photo?.thumbnail}
+          cut={listing.photo?.cut}
+          number={numberOf(listing)}
+          onBroken={onBroken}
+        />
         <span className="home-names">
           <b className="home-name">{cardName(listing).line1}</b>
           <span className="muted">
@@ -179,7 +184,7 @@ const Fact = ({
 const Gone = ({ title }: { title: string | null }) => (
   <li className="home-favorite">
     <div className="home-card">
-      <Stand src={null} number={/#[^\s,]+/.exec(title ?? '')?.[0]} />
+      <Picture src={null} number={numberOf(title ?? '')} />
       <span className="home-names">
         <b className="home-name">{title ?? 'A card'}</b>
         <span className="muted">Not for sale any more</span>

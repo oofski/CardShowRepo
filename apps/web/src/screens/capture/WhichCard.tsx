@@ -10,6 +10,7 @@ import { CardFields } from '../../parts/CardFields.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { CardSearch } from '../../parts/CardSearch.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { photoOf } from '../stock/stock.ts';
 import { BoxFields } from '../stock/BoxFields.tsx';
 import { lastCards, nameOfWhich } from './item-draft.ts';
 import { conflictOf, type WhichState } from './use-which.ts';
@@ -38,7 +39,6 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
   const { items } = useCopy();
   const which = isLocked ? undefined : state.which;
   if (!isLocked && (mode === 'card' || mode === 'box')) return null;
-  const photo = item?.photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
   const name: Badged | string | undefined = which
     ? nameOfWhich(which, slab)
     : item && { ...item, slab: slab ?? null };
@@ -47,7 +47,7 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
       <section className="panel stack" aria-label="Which card">
         <h2>{which ? 'Is this your card?' : 'Your card'}</h2>
         <ul>
-          <CardRow item={name} {...(item && { photo })} hasBadges />
+          <CardRow item={name} {...(item && photoOf(item))} hasBadges />
         </ul>
         {now !== undefined && <p className="now">Now: {now}</p>}
         {!isLocked && (
