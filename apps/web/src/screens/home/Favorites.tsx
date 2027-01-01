@@ -184,7 +184,7 @@ const Fact = ({
 const Gone = ({ title }: { title: string | null }) => (
   <li className="home-favorite">
     <div className="home-card">
-      <Picture src={null} number={/#[^\s,]+/.exec(title ?? '')?.[0]} />
+      <Picture src={null} number={numberOf(title ?? '')} />
       <span className="home-names">
         <b className="home-name">{title ?? 'A card'}</b>
         <span className="muted">Not for sale any more</span>

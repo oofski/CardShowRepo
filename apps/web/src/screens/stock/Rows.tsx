@@ -90,12 +90,7 @@ export function ChooseRow({
           disabled={isDisabled}
           onChange={(event) => onChange(event.target.checked)}
         />
-        <Picture
-          className="row-photo"
-          src={photo}
-          cut={cut}
-          number={typeof name === 'string' ? undefined : numberOf(name)}
-        />
+        <Picture className="row-photo" src={photo} cut={cut} number={numberOf(name)} />
         <span className="row-text">
           {typeof name !== 'string' && <CardBadges of={name} />}
           <b>{line1}</b>

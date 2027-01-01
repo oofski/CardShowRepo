@@ -132,6 +132,10 @@ test('a busy day in one look: what ends first is large, and the favorites are be
   const bar = await menu(page).boundingBox();
   const third = await favorites(page).nth(2).locator('.cut').boundingBox();
   expect((third?.y ?? 0) + (third?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+  // Two slabs in lines below each other are two cards, and not one tall thing: a line has some room above and below its own.
+  const slab = page.locator('.home-wait').first();
+  const [line, photo] = [await slab.boundingBox(), await slab.locator('.cut').boundingBox()];
+  expect((line?.height ?? 0) - (photo?.height ?? 0)).toBeGreaterThanOrEqual(6);
   // Cheaper is good news, and dearer is no mistake.
   await expect(page.getByText('Down from $275')).toHaveCSS('color', 'rgb(11, 112, 56)');
   await expect(page.getByText('Up from $40')).toHaveCSS('color', 'rgb(15, 29, 77)');

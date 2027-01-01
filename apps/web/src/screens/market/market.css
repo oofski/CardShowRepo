@@ -447,7 +447,9 @@
     margin: 0;
   }
   .market-card .whole {
+    width: min(100%, var(--high) * 0.75);
     height: auto;
+    aspect-ratio: 3 / 4; /* as on the page of one copy: its place is there before it is */
   }
   .market-back ~ .market-card {
     grid-row: 2 / 7;

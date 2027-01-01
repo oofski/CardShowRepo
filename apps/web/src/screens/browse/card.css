@@ -103,8 +103,8 @@
   /* One photo at a time. The next one would be cut off right beside the name. */
   .about-top .sides {
     --photo: min(74svh, 760px);
-    margin-inline: 0;
-    padding-inline: 0;
+    margin-inline: -4px; /* the room for the shadow at both sides. The next photo is 8 away */
+    padding-inline: 4px;
   }
   /* Its room is there before the photo is. */
   .about-top .sides button {
@@ -119,13 +119,11 @@
   .about-top .sides .cut {
     width: min(100%, var(--photo) * var(--a));
   }
-  /* Never larger than it is, because that would blur it. */
-  .about-top .sides :is(.whole, .whole img) {
-    height: auto;
-    max-width: 100%; /* in a window that is narrow and high */
+  .about-top .sides .whole {
+    width: min(100%, var(--photo) * 0.75);
   }
   .about-top .sides .whole img {
-    max-height: var(--photo);
+    margin: 0; /* beside the name, whatever its form is */
   }
   .about-top .photo-page {
     --number-most: 4.5rem;

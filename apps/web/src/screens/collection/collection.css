@@ -66,10 +66,12 @@
     width: min(100%, var(--high) * var(--a));
     margin: 0 auto;
   }
-  .collected-large .sides .whole img {
-    max-width: 100%;
+  .collected-large .sides .whole {
+    width: min(100%, var(--high) * 0.75);
     margin: 0 auto;
-    object-fit: contain;
+  }
+  .collected-large .sides .whole img {
+    margin: auto;
   }
 }
 

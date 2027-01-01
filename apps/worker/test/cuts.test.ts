@@ -12,9 +12,12 @@ import { afterAll, beforeAll, beforeEach, expect, inject, it, vi } from 'vitest'
 import { createCutFinder } from '../src/photos/cuts.ts';
 import { encode } from '../src/photos/encode.ts';
 import { processPhoto } from '../src/photos/process.ts';
+import * as pictures from '../src/photos/run.ts';
 import { cornersAt, photograph, rawCard, slab, toJpeg } from './slab/draw.ts';
 import { oldStage } from './slab/old-stage.ts';
 import { startTestInventory, type TestInventory } from './test-worker.ts';
+
+vi.mock(import('../src/photos/run.ts'), { spy: true });
 
 // The job photos.cut: where the card is on pictures from before D82, which do not say it.
 
@@ -306,4 +309,38 @@ it('is not held up for ever by one that never works', async () => {
   expect(known.map(([isBad, isKnown]) => isBad !== isKnown)).toEqual([true, true, true]);
   await run();
   expect(await cutOf(bad)).toBeTruthy();
+});
+
+it('writes nothing down about a photo whose process has ended, because another try can work', async () => {
+  const id = await addOld('a card on the stage of now');
+  const before = await rowOf(id);
+  const look = vi.spyOn(pictures, 'runLook');
+  // All old photos are looked at right after an update, and then the machine can be short of memory: two tries for each run.
+  for (let times = 0; times < 4; times += 1)
+    look.mockRejectedValueOnce(new Error('The photo process ended with SIGKILL'));
+  look.mockClear();
+  const worker = startWorker();
+  await expect(worker(signal)).rejects.toThrow('photo refused: failed');
+  expect(look).toHaveBeenCalledTimes(2);
+  expect(await rowOf(id)).toEqual(before);
+
+  // It is the first of the next run. If the machine is still in trouble it waits for the next start of the worker.
+  await worker(signal);
+  expect(look).toHaveBeenCalledTimes(4);
+  expect(await rowOf(id)).toEqual(before);
+  await run();
+  expect(px(await cutOf(id))).toEqual([1_196, 1_676]);
+});
+
+it('does not try a file again that cannot be opened', async () => {
+  const id = await addOld('a card on the stage of now');
+  await storage.upload(
+    `photos/${id}/1-large.webp`,
+    new Uint8Array(Buffer.from('no picture')),
+    'image/webp',
+  );
+  const look = vi.spyOn(pictures, 'runLook').mockClear();
+  await run();
+  expect(look).toHaveBeenCalledTimes(1);
+  expect(await cutOf(id)).toBeNull();
 });

@@ -7,6 +7,7 @@ import { Picture } from '../../parts/Picture.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { useNoPayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
+import { numberOf } from '../../text/card-name.ts';
 import { offerState, saleState, type State } from '../../text/states.ts';
 import { dayText, timeText } from '../../text/times.ts';
 import { amountOfOffer, amountOfSale } from './amounts.ts';
@@ -39,7 +40,7 @@ interface DealRowProps {
 const DealRow = ({ amount, title, photo, cut, href, person, children, way }: DealRowProps) => (
   <li className="row">
     <Link className="row-main deal-row" href={href}>
-      <Picture className="row-photo" src={photo} cut={cut} />
+      <Picture className="row-photo" src={photo} cut={cut} number={numberOf(title ?? '')} />
       <span className="row-text">
         <b className="deal-amount">{amount}</b>
         <b>{title ?? 'A slab without a name'}</b>

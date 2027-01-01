@@ -164,7 +164,7 @@
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: 14px;
   align-items: center;
-  min-height: 60px;
+  min-height: 68px; /* a slab has 60 of it, and two of them are not one tall thing */
 }
 .home-wait > .button {
   padding: 6px 14px;
