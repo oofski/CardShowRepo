@@ -14,7 +14,7 @@ export interface Release {
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
     version: '1.0.42',
-    date: '2026-12-30',
+    date: '2027-01-01',
     points: [
       'Cards now stand by themselves on the white page, without the grey box around them.',
       'Tap the photo of a card to see all of the picture, with every edge.',
