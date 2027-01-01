@@ -1,4 +1,4 @@
-import type { BoxType, Sport } from '@app/domain';
+import { BOX_NAMES, type BoxType, type Sport } from '@app/domain';
 
 export const SPORT_NAMES: Record<Sport, string> = {
   baseball: 'Baseball',
@@ -15,22 +15,6 @@ export const SPORT_NAMES: Record<Sport, string> = {
   cricket: 'Cricket',
   multi_sport: 'Several sports',
   other: 'Another sport',
-};
-
-export const BOX_NAMES: Record<BoxType, string> = {
-  hobby_box: 'Hobby box',
-  jumbo_box: 'Jumbo box',
-  blaster: 'Blaster box',
-  mega_box: 'Mega box',
-  hanger: 'Hanger box',
-  fat_pack: 'Fat pack',
-  cello_pack: 'Cello pack',
-  retail_box: 'Retail box',
-  tin: 'Tin',
-  pack: 'Pack',
-  case: 'Case',
-  factory_set: 'Factory set',
-  other: 'Sealed product',
 };
 
 interface CardWords {

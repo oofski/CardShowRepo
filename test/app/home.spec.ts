@@ -353,6 +353,37 @@ test('a whole line opens what it is about, also with the keys, and the way back 
   await expect(page).toHaveURL(`/items/${items.harden}`);
 });
 
+test('the button of what ends first stays where it is while the details of the card come', async ({
+  people,
+  world,
+}) => {
+  const { open } = await busyDay(people, world);
+  const page = await open('/health');
+  // The name of the card in parts, and what this person had offered before. In a full hall each of them takes a while.
+  const [name, offered] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  for (const [what, { promise }] of [
+    [/\/v1\/(?:follows|listings|items)/, name],
+    [/\/v1\/offers\//, offered],
+  ] as const) {
+    await page.context().route(what, async (route) => {
+      await promise;
+      await route.fallback();
+    });
+  }
+  await page.goto('/home');
+  const accept = button(page, /^Accept \$80/);
+  await expect(accept).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await accept.boundingBox();
+  const first = page.locator('.home-first');
+  name.resolve();
+  await expect(first.locator('.home-name')).toHaveText('Bryce Young');
+  expect(await accept.boundingBox()).toEqual(before);
+  offered.resolve();
+  await expect(first).toContainText('Northside Cards asks $80, you offered $75');
+  expect(await accept.boundingBox()).toEqual(before);
+});
+
 test('what waits and what somebody watches come first, and nothing is asked twice', async ({
   people,
   world,

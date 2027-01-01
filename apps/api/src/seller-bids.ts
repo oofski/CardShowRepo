@@ -12,7 +12,7 @@ import {
 import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount, Membership } from './accounts.ts';
-import { describeBox, nameCard } from './catalog.ts';
+import { nameBox, nameCard } from './catalog.ts';
 import { buyers } from './contacts.ts';
 import { feesFor } from './deal-views.ts';
 import { badQuery } from './errors.ts';
@@ -112,7 +112,7 @@ export async function listBidsForSeller(
       const { amountCents } = bid;
       const fees = feesFor(plan, { priceCents: amountCents, shippingCents: 0 });
       // As it is called now. The title of a bid is that of its day, and could tell which ones are older.
-      const title = card === null ? box && describeBox(box) : nameCard(card, bid);
+      const title = card === null ? box && nameBox(box) : nameCard(card, bid);
       return {
         id: bid.id,
         cardId: bid.cardId,
