@@ -70,7 +70,7 @@ describe('a page of the web server', () => {
     expect(html.match(/class="cut at-/g)).toHaveLength(2);
     expect(html.match(/class="cut raw at-/g)).toHaveLength(1);
     expect(html.match(/class="whole"/g)).toHaveLength(1);
-    expect(html).toContain('<b>#136</b> <small>No photo yet</small>');
+    expect(html).toContain('<b aria-hidden="true">#136</b> <small>No photo yet</small>');
     expect(html.match(/No photo yet/g)).toHaveLength(2);
     expect(renderToStaticMarkup(createElement(StillStyle, { cards: [], nonce: 'x' }))).toBe('');
   });

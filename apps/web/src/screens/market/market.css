@@ -42,6 +42,7 @@
 /* The card. On a low phone it is smaller: the main button and what belongs to it stand in the first view, or nobody sees an
    offer that runs out. */
 .market-card {
+  --tall: 1.0015; /* it stands alone, see .cut */
   --high: clamp(160px, 100svh - 541px, 303px);
   display: block;
 }

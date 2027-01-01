@@ -508,8 +508,7 @@ main {
   max-width: none;
   height: calc(100% / var(--h) * var(--tall, 1.003));
 }
-.sides,
-.market-card {
+.sides {
   --tall: 1.0015;
 }
 /* A card without a case is 2.5 inches wide, and a slab 3.2. A very narrow one is never higher than a slab. */
