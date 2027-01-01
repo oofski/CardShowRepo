@@ -14,7 +14,7 @@ import { NEIGHBORS } from './neighbors.ts';
 // of the website. The box is a drawing.
 
 /** One more when the files are others. Whoever has those from before gets the new ones, see renewPictures(). */
-const EDITION = 2;
+const EDITION = 3;
 
 const slab = (radius: number): Cut => ({
   shape: 'slab',

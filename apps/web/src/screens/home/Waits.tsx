@@ -184,9 +184,14 @@ function useCard({ you, itemId, title, photo, photoCut }: About, known: WaitsPro
     goodFor: NAME_MS,
   });
   const found = listed ?? listing.data ?? item.data;
-  // Also as long as nobody knows yet whether the card is one of those that this page has anyway.
-  const isOpen = known === undefined || (isOwn ? item : listing).error === null;
-  const isGuess = itemId !== null && found === undefined && isOpen;
+  // After an error the text of the API is the name, also while the next try runs: whoever comes back to the app would see it
+  // go and come again.
+  const [failedId, setFailedId] = useState<string>();
+  if (itemId !== null && failedId !== itemId && (isOwn ? item : listing).error !== null) {
+    setFailedId(itemId);
+  }
+  // A guess also as long as nobody knows yet whether the card is one of those that this page has anyway.
+  const isGuess = itemId !== null && found === undefined && failedId !== itemId;
   if (found === undefined) {
     return { name: shortTitle(title), photo, cut: photoCut, number: numberOf(title), isGuess };
   }

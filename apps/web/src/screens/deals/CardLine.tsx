@@ -14,7 +14,12 @@ export interface CardLook {
 /** Small, beside its name. */
 export const CardLine = ({ card }: { card: CardLook }) => (
   <div className="answer-card">
-    <Picture src={card.photo} cut={card.cut} number={card.number} />
+    <Picture
+      src={card.photo}
+      cut={card.cut}
+      number={card.number}
+      isNumberSaid={card.about !== undefined}
+    />
     <p>
       <b>{card.name}</b>
       {card.about !== undefined && <span className="muted">{card.about}</span>}

@@ -43,10 +43,12 @@ restore_database() {
 restore_photos() {
   step 'copying the photos'
   run -At -f photos.sql | sort > "$work/needed.txt"
-  # One that somebody has deleted since then is in "deleted".
-  rclone lsf --dirs-only safe:deleted > "$work/days.txt"
-  for from in photos $(sed 's|/$||; s|^|deleted/|' "$work/days.txt"); do
-    rclone copy "safe:$from" photos:photos --files-from "$work/needed.txt" "${photo_options[@]}"
+  rclone copy safe:photos photos:photos --files-from "$work/needed.txt" "${photo_options[@]}"
+  # One that somebody has deleted since then is in "deleted". A small picture that was made again is there too, as it was
+  # before (D82), and the newest one is the right one. So these only fill what is missing, the last day first.
+  rclone lsf --dirs-only safe:deleted | sort -r > "$work/days.txt"
+  for day in $(sed 's|/$||' "$work/days.txt"); do
+    rclone copy "safe:deleted/$day" photos:photos --ignore-existing --files-from "$work/needed.txt" "${photo_options[@]}"
   done
   run -Atc "select name from storage.objects where bucket_id = 'photos'" | sort > "$work/there.txt"
   echo "photos that are missing: $(comm -23 "$work/needed.txt" "$work/there.txt" | wc -l) of $(wc -l < "$work/needed.txt")"

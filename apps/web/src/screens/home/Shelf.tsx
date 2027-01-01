@@ -103,6 +103,7 @@ export function Fresh({ cards, isFirst, onBroken, below }: ShelfProps & { below:
                   src={index === 0 ? listing.photo?.large : listing.photo?.thumbnail}
                   cut={listing.photo?.cut}
                   number={numberOf(listing)}
+                  isNumberSaid
                   onBroken={onBroken}
                 />
               </Link>

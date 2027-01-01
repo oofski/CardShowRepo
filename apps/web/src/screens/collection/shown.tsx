@@ -210,7 +210,7 @@ function Tile({ card, href, onOpen }: { card: Collected; href: string; onOpen: (
         }}
       >
         <div className="photo">
-          <Picture src={front?.thumbnail} cut={front?.cut} number={numberOf(card)} />
+          <Picture src={front?.thumbnail} cut={front?.cut} number={numberOf(card)} isNumberSaid />
           {card.listingId !== null && <Badge kind="good">For sale</Badge>}
         </div>
         <div className="body">

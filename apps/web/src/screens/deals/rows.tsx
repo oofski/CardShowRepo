@@ -40,7 +40,13 @@ interface DealRowProps {
 const DealRow = ({ amount, title, photo, cut, href, person, children, way }: DealRowProps) => (
   <li className="row">
     <Link className="row-main deal-row" href={href}>
-      <Picture className="row-photo" src={photo} cut={cut} number={numberOf(title ?? '')} />
+      <Picture
+        className="row-photo"
+        src={photo}
+        cut={cut}
+        number={numberOf(title ?? '')}
+        isNumberSaid
+      />
       <span className="row-text">
         <b className="deal-amount">{amount}</b>
         <b>{title ?? 'A slab without a name'}</b>

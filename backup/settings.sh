@@ -13,7 +13,8 @@ export RCLONE_S3_NO_CHECK_BUCKET=true
 export RCLONE_CONFIG_SAFE_TYPE=crypt RCLONE_CONFIG_SAFE_REMOTE="$BACKUP_TO"
 RCLONE_CONFIG_SAFE_PASSWORD=$(rclone obscure - <<< "$BACKUP_PASSWORD")
 export RCLONE_CONFIG_SAFE_PASSWORD
-# Photos never change under the same name. Their type and how long they may be kept come along.
+# A photo never changes under the same name, and a small picture that is made again has another size. Their type and how
+# long they may be kept come along.
 photo_options=(--size-only --metadata --checkers 16 --transfers 8)
 
 # When the bucket for the photos was made. A restore does not bring this along, so it is another time in each project.

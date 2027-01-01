@@ -482,7 +482,7 @@ describe('importing an inventory', () => {
           row: 3,
           column: 'sealedProductId',
           issue: 'id_of_another_box',
-          known: '2024 Topps Series 1 Pack',
+          known: '2024 Topps Series 1 (Pack)',
         },
       ],
     });
@@ -502,7 +502,7 @@ describe('importing an inventory', () => {
       '/rows/4/parallel only_for_cards',
       'invalid_rows',
     ]);
-    expect(response.body).toContain('2024 Topps Series 1 Hobby box (row 2)');
+    expect(response.body).toContain('2024 Topps Series 1 Hobby (Hobby box) (row 2)');
   });
 
   it('is not held up by cells that are made to be slow', async () => {
@@ -543,7 +543,7 @@ describe('importing an inventory', () => {
           row: 2,
           column: 'product',
           issue: 'known_by_another_name',
-          known: '2024 Topps Series 1 Hobby Box',
+          known: '2024 Topps Series 1 Hobby Box (Hobby box)',
         },
       ],
     });

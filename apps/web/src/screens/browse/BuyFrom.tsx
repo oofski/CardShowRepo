@@ -8,6 +8,7 @@ import { Badge } from '../../parts/Badge.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Price } from '../../parts/Price.tsx';
 import { cameBack } from '../../router.tsx';
+import { numberOf } from '../../text/card-name.ts';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
 type Other = Answer<'GET /v1/listings'>['listings'][number];
@@ -76,6 +77,7 @@ export default function BuyFrom({ listing, placeOf }: BuyFromProps) {
                 item={other.seller.displayName}
                 photo={other.photo?.thumbnail ?? null}
                 cut={other.photo?.cut}
+                number={numberOf(other)}
                 href={`/items/${other.id}`}
               >
                 <span className="muted">@{other.seller.handle}</span>

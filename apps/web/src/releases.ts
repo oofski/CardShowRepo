@@ -13,6 +13,15 @@ export interface Release {
  */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.44',
+    date: '2027-01-01',
+    points: [
+      '“Sold at booth” on Home now shows your cards without the grey box too, and larger.',
+      'In Show mode the cards of a booth stand on one line.',
+      'On Home all buttons stay where they are while the details of your cards are still loading.',
+    ],
+  },
+  {
     version: '1.0.43',
     date: '2027-01-01',
     points: [
@@ -92,14 +101,6 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     points: [
       'A card shows how many people are watching it, from 3 people on. Never who.',
       'The want list says what others can see: how many people look for a card, from 10 people on. Never who.',
-    ],
-  },
-  {
-    version: '1.0.32',
-    date: '2026-12-30',
-    points: [
-      'The app tells you before you save when it sees a shadow on your card or slab, or when a photo is too dark.',
-      'Photos taken in weak light come out brighter.',
     ],
   },
 ];

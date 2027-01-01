@@ -437,3 +437,22 @@ test('on a computer the photo stands on the left and stays there, and on a phone
     await check(page);
   }
 });
+
+test('without a photo the number of the card stands there, and not that of the shop', async ({
+  people,
+  page,
+}) => {
+  const card = golfCard();
+  const here = await people.addSeller({ displayName: 'Dallas Cards' });
+  const id = await addCopy(here, { card, ...slabOf('10'), priceCents: 42_000 });
+  for (const displayName of ['#1 Sports Cards', '1989 Collectibles']) {
+    const other = await people.addSeller({ displayName });
+    await addCopy(other, { card, ...slabOf('10'), priceCents: 40_000 });
+  }
+  await page.goto(`/items/${id}`);
+  await expect(page.getByText('Certificate number')).toBeVisible();
+  await readOn(page);
+  await expect(rows(page)).toHaveCount(2);
+  const number = `#${card.cardNumber}`;
+  await expect(rows(page).locator('.row-photo b')).toHaveText([number, number]);
+});

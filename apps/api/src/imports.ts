@@ -20,8 +20,8 @@ import {
   FROM_SELLER,
   inChunks,
   lockCatalog,
-  nameBox,
   playerProblems,
+  spellBox,
 } from './catalog.ts';
 import { HttpError } from './errors.ts';
 import {
@@ -148,7 +148,7 @@ function compareRows(readings: readonly Reading[], report: Report): void {
       const first = firstBoxes.get(box.upc);
       if (first === undefined) firstBoxes.set(box.upc, { row, box });
       else if (compareBoxes(box, first.box) !== 'same') {
-        const known = `${nameBox(first.box)} (row ${first.row})`;
+        const known = `${spellBox(first.box)} (row ${first.row})`;
         report.addProblems(row, [{ path: '/sealedProduct/upc', issue: 'other_product', known }]);
       }
     }
@@ -212,7 +212,7 @@ async function resolveRows(
         report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
       } else if (typed.upc !== undefined && typed.upc !== known.upc) {
         const issue = 'id_of_another_box';
-        report.warnings.push({ row, column: 'sealedProductId', issue, known: nameBox(known) });
+        report.warnings.push({ row, column: 'sealedProductId', issue, known: spellBox(known) });
       }
     }
     const card = product.card && foundCards.get(product.card.identityKey);
@@ -227,7 +227,7 @@ async function resolveRows(
       if (comparison === 'other_name') {
         // The barcode says which box it is. Everyone words the name in another way.
         const issue = 'known_by_another_name';
-        report.warnings.push({ row, column: 'product', issue, known: nameBox(box) });
+        report.warnings.push({ row, column: 'product', issue, known: spellBox(box) });
       }
       sealedProductId = box.id;
     }
