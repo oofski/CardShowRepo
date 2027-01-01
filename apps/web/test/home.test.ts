@@ -17,8 +17,8 @@ import {
   showNameOf,
   showNow,
 } from '../src/screens/home/show-now.ts';
-import { numberOf } from '../src/text/card-name.ts';
-import { isRunning, listWaits, numberIn, restText, shortTitle } from '../src/screens/home/waits.ts';
+import { numberIn, numberOf } from '../src/text/card-name.ts';
+import { isRunning, listWaits, restText, shortTitle } from '../src/screens/home/waits.ts';
 
 // What the first page says about offers, prices and shows, without a browser.
 
@@ -174,7 +174,7 @@ test.each([
 test.each([
   ['2023 Donruss Optic Bryce Young Pink #311, PSA 10', 'Donruss Optic Bryce Young Pink', '#311'],
   ['2024-25 Panini Prizm Marcus Vale RC #12 22/50, BGS 9.5', 'Panini Prizm Marcus Vale RC', '#12'],
-  ['1952 Topps Mickey Mantle, PSA', 'Topps Mickey Mantle', undefined],
+  ['1952 Topps Mickey Mantle, PSA', 'Topps Mickey Mantle', '1952'], // the year, as numberOf() says it
   ['2025 Topps Living LeBron James #SSV-AE', 'Topps Living LeBron James', '#SSV-AE'],
   ['1986', '1986', undefined],
 ])('the name in %j', (title, name, number) => {

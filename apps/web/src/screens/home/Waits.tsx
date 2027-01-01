@@ -23,7 +23,7 @@ import { aboutText } from './moves.ts';
 import { Title } from './Title.tsx';
 import { usePresentShow } from './present-show.ts';
 import { showNameOf } from './show-now.ts';
-import { listWaits, numberIn, restText, shortTitle, type Wait } from './waits.ts';
+import { listWaits, restText, shortTitle, type Wait } from './waits.ts';
 
 /** From here on there are three columns, as in home.css. */
 export const useHasColumns = fromWidth('80rem');
@@ -186,7 +186,7 @@ function useCard({ you, itemId, title, photo, photoCut }: About, known: WaitsPro
   const found = listed ?? listing.data ?? item.data;
   const isGuess = mayAsk && found === undefined && (isOwn ? item : listing).error === null;
   if (found === undefined) {
-    return { name: shortTitle(title), photo, cut: photoCut, number: numberIn(title), isGuess };
+    return { name: shortTitle(title), photo, cut: photoCut, number: numberOf(title), isGuess };
   }
   const listedPhoto = 'photo' in found ? found.photo : null;
   return {

@@ -120,12 +120,15 @@ async function openPicture(
   return { file, look: { card: { original, corners: known.corners } } };
 }
 
-/** A file that cannot be opened is as it is. Only a machine in trouble is worth another try. */
+/**
+ * A file that cannot be opened stays as it is. When only the process has ended, twice, the machine can be to blame: many of
+ * these come at once, right after an update. So nothing is written down then, and it gets another try.
+ */
 async function look(request: CutRequest, signal: AbortSignal): Promise<FoundCut | null> {
   try {
     return await runTwice(() => runLook(request, { timeoutMs: TIMEOUT_MS, signal }), signal);
   } catch (error) {
-    if (error instanceof BadPhotoError) return null;
+    if (error instanceof BadPhotoError && error.problem !== 'failed') return null;
     throw error;
   }
 }

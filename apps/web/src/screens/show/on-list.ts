@@ -7,7 +7,7 @@ import { cardName, copyName, numberOf } from '../../text/card-name.ts';
 import { money, priceText } from '../../text/money.ts';
 import type { CardLook } from '../deals/CardLine.tsx';
 import { aboutText } from '../home/moves.ts';
-import { numberIn, shortTitle } from '../home/waits.ts';
+import { shortTitle } from '../home/waits.ts';
 import type { OnList } from './walk.ts';
 
 /** The name of a card does not change, so one answer about it is good for a while. */
@@ -41,7 +41,7 @@ function lookOf({ kind, offer, online }: OnList, found: Listing | undefined): Lo
     return {
       name,
       grade: gradeIn(title),
-      number: numberIn(title),
+      number: numberOf(title),
       photo,
       cut: photoCut,
       large: photo,

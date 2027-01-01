@@ -77,5 +77,3 @@ export function restText(more: number, own: number): string | undefined {
 export const shortTitle = (title: string): string =>
   title.replace(/^\d{4}(?:-\d{2,4})? /, '').replace(/ ?(?:#\S+.*|, [A-Z]{3}(?: [\w.]+)?)$/, '') ||
   title;
-
-export const numberIn = (title: string): string | undefined => /#[^\s,]+/.exec(title)?.[0];

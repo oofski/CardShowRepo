@@ -40,12 +40,7 @@ export function CardRow({
   const inside = (
     <>
       {photo !== undefined && (
-        <Picture
-          className="row-photo"
-          src={photo}
-          cut={cut}
-          number={typeof item === 'string' ? undefined : numberOf(item)}
-        />
+        <Picture className="row-photo" src={photo} cut={cut} number={numberOf(item)} />
       )}
       <span className="row-text">
         {hasBadges && typeof item !== 'string' && <CardBadges of={item} />}

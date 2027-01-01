@@ -3,8 +3,10 @@
  * makes them here. `addItem(seller, { picture: await studioPicture('card') })`.
  */
 import { type Cut, DEFAULT_STUDIO_SETTINGS } from '@app/domain';
-import { compose } from '@app/slab';
+import { compose, findCut, type Shape, type Size } from '@app/slab';
 import sharp from 'sharp';
+
+import { oldStage } from '../../apps/worker/test/slab/old-stage.ts';
 
 /** The two files of a photo. */
 export interface TestPicture {
@@ -25,7 +27,7 @@ const PLATES = {
 } as const;
 
 /** The straight thing itself: a slab with a label, or a card with a border. Edge and corners have the same colour. */
-const drawPlate = ({ shape, width, height }: (typeof PLATES)[keyof typeof PLATES]) => {
+const drawPlate = ({ shape, width, height }: Size & { shape: Shape }) => {
   const top = shape === 'slab' ? 440 : 60;
   const label = `<rect x="90" y="80" width="${width - 180}" height="280" fill="#fff" stroke="#b91c1c" stroke-width="20"/>
     <path d="M150 170h380M150 230h300M150 290h340" stroke="#14213d" stroke-width="22"/>`;
@@ -63,6 +65,25 @@ export function studioPicture(what: keyof typeof PLATES = 'slab'): Promise<TestP
     })();
   known.set(what, made);
   return made;
+}
+
+/** One from before D56, as the job of D82 finds it: its ground gets darker towards the edges of the file. */
+export async function oldPicture(): Promise<TestPicture> {
+  const size = { width: 1_120, height: 1_568 };
+  const plate = await sharp(drawPlate({ shape: 'card', ...size }))
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  const picture = await oldStage({ data: plate, ...size, channels: 3 }, 'card', 7);
+  const { data, ...raw } = picture;
+  const all = sharp(data, { raw });
+  const [large, thumbnail] = await Promise.all([
+    all.clone().webp({ quality: 86 }).toBuffer(),
+    all.clone().resize(600, 917).webp({ quality: 60 }).toBuffer(),
+  ]);
+  const cut = findCut(picture, [size], 'card');
+  if (cut === null) throw new Error('The card is not found on the stage of before');
+  return { large, thumbnail, cut };
 }
 
 /** A photo as somebody took it, with everything around the card: a table, and in it something green. */
