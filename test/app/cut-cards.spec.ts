@@ -10,6 +10,7 @@ import {
   restoreConnection,
   test,
 } from './person.ts';
+import { openAt } from './home-scene.ts';
 import { EDGE, oldPicture, studioPicture, type TestPicture, wholePhoto } from './pictures.ts';
 
 // Cards without the grey ground of their pictures (D82): nothing of a card is lost, nothing of the ground is left, all cards
@@ -699,3 +700,57 @@ test('high contrast, large letters and no movement change nothing about what one
     expect(form.width).toBeLessThanOrEqual(tile.width + 0.5);
   }
 });
+
+test('"Sold at booth" on Home shows the card alone too, in the list and once it is chosen', async ({
+  people,
+}) => {
+  const { seller, ids } = await openShop(people);
+  const page = await seller.open('/home');
+  await page.getByRole('button', { name: 'Sold at booth' }).click();
+  const sheet = page.getByRole('dialog');
+  const list = sheet.locator('.find-list');
+  await expect(list.locator('.row-photo')).toHaveCount(KINDS.length);
+  // The photo that nobody could cut out, and the card without one.
+  await expect(list.locator('.cut')).toHaveCount(KINDS.length - 2);
+  const { card } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: ids.slab } });
+  await list.getByRole('button', { name: new RegExp(`#${card?.cardNumber}`) }).click();
+  await expect(sheet.locator('.row-photo .cut')).toHaveCount(1);
+});
+
+for (const [name, viewport] of [
+  ['a phone', { width: 390, height: 844 }],
+  ['a computer', { width: 1_440, height: 900 }],
+] as const) {
+  test.describe(`on ${name}`, () => {
+    test.use({ viewport });
+
+    test('the cards of a booth in Show mode stand on one line, and their prices begin on one', async ({
+      people,
+    }) => {
+      const showId = await people.addShow();
+      const seller = await people.addSeller({ showId, table: '22' });
+      for (const kind of ['slab', 'card', 'narrow'] as const) {
+        const slab = kind === 'slab' ? {} : { slab: null };
+        await people.addItem(seller, { ...slab, picture: await studioPicture(kind) });
+      }
+      const page = await openAt(await people.addPerson(), showId, '/shows');
+      await page
+        .getByRole('textbox', { name: 'Booth number' })
+        .or(page.getByRole('searchbox', { name: 'Find a booth, shop or card' }))
+        .fill('22');
+      const cards = page.locator('.show-cards > li');
+      await expect(cards).toHaveCount(3);
+      const edges = (part: string, edge: 'top' | 'bottom') =>
+        cards
+          .locator(part)
+          .evaluateAll(
+            (all, side) => all.map((one) => Math.round(one.getBoundingClientRect()[side])),
+            edge,
+          );
+      for (const lines of [await edges('.cut', 'bottom'), await edges('.price', 'top')]) {
+        expect(lines).toHaveLength(3);
+        expect(Math.max(...lines) - Math.min(...lines)).toBeLessThanOrEqual(1);
+      }
+    });
+  });
+}

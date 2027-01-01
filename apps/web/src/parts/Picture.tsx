@@ -14,6 +14,8 @@ interface PictureProps {
   className?: string;
   /** #136, which then stands large where the photo would be, above the words. See numberOf(). */
   number?: string | undefined;
+  /** The words beside it have the number too, and nobody wants to hear it twice. */
+  isNumberSaid?: boolean;
   /** What it says when there is no link. */
   why?: string;
   /** The link is too old. Load again what it came from. Called once, until a picture is there again. */
@@ -30,6 +32,7 @@ export function Picture({
   alt = '',
   className = '',
   number,
+  isNumberSaid = false,
   why = 'No photo yet',
   onBroken,
 }: PictureProps) {
@@ -50,8 +53,7 @@ export function Picture({
           className="none"
           {...(number && { style: { '--letters': number.length } as CSSProperties })}
         >
-          {/* Beside the name of the card a screen reader has it already. */}
-          {number && <b aria-hidden={alt === '' || undefined}>{number}</b>}{' '}
+          {number && <b aria-hidden={isNumberSaid || undefined}>{number}</b>}{' '}
           <small>{src ? 'No photo at the moment' : why}</small>
         </span>
       ) : (

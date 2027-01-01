@@ -14,6 +14,8 @@ interface CardRowProps {
   photo?: string | null;
   /** Where the card is on it, from the same answer. */
   cut?: Cut | undefined;
+  /** Of the card, when `item` is the name of something else: a shop that has the card of this page too. See numberOf(). */
+  number?: string | undefined;
   /** The grade and so on. */
   hasBadges?: boolean;
   /** Below the name: a price, a state, the other person. */
@@ -30,6 +32,7 @@ export function CardRow({
   item,
   photo,
   cut,
+  number,
   hasBadges = false,
   children,
   end,
@@ -40,7 +43,13 @@ export function CardRow({
   const inside = (
     <>
       {photo !== undefined && (
-        <Picture className="row-photo" src={photo} cut={cut} number={numberOf(item)} />
+        <Picture
+          className="row-photo"
+          src={photo}
+          cut={cut}
+          number={number ?? numberOf(item)}
+          isNumberSaid
+        />
       )}
       <span className="row-text">
         {hasBadges && typeof item !== 'string' && <CardBadges of={item} />}

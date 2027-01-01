@@ -538,7 +538,7 @@ function Photo({ market, slab, listings, mine, onBroken }: PhotoProps) {
   }
   return (
     <div className="market-card">
-      <Picture src={null} number={numberOf(market)} />
+      <Picture src={null} number={numberOf(market)} isNumberSaid />
     </div>
   );
 }

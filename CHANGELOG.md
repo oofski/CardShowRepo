@@ -2,6 +2,12 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.44 (2027-01-01)
+
+- “Sold at booth” on Home now shows your cards without the grey box too, and larger.
+- In Show mode the cards of a booth stand on one line.
+- On Home all buttons stay where they are while the details of your cards are still loading.
+
 ## 1.0.43 (2027-01-01)
 
 - On Home, the Accept button stays where it is while the details of a card are still loading.

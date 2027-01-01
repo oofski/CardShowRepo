@@ -1420,5 +1420,15 @@ Numbers, on 39 pictures (6 slabs, one slab on its side, which the app takes for 
 
 ### D83. Two names for a sealed box, and a steady Home (2027-01-01)
 
-- **A box has two names, as a card has since D45.** `describeBox()` is for a comparison and stays as it is stored: 2024 Topps Chrome (hobby_box). `nameBox()` is for whoever reads it: 2024 Topps Chrome Hobby box. Offers, deals, bids, follows, messages and the report of an import have the second one. Many people type the kind into the name too ("Chrome Hobby"), and then it is not said twice. What was stored before keeps its text. On the live site there was no such row.
-- **The first line of Home keeps its height while details come.** The name of the card in parts and what somebody had offered before come a moment later, and each moved "Accept" by a line, so whoever tapped just then met the button and not the line. Accept asks first, so nothing was lost. The place for both is there from the beginning. A name that really takes two lines still moves it.
+- **A box has two names, as a card has since D45.** `describeBox()` is for a comparison and stays as it is stored: 2024 Topps Chrome (hobby_box). `nameBox()` is for whoever reads it: 2024 Topps Chrome Hobby box. Offers, deals, bids, follows and messages have the second one. Many people type the brand or the kind into the name too ("Topps Chrome Hobby"), and then it is not said twice. Whoever has to see what differs, as in the report of an import, reads every word that was typed: `spellBox()`, 2024 Topps Chrome Hobby (Hobby box). What was stored before keeps its text. On the live site there was no such row.
+- **What waits on Home keeps its height while details come.** The name of the card in parts and what somebody had offered before come a moment later, and each moved "Accept" by a line, so whoever tapped just then met the button and not the line. Accept asks first, so nothing was lost. The place for both is there from the beginning. A name that really takes two lines still moves it.
+
+### D84. What a last look at the cards without their ground has found (2027-01-01)
+
+Two fresh reviewers read the code of D82 and D83, and a third looked at every page with a card on a phone and on a computer. A fourth tried to refute each point. What was left is corrected, each with a test:
+
+- "Sold at booth" on Home did not pass on where the card is on its picture, so its list still had the grey ground. Two pictures of the app on the website and the drawn box of the test world had it too.
+- The cards of a booth in Show mode stand on one line, as everywhere else.
+- **The large number in place of a photo is read aloud unless the words beside it say it** (`isNumberSaid`). On Home and in Show mode only the player stands there, so nobody could tell two cards of one player apart by ear. "Buy from" shows the number of the card, and not one from the name of the shop ("#1 Sports Cards").
+- A name that we could not load stays while the app asks again.
+- **A restore takes the newest small picture.** `photos.cut` makes a small picture again under the same name, so the one from before is in "deleted" of the backup. The restore copied that one last. Now "deleted" only fills what is missing, its last day first.

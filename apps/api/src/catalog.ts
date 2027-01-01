@@ -437,16 +437,21 @@ export function compareBoxes(
   return name(wanted) === name(existing) ? 'same' : 'other_name';
 }
 
-/** Which box it is, for a comparison. Its words stay as they are, see describeCard(). To read there is nameBox(). */
+/** Which box it is, for a comparison by us. Its words stay as they are, see describeCard(). To read there is nameBox(). */
 export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
   `${year} ${brand} ${name} (${boxType})`;
 
+/** The same for somebody who has to see what differs, so with every word that was typed: 2024 Topps Topps Chrome (Hobby box). */
+export const spellBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
+  `${year} ${brand} ${name} (${BOX_NAMES[boxType]})`;
+
 /**
- * The name of a box for whoever buys or sells it: 2024 Topps Chrome Hobby box. Never compare it. Many people type the kind, or
- * the first word of it, into the name too, and nobody wants to read it twice.
+ * The name of a box for whoever buys or sells it: 2024 Topps Chrome Hobby box. Never compare it. Many people type the brand
+ * into the name too, and the kind or the first word of it, and nobody wants to read them twice.
  */
 export function nameBox({ brand, year, name, boxType }: CleanSealedProduct): string {
-  const whole = `${year} ${brand} ${name}`;
+  const isTwice = `${name} `.toLowerCase().startsWith(`${brand} `.toLowerCase());
+  const whole = [year, ...(isTwice ? [] : [brand]), name].join(' ');
   if (boxType === 'other') return whole;
   const kind = BOX_NAMES[boxType];
   const endsWith = (words: string) => ` ${name}`.toLowerCase().endsWith(` ${words}`.toLowerCase());
@@ -501,7 +506,7 @@ export function nameCard(
 }
 
 export const boxProblems = (known: SealedProductRow): Problem[] => [
-  { path: '/sealedProduct/upc', issue: 'other_product', known: nameBox(known) },
+  { path: '/sealedProduct/upc', issue: 'other_product', known: spellBox(known) },
   { path: '/sealedProductId', issue: known.id },
 ];
 

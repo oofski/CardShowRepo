@@ -528,8 +528,21 @@
 .show-cards > * {
   min-width: 0;
 }
+/* All cards stand on one line, and their words begin on one. A button is in the third row. */
+.show-cards > li,
+.show-cards > li > a {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.show-cards:where(:has(> li > .button)) > li {
+  grid-row: span 3;
+}
+.show-cards .stand {
+  align-self: end;
+}
 .show-cards a {
-  display: block;
   border-radius: 12px;
   color: inherit;
   text-decoration: none;
@@ -572,22 +585,22 @@
 }
 /* Below a card there is no room for its button. So where something runs out, the words and the button stand beside it. */
 @media (max-width: 79.99rem) {
-  .show-cards > .show-runs {
+  .show-cards > li.show-runs {
     --photo: max(28%, 5.4rem);
-    display: grid;
+    grid-row: auto;
     grid-column: 1 / -1;
     grid-template: auto 1fr / var(--photo) minmax(0, 1fr);
     column-gap: 14px;
     justify-items: start;
   }
-  .show-cards > .show-runs > a {
-    display: grid;
+  .show-cards > li.show-runs > a {
     grid-area: 1 / 1 / 3 / 3;
     grid-template: subgrid / subgrid;
     justify-self: stretch;
   }
   .show-cards > .show-runs .stand {
     grid-row: 1 / 3;
+    align-self: start;
   }
   .show-cards > .show-runs .show-cost {
     margin: 0;

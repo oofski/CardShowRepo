@@ -100,8 +100,8 @@
 .home .guess {
   animation: come 0.2s 0.4s both;
 }
-/* Nearly every name takes one line. So the button below it stays where it is. */
-.home-first .guess {
+/* Nearly every name takes one line. So the button of this line stays where it is, and so do all lines below. */
+:is(.home-first, .home-wait) .guess {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -459,6 +459,9 @@
     justify-self: center;
     width: min(260px, 72%);
     margin-bottom: var(--s4);
+  }
+  .home-fresh.wanted li:first-child .cut.raw {
+    width: 100%; /* as where one stands alone: with less it would not be in the middle */
   }
   .home-fresh.wanted li:first-child .home-card:has(.none) {
     justify-self: start;

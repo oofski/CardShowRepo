@@ -32,6 +32,7 @@ export function One({ title, isFirst, listing, says, children, onBroken }: OnePr
           src={listing.photo?.large}
           cut={listing.photo?.cut}
           number={numberOf(listing)}
+          isNumberSaid
           onBroken={onBroken}
         />
       </Link>
