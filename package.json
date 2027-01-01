@@ -58,7 +58,8 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
-    }
+    },
+    "glob": "15.0.17"
   },
   "engines": {
     "node": ">=26.15.1 <27"
