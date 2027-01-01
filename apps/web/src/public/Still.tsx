@@ -21,7 +21,7 @@ export const Still = ({ photo, number }: StillCard) => (
       </span>
     ) : (
       <span className={number ? `none ${lengthName(number)}` : 'none'}>
-        {number && <b>{number}</b>} <small>No photo yet</small>
+        {number && <b aria-hidden="true">{number}</b>} <small>No photo yet</small>
       </span>
     )}
   </span>
