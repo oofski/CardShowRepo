@@ -10,6 +10,7 @@ import {
   type Transaction,
 } from '@app/db';
 import {
+  BOX_NAMES,
   boxWords,
   type CardIdentity,
   cardIdentityKey,
@@ -436,8 +437,23 @@ export function compareBoxes(
   return name(wanted) === name(existing) ? 'same' : 'other_name';
 }
 
+/** Which box it is, for a comparison. Its words stay as they are, see describeCard(). To read there is nameBox(). */
 export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
   `${year} ${brand} ${name} (${boxType})`;
+
+/**
+ * The name of a box for whoever buys or sells it: 2024 Topps Chrome Hobby box. Never compare it. Many people type the kind, or
+ * the first word of it, into the name too, and nobody wants to read it twice.
+ */
+export function nameBox({ brand, year, name, boxType }: CleanSealedProduct): string {
+  const whole = `${year} ${brand} ${name}`;
+  if (boxType === 'other') return whole;
+  const kind = BOX_NAMES[boxType];
+  const endsWith = (words: string) => ` ${name}`.toLowerCase().endsWith(` ${words}`.toLowerCase());
+  if (endsWith(kind)) return whole;
+  const [first = '', ...rest] = kind.split(' ');
+  return [whole, ...(endsWith(first) ? rest : [kind])].join(' ');
+}
 
 /**
  * Which card it is, for a comparison, for the file of an import and for the history. A base card says so: without a
@@ -485,7 +501,7 @@ export function nameCard(
 }
 
 export const boxProblems = (known: SealedProductRow): Problem[] => [
-  { path: '/sealedProduct/upc', issue: 'other_product', known: describeBox(known) },
+  { path: '/sealedProduct/upc', issue: 'other_product', known: nameBox(known) },
   { path: '/sealedProductId', issue: known.id },
 ];
 

@@ -15,6 +15,23 @@ export const BOX_TYPES = [
 ] as const;
 export type BoxType = (typeof BOX_TYPES)[number];
 
+/** As collectors say them. */
+export const BOX_NAMES: Record<BoxType, string> = {
+  hobby_box: 'Hobby box',
+  jumbo_box: 'Jumbo box',
+  blaster: 'Blaster box',
+  mega_box: 'Mega box',
+  hanger: 'Hanger box',
+  fat_pack: 'Fat pack',
+  cello_pack: 'Cello pack',
+  retail_box: 'Retail box',
+  tin: 'Tin',
+  pack: 'Pack',
+  case: 'Case',
+  factory_set: 'Factory set',
+  other: 'Sealed product',
+};
+
 /**
  * The barcode of a sealed product as 14 digits, whatever the scanner made of it: a UPC-A code comes as
  * 12 digits, or as 13 with a zero in front, and a case label as (01) and 14. undefined = not a barcode.
