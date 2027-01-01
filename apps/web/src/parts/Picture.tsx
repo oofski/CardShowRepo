@@ -50,7 +50,9 @@ export function Picture({
           className="none"
           {...(number && { style: { '--letters': number.length } as CSSProperties })}
         >
-          {number && <b>{number}</b>} <small>{src ? 'No photo at the moment' : why}</small>
+          {/* Beside the name of the card a screen reader has it already. */}
+          {number && <b aria-hidden={alt === '' || undefined}>{number}</b>}{' '}
+          <small>{src ? 'No photo at the moment' : why}</small>
         </span>
       ) : (
         <CutOut cut={cut}>

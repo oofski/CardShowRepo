@@ -172,9 +172,14 @@ const hasSoftShadow = (page: Page, form: Locator): Promise<void> =>
     expect(Math.min(...steps(below))).toBeGreaterThanOrEqual(-1);
     expect(Math.max(...steps(below))).toBeLessThanOrEqual(22);
     expect(below.at(-1)).toBeGreaterThanOrEqual(254);
-    // A white border has an end on both sides, and the same one.
+    // A white border has an end on both sides, and the same one. A card can end in the middle of a pixel, and then one side
+    // is read a pixel further out.
     expect(left[0]).toBeLessThan(240);
-    left.forEach((light, k) => expect(Math.abs(light - (right[k] ?? 0))).toBeLessThanOrEqual(8));
+    expect(right[0]).toBeLessThan(242);
+    for (const [k, light] of right.entries()) {
+      const near = [k - 1, k, k + 1].map((at) => Math.abs(light - (left[at] ?? 255)));
+      expect(Math.min(...near)).toBeLessThanOrEqual(8);
+    }
   }).toPass({ timeout: 10_000 });
 
 /** Where the parts of a page are. Pictures wait on their way until open() lets them come. */
@@ -352,12 +357,8 @@ for (const [name, viewport] of Object.entries({
       await people.addPhoto(id, 'back', await studioPicture('card'));
       const { card } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
       const page = await seller.open(`/items/${id}`);
-      for (const path of [
-        `/items/${id}`,
-        `/inventory/${id}`,
-        `/cards/${card?.id}`,
-        listOf(seller),
-      ]) {
+      // On the page of an own card it is small in a row, with the lighter shadow of a list.
+      for (const path of [`/items/${id}`, `/cards/${card?.id}`, listOf(seller)]) {
         await page.goto(path);
         const form = main(page).locator('.cut').first();
         await expect(form).toBeVisible();
@@ -368,7 +369,8 @@ for (const [name, viewport] of Object.entries({
       await page.goto(`/items/${id}`);
       await isLoaded(main(page).locator('.sides'));
       const back = main(page).locator('.sides .cut').nth(1);
-      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      // Not the arrow above, which has the same name.
+      await main(page).getByRole('button', { name: 'Back', exact: true }).click();
       await hasSoftShadow(page, back);
     });
 

@@ -161,10 +161,10 @@
 }
 .home-wait .home-card {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   column-gap: 14px;
   align-items: center;
-  min-height: 68px; /* a slab has 60 of it, and two of them are not one tall thing */
+  min-height: 61px; /* a slab has 54 of it, and two of them are not one tall thing */
 }
 .home-wait > .button {
   padding: 6px 14px;
@@ -395,7 +395,7 @@
     }
     .home-wait > .button {
       justify-self: start;
-      margin: 6px 0 0 50px;
+      margin: 6px 0 0 46px;
     }
   }
   @container (max-width: 14rem) {
