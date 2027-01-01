@@ -14,7 +14,7 @@ interface CardRowProps {
   photo?: string | null;
   /** Where the card is on it, from the same answer. */
   cut?: Cut | undefined;
-  /** Of the card, when `item` is the name of something else, such as a shop. See numberOf(). */
+  /** Of the card, when `item` is the name of something else: a shop that has the card of this page too. See numberOf(). */
   number?: string | undefined;
   /** The grade and so on. */
   hasBadges?: boolean;
@@ -48,7 +48,7 @@ export function CardRow({
           src={photo}
           cut={cut}
           number={number ?? numberOf(item)}
-          isNumberSaid={number === undefined}
+          isNumberSaid
         />
       )}
       <span className="row-text">
